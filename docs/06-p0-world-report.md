@@ -38,7 +38,7 @@
 - **测试/证据**：`tests/test_world.gd` 覆盖 6 区矩形/归属/邻接/区域路径、500 人分布、单步每区 tick、每个体 tick 计数、跨区路径、5Hz 错峰 6 步内每区各 1 次且每个个体恰好 1 次、大世界存档 round-trip；最终 **97/0**。
 - **已知限制/未解**：
   - 500 人验收/基准夹具采用“一人一房”（504 个可用房位的网格，500 人分布 84/84/83/83/83/83），不是 P1 家庭/聚落人口比例；仅为覆盖 v1 AI 且避免 500 个无房个体全图自建房扫描（§9 I-07）。
-  - 大世界下 `_try_start_new_site` 只在个体当前区域内选址（§9 I-09），legacy 仍全图；这是为 500 人 AI 峰值做的行为范围收敛，需 Lead 批准。
+  - 大世界下 `_try_start_new_site` 只在个体当前区域内选址（§9 I-09），legacy 仍全图；这是为 500 人 AI 峰值做的行为范围收敛，**已获 Lead 批准（I-09）**。
   - `population_hz=5` 是大世界默认；若要求严格 30Hz 个体更新，可配置 `population_hz=0`，基准见 I2。
   - 大世界 `person_at_tile` 走由 dispatch 刷新的空间索引（每周期刷新）；legacy 仍逐个遍历。`hz>0` 时读档会按当前站位重建分区快照，跨读档的相位一致性未做逐字节断言（`hz=0` 已断言）。
   - 不实现生育/家庭/职业/势力归属；区域归属只记录到个体当前所在区域查询，不新增持久化归属字段（P0-Data 预留）。
@@ -137,7 +137,7 @@
 ## 6. 存档与确定性
 
 - **大世界/区域/个体位置/世界生成数据存档扩展**：legacy 仍 `version=1`（字段与原 P0-Core 完全兼容）；大世界 `version=2`，在原有字段外增加 top-level `mode:"big"`、`world_seed`、`world_config`、`biomes`；`world.cols/rows` 为 144/60；区域矩形/邻接由 `regions.json` 在加载时重建（不比 duplicating 入档）；个体/房屋/地点/动物（未来）等沿用原 persons 记录；调度器状态含 `region.*` 系统 acc/ticks。
-- **版本/迁移策略；与 P0-Core 存档兼容**：`Save.VERSION=2`、`LEGACY_VERSION=1`；`apply_document` 接受 1/2，拒绝更高版本与未知版本；version 1 仍按 48×30 legacy 读取（`test_core` 131 含版本/字段/失败路径测试）；大世界 version 2 不使用 I3 迁移。`docs/03` 未静默改，请求见 §9 I-04。
+- **版本/迁移策略；与 P0-Core 存档兼容**：`Save.VERSION=2`、`LEGACY_VERSION=1`；`apply_document` 接受 1/2，拒绝更高版本与未知版本；version 1 仍按 48×30 legacy 读取（`test_core` 131 含版本/字段/失败路径测试）；大世界 version 2 不使用 I3 迁移。**I-04 已获 Lead 批准并并入 [docs/03 §13](03-p0-core-interface-contract.md)**。
 - **round-trip 测试；读档后继续模拟一致性**：`test_world` 大世界文件存档/读档，校验 mode/尺寸/500 人/500 房/6 区/biome_map/region_of_tile，继续 1 秒后 `Save.encode_value(sim.to_save_dict())` 一致；legacy 的 round-trip/继续模拟/逐字节写盘由 `test_core` 验证。
 - **确定性种子/复现命令**：世界生成同 seed 逐格一致（`_world_signature`）；500 人 AI 用 `set_seed(seed)` 重置命名流；基准记录 seed/配置/硬件/命令；`--hz=5` 与 `--hz=0` 都记录。
 - **已知限制**：未实现 I3 旧档迁移（如未来版本字段变化）；大世界存档只接受 144×60/mode=big；`world_config` 只归一化已知键类型；`population_hz>0` 时区域快照是派生状态，读档按当前站位重建，未断言跨读档相位完全一致；未做压缩/大世界存档大小统计（当前 500 人约 MB 级，待 P1 观察）。
@@ -177,7 +177,7 @@
 - **`git diff p0-core..p0-world --stat` 摘要**（含文档；最终以 Lead 检查时为准）：
   - 修改：`scripts/sim.gd`（门面字段/方法）、`scripts/sim/content_registry.gd`（biomes/regions）、`scripts/sim/world.gd`（实例尺寸/生物群系成本）、`pathfinding.gd`（层级搜索/统计）、`population.gd`（实例尺寸/索引 tile/局部选址）、`economy.gd`（实例尺寸）、`save.gd`（v1/v2），`tests/bench_world.gd`/`tests/test_world.gd` 新增，`data/biomes.json`、`data/regions.json`、`scripts/sim/regions.gd`、`worldgen.gd`、`spatial_index.gd` 新增，`docs/06`、`.gitignore` 更新。
   - 未改：`scripts/main.gd`、`scenes/**`、`project.godot`、`assets/**`、`tools/**`、根 `preview-*.png`、`tests/test_sim.gd`、`tests/test_ui.gd`、`tests/test_core.gd`、`docs/00`–`docs/05`（除 docs/03 的 Lead 评审行在 `61a3389` 提交；docs/06 本报告）。
-- **范围守门**：未新增 P1/P2 行为（无生态循环/季节/动物/出生职业/种族行为/势力外交/新 UI/资产）；未改默认世界模式（仍 legacy）；新增了 P0-World 范围的静态群系数据、调度、存档、空间/寻路、基准与测试。**例外**：`scripts/sim.gd`/P0-Core 领域模块的必要新增与本地化 AI 范围变更需 Lead 批准（§9），当前按任务文档“接口补充先写入 docs/06”执行，未合并 docs/03。
+- **范围守门**：未新增 P1/P2 行为（无生态循环/季节/动物/出生职业/种族行为/势力外交/新 UI/资产）；未改默认世界模式（仍 legacy）；新增了 P0-World 范围的静态群系数据、调度、存档、空间/寻路、基准与测试。**例外**：`scripts/sim.gd`/P0-Core 领域模块的必要新增与本地化 AI 范围变更已列入 §9 I-01～I-10，**均获 Lead 批准（2026-12-29）并并入 [docs/03 §13](03-p0-core-interface-contract.md)**。
 - **遗留临时文件/日志/进程检查**：无残留 Godot 进程；日志/基准输出在 `captures/p0w-m0/`（`.gitignore` 新增 `captures/p0w-*/`，不入库）；工作树干净（提交后确认）。
 - **未纳入提交的生成物/原因**：`captures/p0w-m0/` 日志（被忽略）；无其它生成物。
 
@@ -222,7 +222,7 @@
 - **P0-Data 接入/边界**：使用稳定区域 ID/矩形/主题；未写 Factions/Settlements/Races 字段；F1/E1 的数据集/字段请另开契约补充；大世界夹具可在 P0-Data 完成后替换。
 - **基准/预算在 P1 复测建议**：P1 加生态/个体行为后重跑 `bench_world`（5Hz/30Hz、种子/配置/硬件记录）；当前预算口径均值 ≤8ms；`population_hz=5` 是默认，30Hz 最坏峰值仍高，P1 需观察。
 - **测试命令/数据/已知限制**：见 §7；黄金轨迹未复现；`captures/p0w-m0/` 有原始日志；大世界测试需带 `APPDATA` 设置。
-- **下一步建议**：Lead 评审 §9 I-01~I-10（尤其是 I-07/I-09/I-04/I-05）并合并 docs/03；P1 先接 H1/H2 的可读性（大世界需要可见）与生态 C1/C2 的小原型，同时复测预算；P0-Data 启动 F1/E1 前不需要等大世界 UI。
+- **下一步建议**：**Lead 已批准 §9 I-01～I-10 并合并 docs/03 §13；P0-World 已验收，P0-Data 与 P1 可启动。** P1 先接 H1/H2 的可读性（大世界需要可见）与生态 C1/C2 的小原型，同时复测预算；P0-Data 启动 F1/E1 前不需要等大世界 UI。
 
 ## 12. 评审与验收
 

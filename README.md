@@ -15,15 +15,17 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。P0-Core 已在 `p0/core` 分支完成自检（v1 可玩行为不变），P0-World 等 Lead 评审后启动。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core 与 P0-World 均已通过 Lead 验收**（`p0-core` / `p0-world` tag；当前分支 `p0/world`）；**6 区大世界目前只存在于数据/模拟层（无画面表现）**，玩家看到的仍是 legacy 48×30 v1；P0-Data（F1/E1）与 P1 可启动。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
 - [P0-Core 任务文档](docs/02-p0-core-brief.md)：第一个实现会话的工作须知、必要文件、工作范围/目标、验收清单与检查点（A0–A4 + I1）。
-- [P0-Core 接口契约](docs/03-p0-core-interface-contract.md)：模块/门面/数据/时钟/存档/扩展点契约；P0-Core 已填写，待 Lead 评审。
+- [P0-Core 接口契约](docs/03-p0-core-interface-contract.md)：模块/门面/数据/时钟/存档/扩展点契约；已通过 Lead 评审，P0-World 补充已并入 §13（I-01～I-10）。
 - [P0-Core 交接报告](docs/04-p0-core-report.md)：基线、检查点、决策、测试耗时、性能对比、风险与下游接入说明。
 - [P0-World 任务文档](docs/05-p0-world-brief.md)：第二个实现会话的工作须知、必要文件、工作范围/目标（A5/A6/B1/B3/I2：6 区/144×60、500 全图个体、空间索引/层级寻路、群系/资源数据、性能预算）。
-- [P0-World 交接报告（模板）](docs/06-p0-world-report.md)：世界层接口补充、全图个体证据、性能基准、存档扩展与 P1/P0-Data 交接。
+- [P0-World 交接报告 v1.1](docs/06-p0-world-report.md)：世界层接口补充、全图个体证据、性能基准、存档扩展与 P1/P0-Data 交接；已通过 Lead 验收。
+- [P0-Data 任务文档](docs/07-p0-data-brief.md)：第三个实现会话（F1 势力/聚落状态模型、E1 三族数据定义）：工作须知、必要文件、范围/目标、验收与检查点。
+- [P0-Data 交接报告（模板）](docs/08-p0-data-report.md)：势力/聚落/种族数据、全局状态兼容、存档扩展、接口补充与 P1/P2 交接。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
@@ -550,6 +552,17 @@ P0-Core 任务（模块化内核、内容注册表、多速率调度器、存档
 ```
 
 最近一次运行结果：**131 项全部通过**（本机约 12–16 秒）。覆盖时间/哈希/实体默认值、内容 JSON 加载与校验错误、多速率调度与确定性、独立 RNG 流、内存/文件存档与继续模拟一致、性质与长跑不变量。接口契约与交接报告见 [docs/03-p0-core-interface-contract.md](docs/03-p0-core-interface-contract.md)、[docs/04-p0-core-report.md](docs/04-p0-core-report.md)。
+
+### P0-World 新增测试与基准（headless）
+
+```powershell
+$env:APPDATA='D:\creative\tmp\godot_appdata'   # DSH 沙箱下保证 user:// 存档测试可写
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_world.gd'
+# 500 人 × 6 区 × 60s（默认 5Hz 个体 / 1Hz 再生）
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_world.gd' -- --seconds=60 --population=500 --seed=20261229 --hz=5
+```
+
+`test_world` 最近结果：**97 项全部通过**（约 10 秒）；当前完整基线为 **206 模拟 + 131 Core + 126 UI + 97 World = 560 项**。`bench_world` 的 500 人/6 区基准：默认 5Hz 个体 60s 均值 1.43ms、p95 5.44ms；900s 长跑均值 2.54ms、p95 6.08ms（最坏 storehouse 选址/寻路峰值 68–282ms，留待 P1 优化）。**大世界目前没有 UI 画面**：`main.gd` 仍绘制 legacy 48×30；6 区/144×60/500 人只通过 `sim.configure_big_world(...)`、`test_world` 与 `bench_world` 使用，大世界 UI 属 P1 H1/H2。详见 [docs/06-p0-world-report.md](docs/06-p0-world-report.md)。
 
 ### 帧率
 

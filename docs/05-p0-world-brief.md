@@ -18,7 +18,7 @@
 
 > 以下来自 `p0/core` 分支与 `docs/04`；P0-World 的接口以 [docs/03 v0.2](03-p0-core-interface-contract.md) 为准，不要凭本摘要猜 API。
 
-- **Git**：`p0-core` tag = `bee3c52`（P0-Core 最终提交）；基线 `v1-baseline`（`e9dde08`）；检查点 `p0-m1-modules`…`p0-m6-final`；`main` 仍是 v1 基线、未合并。`p0/core` 分支在 P0-Core 提交之后只增加了 P0-World 文档（05/06 等）。P0-World 从 **Lead 指定的、包含 05/06 文档的 `p0/core` HEAD（或 Lead 验收后指定的 commit）** 建 `p0/world`；不要从旧 `v1-baseline` 或缺少 05/06 的旧 tag 开工。
+- **Git**：`p0-core` tag = `bee3c52`（P0-Core 最终提交）；基线 `v1-baseline`（`e9dde08`）；检查点 `p0-m1-modules`…`p0-m6-final`；`main` 仍是 v1 基线、未合并。**实际执行：P0-World 从 `p0/core` 的 `7904115`（含 05/06 文档）建 `p0/world`，验收 tag `p0-world` = `8867bdb`；其后只有 `.uid` 清理等文档/杂项提交。** 以下启动条件保留为历史记录。
 - **模块**：`scripts/sim.gd` 从 3187 行缩为约 1066 行门面/状态；领域拆到 `scripts/sim/`：`constants.gd`、`entities.gd`、`time.gd`、`events.gd`、`hash.gd`、`content_registry.gd`、`world.gd`、`pathfinding.gd`、`technology.gd`、`economy.gd`、`population.gd`、`scheduler.gd`、`rng_streams.gd`、`save.gd`；`main.gd` **零改动**；无 autoload/Node 依赖。
 - **数据**：`data/{tech,eras,tools,terrain,buildings,names}.json`（`version:1`，`defs` 模式）；`scripts/sim/content_registry.gd` 加载/校验；`Sim.reload_content()`；`terrain.json`/`buildings.json` 允许额外字段保留（B3 可扩）。
 - **调度**：`scripts/sim/scheduler.gd`；`sim.register_system(id, hz, callback, order)`、`get_scheduler()`、`get_systems()`、`set_paused/is_paused`、`set_speed/get_speed`、`step_once`；6 个 core 系统以 `hz=0` 兼容 v1；`hz>0` 定频；`order` 越小越先；同一次 `advance` 内按系统顺序批量执行各自 tick（P0-World 区域系统建议 `region.<id>.<sys>`、order ≥ 200；I2 需注意该交错语义）。
@@ -118,10 +118,10 @@
 | [docs/00-design-outline.md](00-design-outline.md) | 已确认的地图 6 区/144×60、500 全图个体、72 秒一天/100 天一年/25 天一季、性能降级优先级；P1 验收与边界 |
 | [docs/01-task-framework.md](01-task-framework.md) | A5/A6/B1/B3/I2 的定义、依赖、P0 出口与风险；P0 会话分组 |
 | [docs/02-p0-core-brief.md](02-p0-core-brief.md) | P0-Core 的交付边界/门面/兼容要求；你的前置输入 |
-| [docs/03-p0-core-interface-contract.md](03-p0-core-interface-contract.md) | **核心输入（已填写 v0.2，待 Lead 评审）**：模块、Sim 门面、数据注册、tick、RNG、存档、扩展点；接口缺口以此为准 |
-| [docs/04-p0-core-report.md](04-p0-core-report.md) | P0-Core 的实际实现/测试/性能/风险/接入说明（v1.0，已交付待验收） |
+| [docs/03-p0-core-interface-contract.md](03-p0-core-interface-contract.md) | **核心输入（已填写 v0.2，已通过 Lead 评审；P0-World 补充见 §13）**：模块、Sim 门面、数据注册、tick、RNG、存档、扩展点；接口缺口以此为准 |
+| [docs/04-p0-core-report.md](04-p0-core-report.md) | P0-Core 的实际实现/测试/性能/风险/接入说明（v1.0，已通过验收） |
 | [docs/05-p0-world-brief.md](05-p0-world-brief.md) | 本文件 |
-| [docs/06-p0-world-report.md](06-p0-world-report.md) | **待填写**：你的交付报告/接口补充/基准结论模板 |
+| [docs/06-p0-world-report.md](06-p0-world-report.md) | P0-World 交付报告/接口补充/基准结论（已填写 v1.1，已通过 Lead 验收） |
 | [README.md](../README.md) | v1 可玩行为/命令/资产/测试/已知边界；回归基线 |
 | `scripts/sim.gd` 与 `scripts/sim/*.gd`（实际为 constants/entities/time/events/hash/content_registry/world/pathfinding/technology/economy/population/scheduler/rng_streams/save） | 当前门面、模块、扩展点；你的接入基础；重点读 `world.gd`、`pathfinding.gd`、`scheduler.gd`、`save.gd`、`content_registry.gd` |
 | `scripts/main.gd` | 只读：确认不改 UI 时仍兼容；P0-World 不修改（除非 Lead 批准） |
@@ -214,7 +214,7 @@
 | **M2** | A5：区域容器 + 全图个体调度（500 个体分布 6 区、全部 tick、非渲染区仍 tick）；大世界存档扩展 | 500 个体分布/调度/存档测试；206+131 回归；UI 126（门面/存档改动后） | `docs/06` M2；`p0w-m2-regions` tag |
 | **M3** | A6：空间索引 + 区域图/层级寻路；跨区路径、水域/山地成本、确定性；500 个体寻路基准 | 寻路正确性/确定性/跨区测试；基准 | `docs/06` M3；`p0w-m3-spatial` tag |
 | **M4** | I2：500 个体/6 区/全图 tick/当前 v1 AI+寻路+世界生成基准；预算/瓶颈/降级；必要时优化 | 基准报告可复现；预算结论；v1+新测试全绿 | `docs/06` M4 基准章节；`p0w-m4-perf` tag |
-| **M5** | 收尾：全套回归；`docs/06` 完整；接口补充请求；范围/git diff 审查；交 Lead；`p0-world` tag（待验收） | 206+131+126+新测试通过；黄金轨迹保持/说明；`git status` 干净；Lead 评审 | `docs/06` 最终；`p0-world` tag；交接说明 |
+| **M5** | 收尾：全套回归；`docs/06` 完整；接口补充请求；范围/git diff 审查；交 Lead；`p0-world` tag（已验收） | 206+131+126+新测试通过；黄金轨迹保持/说明；`git status` 干净；Lead 评审 | `docs/06` 最终；`p0-world` tag；交接说明 |
 
 **检查点纪律**：未绿测不进下一阶段；legacy v1 始终可跑；性能不达标不隐藏，先报告 Lead；接口缺口先记录/协调，不静默改契约。
 

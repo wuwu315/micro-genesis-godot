@@ -71,7 +71,7 @@ UI 测试（窗口模式，不加 `--headless`）：
 | M4 | A3 调度器 + Sim 集成 | `d2d2a65` | `p0-m4-scheduler` | v1 绿 + test_core 调度断言 + 黄金轨迹一致 |
 | M5 | A4 RNG 流 + 存档/读档 + test_core | `d2d2a65` | `p0-m5-save` | test_core 131/0；v1 绿；黄金轨迹一致 |
 | M6（代码） | 性能优化（模块内直调/热循环缓存）+ `.uid` | `ff418c6` | — | 206/126/131 绿；黄金轨迹一致 |
-| M6（文档） | docs/03 契约、docs/04 报告、README 索引/测试说明、清理临时物 | 本次文档提交 | `p0-m6-final` / `p0-core`（待验收） | 全套测试复跑 |
+| M6（文档） | docs/03 契约、docs/04 报告、README 索引/测试说明、清理临时物 | 本次文档提交 | `p0-m6-final` / `p0-core`（已验收） | 全套测试复跑 |
 
 > 说明：A3 与 A4 的实现落在同一提交（`d2d2a65`），故 M4/M5 共用该提交；tag 按检查点标注在该提交上。所有 commit 标题含任务 ID。
 
@@ -179,7 +179,7 @@ UI 测试（窗口模式，不加 `--headless`）：
 - `git diff --name-only v1-baseline` 对以下路径为空：`scripts/main.gd`、`project.godot`、`scenes/**`、`assets/**`、`tools/**`、`docs/00-design-outline.md`、`docs/01-task-framework.md`、`tests/test_sim.gd`、`tests/test_ui.gd`。未改根 `preview-*.png`；未新增 autoload/外部依赖。
 - 变更集中于：`.gitignore`、`scripts/sim.gd`、`scripts/sim/**`（含 `.uid`）、`data/**`、`tests/test_core.gd`（+ `.uid`）、`docs/03`、`docs/04`、`docs/README.md`、根 `README.md` 测试说明。
 - 临时验证物（黄金轨迹、基准脚本等）已删除，不入库；工作树最终 `git status` 干净；无残留 Godot 进程；`captures/` 截图仍在 `.gitignore` 下。
-- 最终 tag：`p0-m1-modules`、`p0-m2-modules`、`p0-m3-data`、`p0-m4-scheduler`、`p0-m5-save`、`p0-core`（待 Lead 验收；`main` 保留基线，未合并）。
+- 最终 tag：`p0-m1-modules`、`p0-m2-modules`、`p0-m3-data`、`p0-m4-scheduler`、`p0-m5-save`、`p0-core`（已通过 Lead 验收；`main` 保留基线，未合并）。
 
 ## 9. 已知风险与未决问题
 
@@ -189,7 +189,7 @@ UI 测试（窗口模式，不加 `--headless`）：
 4. **内容 schema 与实际行为解耦**：新增数据定义可被 schema 接受，但只有已实现 id 的效果会生效；新增行为仍需代码扩展（P1/P2）。
 5. **UI 测试耗时环境敏感**（见第 7 节）；后续 CI 应记录环境/帧率或在固定环境运行。
 6. **未做**：500 人/多区域压测（I2）、赛季/100 天年（B2）、Faction/Settlement 字段（F1）、三族数据（E1）等，均按任务边界留给后续会话。
-7. **Tag/评审**：`p0-core` tag 已打在最终提交上仅表示 P0-Core 自检完成，**接口契约仍待 Lead 评审**；P0-World/P0-Data 启动条件见 docs/03 第 12 节。
+7. **Tag/评审**：`p0-core` tag 已通过 Lead 验收（2026-12-29）；接口契约通过评审，P0-World 补充见 [docs/03 §13](03-p0-core-interface-contract.md)；P0-World 已完成并通过验收，P0-Data/P1 可启动。
 
 ## 10. 给 P0-World / P0-Data / P1 的接入说明
 

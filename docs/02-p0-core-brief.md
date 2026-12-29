@@ -1,8 +1,8 @@
 # P0-Core 任务文档（工作须知、必要文件、范围与目标）v0.1
 
-> 日期：2026-12-29 ｜ 状态：可派发（待 Lead 确认后开工）  
+> 日期：2026-12-29 ｜ 状态：**已执行并通过 Lead 验收（2026-12-29）**；本文保留为任务基线/历史记录  
 > 任务 ID：**A0、A1、A2、A3、A4、I1**  
-> 设计依据：[设计纲要 v0.2](00-design-outline.md) ｜ [任务框架 v0.2](01-task-framework.md) ｜ [接口契约模板](03-p0-core-interface-contract.md)  
+> 设计依据：[设计纲要 v0.2](00-design-outline.md) ｜ [任务框架 v0.2](01-task-framework.md) ｜ [接口契约 v0.2](03-p0-core-interface-contract.md)  
 > 目标读者：**P0-Core 实现会话**（新会话）；Lead/集成会话、P0-World、P0-Data 可 read-only 参考边界。
 
 ## 1. 一句话任务
@@ -83,7 +83,7 @@
 | [docs/00-design-outline.md](00-design-outline.md) | 已确认方向、四层循环、全图个体模拟边界、P1 验收；避免把 P1/P2 功能提前做进 P0-Core |
 | [docs/01-task-framework.md](01-task-framework.md) | A0–A4/I1 的定义、P0 出口、依赖、风险、DoR/DoD；第 5.1 节有 P0 会话分组 |
 | [docs/02-p0-core-brief.md](02-p0-core-brief.md) | 本文件：工作须知、范围、验收、检查点 |
-| [docs/03-p0-core-interface-contract.md](03-p0-core-interface-contract.md) | **待填写的接口契约模板**；你的主要输出之一 |
+| [docs/03-p0-core-interface-contract.md](03-p0-core-interface-contract.md) | 接口契约（已填写 v0.2；P0-World 补充 §13）；P0-Core 的主要输出之一 |
 | [docs/README.md](README.md) | 文档索引、已确认决策、维护约定 |
 | [README.md](../README.md) | v1 可玩行为、运行/测试命令、资产/结构/已知边界；回归基线 |
 | [scripts/sim.gd](../scripts/sim.gd) | 要拆分的单体（世界/居民/经济/科技/矿场/神之手/昼夜/日志，133 个函数）；注意当前类 `Tile/Person/House/Structure/Site` 与公共字段 |
@@ -182,7 +182,7 @@
 | **M3** | A2 数据注册表 + 当前定义数据化；校验/ID/错误 | 数据加载后 206+126 通过；新增数据测试 | 报告 M3；查询/校验演示记录；`p0-m3-data` tag |
 | **M4** | A3 多速率调度器（先兼容 30Hz 路径 + 测试系统分频）；I1 调度/确定性测试 | 206+126 通过；tick/确定性测试 | 报告 M4；接口契约时间章节 |
 | **M5** | A4 存档/读档 + 独立 RNG；round-trip/继续模拟测试 | 206+126 通过；新增存档/确定性测试 | `p0-m5-save` tag；契约存档章节 |
-| **M6** | I1 收尾、`docs/03` 完整、`docs/04`、范围/git diff 审查；交 Lead | 全套通过；记录测试数/耗时/种子；`git status` 干净 | `p0-core` tag（待 Lead 验收）；最终报告 |
+| **M6** | I1 收尾、`docs/03` 完整、`docs/04`、范围/git diff 审查；交 Lead | 全套通过；记录测试数/耗时/种子；`git status` 干净 | `p0-core` tag（已验收）；最终报告 |
 
 **检查点纪律**：未通过绿测不进下一阶段；如 A1 比预期大，宁可拆成 M1/M2 多个小步；如 A3/A4 与现有测试冲突，先报告 Lead，不静默改测试期望。
 
