@@ -16,6 +16,9 @@ const Technology = preload("res://scripts/sim/technology.gd")
 const Economy = preload("res://scripts/sim/economy.gd")
 const Population = preload("res://scripts/sim/population.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
+const SchedulerClass = preload("res://scripts/sim/scheduler.gd")
+const RngStreamsClass = preload("res://scripts/sim/rng_streams.gd")
+const Save = preload("res://scripts/sim/save.gd")
 
 # ------------------------------------------------------------
 # v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
@@ -98,6 +101,10 @@ static func _static_init() -> void:
 	if not Content.ensure_loaded():
 		for e in Content.get_errors():
 			push_error("内容注册表加载失败：%s" % String(e))
+	_mirror_content()
+
+
+static func _mirror_content() -> void:
 	WOOD_COST = Content.building_cost("house")
 	STOREHOUSE_COST = Content.building_cost("storehouse")
 	TOWER_COST = Content.building_cost("tower")
@@ -109,6 +116,14 @@ static func _static_init() -> void:
 	TOOL_IDS = Content.TOOL_IDS
 	TERRAIN_TOOLS = Content.TERRAIN_TOOLS
 	NAMES = Content.NAMES
+
+
+## 重新加载 data/*.json 并刷新 Sim 的兼容镜像。工具/测试修改数据后调用。
+## 返回 {"ok": bool, "errors": Array[String]}。
+static func reload_content() -> Dictionary:
+	var r: Dictionary = Content.reload_all()
+	_mirror_content()
+	return r
 
 
 # 地图布局（v1 默认地图；后续由 P0-World B1 大世界生成替换）
@@ -191,10 +206,15 @@ var terrain_rev: int = 0          # 地形基底（草地/森林/水域）变化
 var logs: Array[Dictionary] = []       # 最新在前 {text,type,time}
 var pending_toasts: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
+var _scheduler: SchedulerClass = null
+var _rngs: RngStreamsClass = null
 
 
 func _init() -> void:
+	_scheduler = SchedulerClass.new()
+	_register_core_systems()
 	rng.randomize()
+	_rngs = RngStreamsClass.new(rng)
 	reset()
 
 # ------------------------------------------------------------
@@ -228,6 +248,7 @@ func reset() -> void:
 	research_progress = 0.0
 	logs.clear()
 	pending_toasts.clear()
+	_scheduler.reset_accumulators()
 
 	_generate_tiles()
 	terrain_rev += 1
@@ -849,16 +870,97 @@ func regrow_wood(dt: float) -> void:
 
 
 func simulate(dt: float) -> void:
+	_scheduler.advance(dt)
+
+
+# ------------------------------------------------------------
+# 多速率调度（A3）：v1 核心系统以 hz=0 连续系统注册，保持既有 simulate 语义；
+# P1/区域/观察者可通过门面注册 hz>0 的系统。
+# ------------------------------------------------------------
+
+func _register_core_systems() -> void:
+	_scheduler.register("core.time", 0.0, Callable(self, "_core_step_time"), 10)
+	_scheduler.register("core.berries", 0.0, Callable(self, "_core_step_berries"), 20)
+	_scheduler.register("core.wood", 0.0, Callable(self, "_core_step_wood"), 30)
+	_scheduler.register("core.knowledge", 0.0, Callable(self, "_core_step_knowledge"), 40)
+	_scheduler.register("core.research", 0.0, Callable(self, "_core_step_research"), 50)
+	_scheduler.register("core.population", 0.0, Callable(self, "_core_step_population"), 60)
+
+
+func _core_step_time(dt: float) -> void:
 	sim_time += dt
 	advance_time(dt)
+
+
+func _core_step_berries(dt: float) -> void:
 	regrow_berries(dt)
+
+
+func _core_step_wood(dt: float) -> void:
 	regrow_wood(dt)
+
+
+func _core_step_knowledge(dt: float) -> void:
 	_advance_knowledge(dt)
+
+
+func _core_step_research(dt: float) -> void:
 	_advance_research(dt)
+
+
+func _core_step_population(dt: float) -> void:
 	var snapshot: Array = persons.duplicate()
 	for p in snapshot:
 		if p.alive:
 			_update_person(p, dt)
+
+
+## 注册一个额外系统：hz=0 连续（每次 advance 以 dt 调用）；hz>0 定频（每 1/hz 秒调用一次）。
+## 返回是否注册成功（id 重复/为空、Callable 无效、hz<0 会失败）。
+func register_system(id: String, hz: float, callback: Callable, order: int = 0) -> bool:
+	return _scheduler.register(id, hz, callback, order)
+
+
+func unregister_system(id: String) -> bool:
+	return _scheduler.unregister(id)
+
+
+func has_system(id: String) -> bool:
+	return _scheduler.has_system(id)
+
+
+func system_count() -> int:
+	return _scheduler.system_count()
+
+
+## 返回按执行顺序排列的系统信息副本（id/hz/order/ticks/acc）。
+func get_systems() -> Array:
+	return _scheduler.get_systems()
+
+
+func get_scheduler() -> SchedulerClass:
+	return _scheduler
+
+
+func set_paused(value: bool) -> void:
+	_scheduler.set_paused(value)
+
+
+func is_paused() -> bool:
+	return _scheduler.is_paused()
+
+
+func set_speed(mult: float) -> bool:
+	return _scheduler.set_speed(mult)
+
+
+func get_speed() -> float:
+	return _scheduler.get_speed()
+
+
+## 单步：无视暂停/速度，推进恰好 dt 的模拟时间（默认一个 SIM_STEP）。
+func step_once(dt: float = SIM_STEP) -> void:
+	_scheduler.step_once(dt)
 
 
 func jump_time() -> void:
@@ -913,3 +1015,52 @@ func place_blueprint_at_tile(cx: int, cy: int, kind: String = "house") -> Dictio
 
 func spawn_person_at_tile(cx: int, cy: int) -> Dictionary:
 	return Population.spawn_person_at_tile(self, cx, cy)
+
+
+# ------------------------------------------------------------
+# 确定性 RNG 流（A4）
+# ------------------------------------------------------------
+
+## 设置基种子并重播所有命名流；同一基种子 + 同一操作序列可复现关键结果。
+func set_seed(value: int) -> void:
+	_rngs.set_seed(value)
+
+
+func get_seed() -> int:
+	return _rngs.get_seed()
+
+
+## 取得/创建命名 RNG 流（"main" 即 sim.rng 本体）；系统独立随机走这里。
+func rng_stream(stream_name: String) -> RandomNumberGenerator:
+	return _rngs.stream(stream_name)
+
+
+func set_stream_seed(stream_name: String, value: int) -> void:
+	_rngs.set_stream_seed(stream_name, value)
+
+
+# ------------------------------------------------------------
+# 存档/读档（A4）
+# ------------------------------------------------------------
+
+## 返回完整内存态存档文档（含 format/version/content_schema 与全部模拟状态）。
+func to_save_dict() -> Dictionary:
+	return Save.build_document(self)
+
+
+## 从内存态存档文档恢复模拟状态；返回 {"ok": bool, "reason": String}。
+func load_from_save_dict(doc: Dictionary) -> Dictionary:
+	return Save.apply_document(self, doc)
+
+
+## 写入版本化存档文件（UTF-8 JSON，精度安全编码）；返回 {"ok","reason",...}。
+func save_game(path: String) -> Dictionary:
+	return Save.write_file(Save.build_document(self), path)
+
+
+## 读取版本化存档文件并恢复状态；返回 {"ok","reason"}。
+func load_game(path: String) -> Dictionary:
+	var r: Dictionary = Save.read_file(path)
+	if not bool(r.get("ok", false)):
+		return {"ok": false, "reason": String(r.get("reason", ""))}
+	return Save.apply_document(self, r["value"])

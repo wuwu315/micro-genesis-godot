@@ -14,7 +14,7 @@ extends RefCounted
 ##     时代 1–3，地形 grass/forest/water/mountain，建筑 house/storehouse/tower/mine。
 ##   - 新增内容优先改数据；核心逻辑通过本模块的访问器/字典读取，不把清单散落回代码。
 ##   - 加载失败会记录可读错误（缺失文件、JSON 语法、字段类型、引用/循环/缺项），
-##     reload() 返回 {ok, errors}；ensure_loaded() 幂等。
+##     reload_all() 返回 {ok, errors}；ensure_loaded() 幂等。
 ##   - 本模块不依赖 Sim（避免循环依赖）；Sim 负责把定义的兼容镜像导出为
 ##     Sim.TECH_DEFS / Sim.ERA_NAMES 等。
 
@@ -44,7 +44,7 @@ static var NAMES: Array = []
 
 static func ensure_loaded() -> bool:
 	if not _loaded:
-		reload()
+		reload_all()
 	return _errors.is_empty()
 
 
@@ -56,8 +56,8 @@ static func get_errors() -> Array[String]:
 	return _errors.duplicate()
 
 
-## 重新读取全部内容文件。返回 {"ok": bool, "errors": Array[String]}；幂等。
-static func reload() -> Dictionary:
+## 重新读取全部内容文件（函数名用 reload_all 避免与 GDScript 内置 Script.reload 冲突）。返回 {"ok": bool, "errors": Array[String]}；幂等。
+static func reload_all() -> Dictionary:
 	_errors.clear()
 	_loaded = true
 	TECH_ORDER = []

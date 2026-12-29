@@ -127,3 +127,47 @@ UI 测试（窗口模式，不加 `--headless`）：
 验证（2026-12-29）：v1 模拟测试 **206 / 0**（约 53.9 s）、UI 测试 **126 / 0**（约 20.1 s）；黄金轨迹逐字节一致。新增内容/校验测试在 I1 检查点加入 `tests/test_core.gd`。
 
 下一步：M4（A3 多速率时钟与调度器）。
+
+## 6. M4：A3 多速率时钟与调度器
+
+新增 `scripts/sim/scheduler.gd`：
+
+- 系统条目 `{id, hz, order, callback, acc, ticks, seq}`。
+- `hz == 0` 为连续系统（每次 `advance`/`step_once` 直接 `callback(dt)`，v1 兼容路径）；`hz > 0` 为定频系统，累积 `dt`，每满 `1/hz` 调用 `callback(1/hz)`。
+- 确定性顺序：一次调用内按 `(order 升序, 注册序号升序)` 执行；每个系统先把本步应触发的 tick 连续执行完；同 order 先注册先执行；注销后重新注册排到同 order 末尾；回调内注册/注销从下一次调用生效（开始时快照系统列表）。
+- 暂停/加速/单步：`paused` 时 `advance` 不产生 tick；`speed` 只缩放 `advance` 的实时 dt（effective = dt × speed）；`step_once(base_dt)` 无视暂停与 speed 精确推进 base_dt（默认 `SIM_STEP`）；非法 speed（≤0/NaN/Inf）被拒绝。
+- 累积器：`acc + 1e-9 >= period` 触发、`acc -= period`、近 0 负值归零；单次调用每系统最多 `MAX_TICKS_PER_CALL=4096` 个 tick，剩余留到后续调用。
+- 存档接口：`export_state()` / `import_state()` 导出/恢复 `paused`、`speed` 与各系统 `acc`/`ticks`（按 id 匹配；未注册的系统项忽略）。回调是运行时代码，不入档。
+
+`Sim` 集成：
+
+- `_init` 创建调度器并注册 6 个 v1 兼容核心系统（全部 `hz=0`，顺序即原 `simulate` 顺序）：`core.time`(10) → `core.berries`(20) → `core.wood`(30) → `core.knowledge`(40) → `core.research`(50) → `core.population`(60)。
+- `simulate(dt)` 改为 `_scheduler.advance(dt)`；默认 `paused=false`、`speed=1.0`，行为与 v1 逐字节一致。
+- 新增门面：`register_system/unregister_system/has_system/system_count/get_systems/get_scheduler/set_paused/is_paused/set_speed/get_speed/step_once`；`reset()` 清零累积器但保留注册。
+- P1 接入示例（文档见 `docs/03` 第 5 节）：个体需求 `register_system("population.needs", 2.0, cb, 100)`；生产/搬运 `1.0 Hz`；生态按分钟/小时换算成很小的 hz 或由 P1 用更粗的游戏时间步长注册；季节/年仍由 `core.time` 的日历驱动（P1 再定义 100 天年/25 天季）。
+
+验证（2026-12-29）：`tests/test_core.gd` 调度器部分全部通过（顺序/频率/累积器/暂停/单步/加速/状态导出恢复/Sim 集成/同种子确定性）；v1 模拟 **206/0**、UI **126/0**；黄金轨迹一致。
+
+## 7. M5：A4 存档/读档 + 确定性 RNG
+
+新增 `scripts/sim/rng_streams.gd`：
+
+- `main` 流复用 `sim.rng` 本体（v1 兼容，闲逛/迁入/造人仍走它）；其他系统通过 `sim.rng_stream("name")` 获取独立 `RandomNumberGenerator`。
+- 种子：`sim.set_seed(base)` 设置基种子并重播所有已存在流（main = base；其他 = `(base + stable_hash(name)) & 0x7FFFFFFF`）；`sim.get_seed()` 读取基种子。直接写 `sim.rng.seed = X`（v1 写法）只影响 main 流。
+- 存档：`to_dict()` 保存 `base_seed` 与每个流的 `seed/state`（字符串）；`from_dict()` 校验后恢复，未出现在存档中的现有流按基种子重新派生；保留 `sim.rng` 对象身份。
+
+新增 `scripts/sim/save.gd`（版本化、精度安全）：
+
+- 文档：`{format:"micro-genesis-sim-save", version:1, content_schema:1, world, time, resources, ids, houses, structures, sites, persons, logs, pending_toasts, rng, scheduler}`。
+- 状态覆盖：全部地形字段、所有实体（含 `Site` 的蓝图/备料标志、`Person` 的全部字段与路径）、库存/知识/科技/时代、时间、id 计数器、名字游标、日志、Toast、RNG（各流 seed/state）、调度器状态（paused/speed/acc/ticks）。派生索引 `house_map/structure_map/site_map` 读档后由 `rebuild_occupancy()` 重建。
+- 文件格式：UTF-8 JSON；浮点以 8 字节 IEEE754 double 的 base64（`{"$float": "..."}`）编码，超大整数用十进制字符串（`{"$int": "..."}`），`Vector2i` 用 `{"$vec2i": [x,y]}`；读档还原精确的 int/float/Vector2i，避免 Godot JSON 数字精度损失（`String.num(17).to_float()` 对部分 double 不可逆，已实测并弃用）。
+- 入口：`sim.to_save_dict()` / `sim.load_from_save_dict(doc)`（内存态）与 `sim.save_game(path)` / `sim.load_game(path)`（文件，临时文件+重命名替换）；返回 `{ok, reason, ...}`。
+- 错误处理：文件不存在/为空、JSON 损坏、format 不匹配、version 高于当前、version 低于当前（P0 不做迁移，提示由 I3 负责）、content_schema 不一致、缺字段、尺寸不匹配、字段类型/未知 ID/重复 id 等均返回可读原因；读档先完整校验再替换状态，失败不污染当前模拟。
+- 版本/迁移策略：当前仅 version=1；高版本拒绝；旧版本迁移在 I3 实现；内容 ID 稳定性由 A2 schema 保障。
+- 确定性：`tests/test_core.gd` 验证同状态二次存档文件逐字节一致、内存/文件 round-trip 状态签名一致、读档后继续模拟与未读档继续一致。
+
+`Sim` 新增门面：`set_seed/get_seed/rng_stream/set_stream_seed`、`to_save_dict/load_from_save_dict/save_game/load_game`。
+
+验证（2026-12-29）：`tests/test_core.gd` **131 项通过 / 0 失败**（约 15.8 s，headless）；v1 模拟 **206/0**、UI **126/0**；黄金轨迹一致。
+
+下一步：M6（I1 收尾、接口契约、范围审查、性能对比与最终报告）。
