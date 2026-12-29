@@ -179,7 +179,8 @@ static func unregister_person(sim, p) -> void:
 # 创建势力 / 聚落
 # ------------------------------------------------------------
 
-## 创建势力。opts: name(可选)、culture(可选)、capital_settlement_id(可选)、region_ids(可选)。
+## 创建势力。opts: name(可选)、culture(可选)、region_ids(可选)。
+## 新势力没有聚落；第一个 create_settlement(faction_id) 会自动成为首都。
 ## 返回 {"ok", "faction", "id", "reason"}。
 static func create_faction(sim, opts: Dictionary = {}) -> Dictionary:
 	var fid: int = int(sim.next_faction_id)
@@ -188,8 +189,8 @@ static func create_faction(sim, opts: Dictionary = {}) -> Dictionary:
 	f.name = String(opts.get("name", "势力 %d" % fid))
 	f.culture = String(opts.get("culture", DEFAULT_RACE_ID))
 	f.capital_id = int(opts.get("capital_settlement_id", -1))
-	if f.capital_id != -1 and not sim.settlements.has(f.capital_id):
-		return {"ok": false, "reason": "首都聚落不存在：%d" % f.capital_id}
+	if f.capital_id != -1:
+		return {"ok": false, "reason": "新势力创建时不能指定已有聚落为首都；请用 create_settlement 创建聚落（会自动设为首都）。"}
 	var regions_v: Variant = opts.get("region_ids", [])
 	if regions_v is Array:
 		for r in regions_v:
@@ -214,6 +215,10 @@ static func create_settlement(sim, opts: Dictionary = {}) -> Dictionary:
 	var region_id: int = int(opts.get("region_id", -1))
 	if region_id != -1 and not _region_valid(sim, region_id):
 		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
+	if region_id != -1:
+		var region_fid: int = region_owner(sim, region_id)
+		if region_fid != 0 and region_fid != fid:
+			return {"ok": false, "reason": "区域 %d 已归属势力 %d，不能用于势力 %d 的聚落。" % [region_id, region_fid, fid]}
 	for key in ["wood", "stone", "iron"]:
 		if int(opts.get(key, 0)) < 0:
 			return {"ok": false, "reason": "%s 库存不能为负数。" % key}
@@ -227,6 +232,8 @@ static func create_settlement(sim, opts: Dictionary = {}) -> Dictionary:
 	s.iron = int(opts.get("iron", 0))
 	sim.next_settlement_id = sid + 1
 	sim.settlements[sid] = s
+	if region_id != -1 and region_owner(sim, region_id) == 0:
+		set_faction_region(sim, fid, region_id, true)
 	var f: Faction = sim.factions[fid]
 	f.settlement_ids.append(sid)
 	if f.capital_id == -1:
@@ -317,6 +324,10 @@ static func set_faction_region(sim, faction_id: int, region_id: int, owned: bool
 	if not _region_valid(sim, region_id):
 		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
 	if owned:
+		for sid2 in sim.settlements.keys():
+			var s2: Settlement = sim.settlements[sid2]
+			if int(s2.region_id) == region_id and int(s2.faction_id) != faction_id:
+				return {"ok": false, "reason": "区域 %d 已有势力 %d 的聚落 %d，不能直接改属势力 %d。" % [region_id, int(s2.faction_id), int(s2.id), faction_id]}
 		for other_id in sim.factions.keys():
 			var other: Faction = sim.factions[other_id]
 			if int(other_id) != faction_id:
