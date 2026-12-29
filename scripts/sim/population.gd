@@ -157,21 +157,28 @@ static func get_person_work_target(sim, p: Person) -> String:
 			return "无固定目标"
 
 
-static func homeless_count(sim) -> int:
+static func homeless_count(sim, settlement_id: int = -1) -> int:
+	var sid: int = settlement_id if settlement_id >= 0 else int(sim.default_settlement_id)
 	var n = 0
 	for p in sim.persons:
+		if p.settlement_id != sid:
+			continue
 		if p.home_id == -1 or not sim.house_by_id.has(p.home_id):
 			n += 1
 	return n
 
 
-static func avg_hunger(sim) -> float:
-	if sim.persons.is_empty():
+static func avg_hunger(sim, settlement_id: int = -1) -> float:
+	var sid: int = settlement_id if settlement_id >= 0 else int(sim.default_settlement_id)
+	if sim._settlement_members.get(sid, null) == null:
 		return 0.0
 	var sum = 0.0
+	var n: int = 0
 	for p in sim.persons:
-		sum += p.hunger
-	return sum / float(sim.persons.size())
+		if p.settlement_id == sid:
+			sum += p.hunger
+			n += 1
+	return sum / float(n) if n > 0 else 0.0
 
 
 static func person_tile(sim, p: Person) -> Vector2i:
@@ -197,6 +204,7 @@ static func _make_house_record(sim, hx: int, hy: int, owner_id: int) -> House:
 	house.hx = hx
 	house.hy = hy
 	house.owner_id = owner_id
+	sim._tag_entity(house)
 	sim.houses.append(house)
 	sim.house_by_id[house.id] = house
 	return house
@@ -222,6 +230,14 @@ static func _add_person(sim, opts: Dictionary) -> Person:
 	sim.next_person_id += 1
 	p.name = opts["name"] if opts.has("name") else next_name(sim)
 	p.alive = true
+	p.race_id = String(opts.get("race_id", "human"))
+	var sid: int = int(opts.get("settlement_id", -1))
+	if sid >= 0 and sim.settlements.has(sid):
+		p.settlement_id = sid
+		p.faction_id = int(sim.settlements[sid].faction_id)
+	else:
+		p.settlement_id = int(sim.default_settlement_id)
+		p.faction_id = int(sim.default_faction_id)
 	var tx: int = int(opts["tx"])
 	var ty: int = int(opts["ty"])
 	p.px = float(tx) * Cfg.TILE + Cfg.TILE * 0.5
@@ -257,6 +273,7 @@ static func _add_person(sim, opts: Dictionary) -> Person:
 	p.warned100 = false
 	sim.persons.append(p)
 	sim.person_by_id[p.id] = p
+	sim._register_person_affiliation(p)
 	return p
 
 
@@ -483,6 +500,7 @@ static func _try_start_new_site(sim, p: Person, kind: String = "house") -> bool:
 		site.wood_paid = false
 		site.wood_announced = false
 		site.no_wood_logged = false
+		sim._tag_entity(site, p.settlement_id)
 		sim.sites.append(site)
 		sim.site_by_id[site.id] = site
 		World.rebuild_occupancy(sim)
@@ -1008,6 +1026,7 @@ static func _complete_site(sim, site: Site, p: Person) -> void:
 		structure.hx = site.hx
 		structure.hy = site.hy
 		structure.kind = site.kind
+		sim._tag_entity(structure, site.settlement_id)
 		sim.structures.append(structure)
 		sim.structure_by_id[structure.id] = structure
 		p.state = "idle"
@@ -1039,6 +1058,7 @@ static func _complete_site(sim, site: Site, p: Person) -> void:
 	house.hy = site.hy
 	# 无家可归的建造者会住进自己的新家；已经有房的建造者只是为村庄添一座空屋。
 	house.owner_id = -1 if had_home else p.id
+	sim._tag_entity(house, site.settlement_id)
 	sim.houses.append(house)
 	sim.house_by_id[house.id] = house
 
@@ -1437,6 +1457,7 @@ static func _kill_person(sim, p: Person, reason: String) -> void:
 			house.owner_id = -1
 		p.home_id = -1
 
+	sim._unregister_person_affiliation(p)
 	sim.person_by_id.erase(p.id)
 	sim.persons.erase(p)
 

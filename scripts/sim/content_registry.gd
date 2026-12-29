@@ -10,6 +10,7 @@ extends RefCounted
 ##   - data/names.json     {"names": ["..."]}
 ##   - data/biomes.json    {"order": [id...], "defs": {id: {name, terrain, walk_cost, buildable, elev_min/max, moist_min/max, resources, ecology?}}}
 ##   - data/regions.json   {"grid": {cols, rows}, "order": [id...], "defs": {id: {name, gx, gy, theme, elevation_bias, moisture_bias}}}
+##   - data/races.json     {"order": [id...], "default": "human", "defs": {id: {name, color, color_name, description, physiology, skills, tech_affinity, ecology, society}}}
 ##
 ## 约定：
 ##   - 稳定 ID 不变：科技 gathering/carpentry/storage/farming/writing/machinery/law，
@@ -24,6 +25,7 @@ const DATA_DIR := "res://data/"
 const SCHEMA_VERSION := 1
 const REQUIRED_TERRAINS := ["grass", "forest", "water", "mountain"]
 const REQUIRED_BUILDINGS := ["house", "storehouse", "tower", "mine"]
+const REQUIRED_RACES := ["human", "fairy", "orc"]
 
 static var _loaded := false
 static var _errors: Array[String] = []
@@ -43,6 +45,9 @@ static var BIOME_DEFS: Dictionary = {}
 static var REGION_ORDER: Array = []
 static var REGION_DEFS: Dictionary = {}
 static var REGION_GRID: Dictionary = {}
+static var RACE_ORDER: Array = []
+static var RACE_DEFS: Dictionary = {}
+static var RACE_DEFAULT: String = ""
 
 
 # ------------------------------------------------------------
@@ -82,6 +87,9 @@ static func reload_all() -> Dictionary:
 	REGION_ORDER = []
 	REGION_DEFS = {}
 	REGION_GRID = {}
+	RACE_ORDER = []
+	RACE_DEFS = {}
+	RACE_DEFAULT = ""
 
 	var raw_tech: Variant = _read_json("tech.json")
 	if raw_tech != null:
@@ -146,6 +154,15 @@ static func reload_all() -> Dictionary:
 			REGION_DEFS = r8["value"]["defs"]
 			REGION_GRID = r8["value"]["grid"]
 
+	var raw_races: Variant = _read_json("races.json")
+	if raw_races != null:
+		var r9: Dictionary = _normalize_races(raw_races)
+		_add_prefixed("races.json", r9["errors"])
+		if bool(r9["ok"]):
+			RACE_ORDER = r9["value"]["order"]
+			RACE_DEFS = r9["value"]["defs"]
+			RACE_DEFAULT = r9["value"]["default"]
+
 	_validate_cross_refs()
 	return {"ok": _errors.is_empty(), "errors": _errors.duplicate()}
 
@@ -171,6 +188,8 @@ static func validate_dataset(kind: String, data: Variant) -> Dictionary:
 			r = _normalize_biomes(data)
 		"regions":
 			r = _normalize_regions(data)
+		"races":
+			r = _normalize_races(data)
 		_:
 			return {"ok": false, "errors": ["未知的数据集类型：%s" % kind], "value": {}}
 	return {"ok": bool(r["ok"]), "errors": r["errors"], "value": r.get("value", {})}
@@ -238,6 +257,32 @@ static func region_def(id: String) -> Dictionary:
 	return REGION_DEFS.get(id, {})
 
 
+static func race_def(id: String) -> Dictionary:
+	return RACE_DEFS.get(id, {})
+
+
+static func race_ids() -> Array:
+	return RACE_ORDER.duplicate()
+
+
+static func has_race(id: String) -> bool:
+	return RACE_DEFS.has(id)
+
+
+static func default_race_id() -> String:
+	return RACE_DEFAULT if RACE_DEFAULT != "" else "human"
+
+
+static func race_name(id: String) -> String:
+	var d: Dictionary = RACE_DEFS.get(id, {})
+	return String(d.get("name", id)) if not d.is_empty() else id
+
+
+static func race_color(id: String) -> String:
+	var d: Dictionary = RACE_DEFS.get(id, {})
+	return String(d.get("color", "#ffffff")) if not d.is_empty() else "#ffffff"
+
+
 # ------------------------------------------------------------
 # 文件读取
 # ------------------------------------------------------------
@@ -295,6 +340,14 @@ static func _validate_cross_refs() -> void:
 				continue
 			if int(REGION_DEFS[other_id].get("gx", -1)) == int(REGION_DEFS[region_id].get("gx", -2)) and int(REGION_DEFS[other_id].get("gy", -1)) == int(REGION_DEFS[region_id].get("gy", -2)):
 				_errors.append("data/regions.json: 区域 %s 与 %s 占用了同一网格坐标" % [String(region_id), String(other_id)])
+	if not RACE_DEFS.is_empty():
+		if RACE_DEFAULT == "" or not RACE_DEFS.has(RACE_DEFAULT):
+			_errors.append("data/races.json: default 种族 %s 未在 races.json 中定义" % RACE_DEFAULT)
+		for race_id in RACE_DEFS.keys():
+			var eco: Dictionary = RACE_DEFS[race_id].get("ecology", {})
+			for habitat in eco.get("habitat", []):
+				if not BIOME_DEFS.has(String(habitat)):
+					_errors.append("data/races.json: 种族 %s 的生态栖息地引用了 biomes.json 中不存在的群系 %s" % [String(race_id), String(habitat)])
 
 
 # ------------------------------------------------------------
@@ -912,3 +965,187 @@ static func _normalize_regions(data: Variant) -> Dictionary:
 		errors.append("regions.defs 必须恰好包含 6 个区域")
 
 	return {"ok": errors.is_empty(), "errors": errors, "value": {"grid": grid_out, "order": order_out, "defs": defs_out}}
+
+
+# ------------------------------------------------------------
+# races.json（E1：三种族原型数据；只做数据/成员，不实现行为）
+# ------------------------------------------------------------
+
+static func _normalize_races(data: Variant) -> Dictionary:
+	var errors: Array[String] = []
+	if not (data is Dictionary):
+		return {"ok": false, "errors": ["races 顶层必须是对象"], "value": {}}
+	var d: Dictionary = data
+	_check_version(d, "races", errors)
+
+	var order_out: Array = []
+	var order_v: Variant = d.get("order")
+	if not (order_v is Array) or (order_v is Array and order_v.is_empty()):
+		errors.append("races.order 必须是非空数组")
+	elif order_v is Array:
+		for item in order_v:
+			if not (item is String) or String(item) == "":
+				errors.append("races.order 只能包含非空字符串")
+				continue
+			if order_out.has(item):
+				errors.append("races.order 中 id 重复：%s" % String(item))
+				continue
+			order_out.append(String(item))
+
+	for required in REQUIRED_RACES:
+		if not order_out.has(required):
+			errors.append("races.order 缺少必需的种族：%s" % required)
+
+	var default_out: String = ""
+	var default_v: Variant = d.get("default", null)
+	if not (default_v is String) or String(default_v) == "":
+		errors.append("races.default 必须是非空字符串（默认种族 id）")
+	elif not order_out.has(String(default_v)):
+		errors.append("races.default 引用了未定义的种族：%s" % String(default_v))
+	else:
+		default_out = String(default_v)
+
+	var defs_in_v: Variant = d.get("defs")
+	var defs_in: Dictionary = {}
+	if not (defs_in_v is Dictionary):
+		errors.append("races.defs 必须是对象")
+	else:
+		defs_in = defs_in_v
+		for id in order_out:
+			if not defs_in.has(id):
+				errors.append("races.defs 缺少 order 中的种族：%s" % String(id))
+		for id in defs_in.keys():
+			if not order_out.has(id):
+				errors.append("races.defs 中的种族 %s 未列入 order" % String(id))
+
+	var defs_out: Dictionary = {}
+	for id in order_out:
+		if not defs_in.has(id):
+			continue
+		var def_v: Variant = defs_in[id]
+		if not (def_v is Dictionary):
+			errors.append("races.defs.%s 必须是对象" % String(id))
+			continue
+		var def: Dictionary = def_v
+		var out: Dictionary = def.duplicate(true)
+		var pf: String = "races.defs.%s" % String(id)
+		for key in ["name", "color_name", "description"]:
+			if not def.has(key) or not (def[key] is String) or String(def[key]) == "":
+				errors.append("%s.%s 必须是非空字符串" % [pf, key])
+			else:
+				out[key] = String(def[key])
+		if not def.has("color") or not (def["color"] is String) or String(def["color"]).length() != 7 or not String(def["color"]).begins_with("#"):
+			errors.append("%s.color 必须是 #RRGGBB 形式的颜色字符串" % pf)
+		else:
+			out["color"] = String(def["color"])
+
+		# 生理原型
+		var phys_v: Variant = def.get("physiology")
+		if not (phys_v is Dictionary):
+			errors.append("%s.physiology 必须是对象" % pf)
+		else:
+			var pb: String = "races.defs.%s.physiology" % String(id)
+			var pd: Dictionary = phys_v
+			var phys_out: Dictionary = {}
+			phys_out["lifespan_days"] = _race_num(pd, "lifespan_days", pb, errors, 0.0, true)
+			phys_out["reproduction_rate"] = _race_num(pd, "reproduction_rate", pb, errors, 0.0, false)
+			phys_out["food_need"] = _race_num(pd, "food_need", pb, errors, 0.0, true)
+			phys_out["energy_need"] = _race_num(pd, "energy_need", pb, errors, 0.0, true)
+			phys_out["strength"] = _race_num(pd, "strength", pb, errors, 0.0, true)
+			phys_out["dexterity"] = _race_num(pd, "dexterity", pb, errors, 0.0, true)
+			phys_out["perception"] = _race_num(pd, "perception", pb, errors, 0.0, true)
+			var ta_v: Variant = pd.get("terrain_affinity", null)
+			if not (ta_v is Dictionary):
+				errors.append("%s.terrain_affinity 必须是对象" % pb)
+			else:
+				var ta_out: Dictionary = {}
+				for terrain_id in (ta_v as Dictionary).keys():
+					var tv: Variant = ta_v[terrain_id]
+					if not TERRAIN_DEFS.has(terrain_id):
+						errors.append("%s.terrain_affinity 引用了未定义地形：%s" % [pb, str(terrain_id)])
+						continue
+					if not _is_number(tv) or float(tv) < 0.0:
+						errors.append("%s.terrain_affinity.%s 必须是 ≥0 的数字" % [pb, str(terrain_id)])
+						continue
+					ta_out[String(terrain_id)] = float(tv)
+				phys_out["terrain_affinity"] = ta_out
+			out["physiology"] = phys_out
+
+		# 技能倾向
+		var skills_v: Variant = def.get("skills")
+		if not (skills_v is Dictionary):
+			errors.append("%s.skills 必须是对象" % pf)
+		else:
+			var sb: String = "races.defs.%s.skills" % String(id)
+			var sd: Dictionary = skills_v
+			var skills_out: Dictionary = {}
+			for skill_key in ["gathering", "building", "mining", "farming", "crafting", "research", "trade", "combat"]:
+				skills_out[skill_key] = _race_num(sd, skill_key, sb, errors, 0.0, false)
+			out["skills"] = skills_out
+
+		# 科技亲和（覆盖科技树全部 id）
+		var tech_v: Variant = def.get("tech_affinity")
+		if not (tech_v is Dictionary):
+			errors.append("%s.tech_affinity 必须是对象" % pf)
+		else:
+			var tb: String = "races.defs.%s.tech_affinity" % String(id)
+			var td: Dictionary = tech_v
+			var tech_out: Dictionary = {}
+			for tech_id in TECH_ORDER:
+				tech_out[String(tech_id)] = _race_num(td, String(tech_id), tb, errors, 0.0, false)
+			for tech_key in td.keys():
+				if not TECH_DEFS.has(tech_key):
+					errors.append("%s 引用了未定义科技：%s" % [tb, str(tech_key)])
+			out["tech_affinity"] = tech_out
+
+		# 生态倾向
+		var eco_v: Variant = def.get("ecology")
+		if not (eco_v is Dictionary):
+			errors.append("%s.ecology 必须是对象" % pf)
+		else:
+			var eb: String = "races.defs.%s.ecology" % String(id)
+			var ed: Dictionary = eco_v
+			var eco_out: Dictionary = {}
+			var habitat_v: Variant = ed.get("habitat", null)
+			if not (habitat_v is Array) or (habitat_v is Array and (habitat_v as Array).is_empty()):
+				errors.append("%s.habitat 必须是非空数组" % eb)
+			else:
+				var habitats: Array = []
+				for b in habitat_v:
+					if not BIOME_DEFS.has(b):
+						errors.append("%s.habitat 引用了未定义群系：%s" % [eb, str(b)])
+						continue
+					if not habitats.has(String(b)):
+						habitats.append(String(b))
+				eco_out["habitat"] = habitats
+			eco_out["forest_dependency"] = _race_num(ed, "forest_dependency", eb, errors, 0.0, false)
+			eco_out["pollution_sensitivity"] = _race_num(ed, "pollution_sensitivity", eb, errors, 0.0, false)
+			out["ecology"] = eco_out
+
+		# 社会倾向
+		var soc_v: Variant = def.get("society")
+		if not (soc_v is Dictionary):
+			errors.append("%s.society 必须是对象" % pf)
+		else:
+			var ob: String = "races.defs.%s.society" % String(id)
+			var od: Dictionary = soc_v
+			var soc_out: Dictionary = {}
+			for soc_key in ["trade_bias", "diplomacy_bias", "aggression", "cohesion", "expansion"]:
+				soc_out[soc_key] = _race_num(od, soc_key, ob, errors, 0.0, false)
+			out["society"] = soc_out
+
+		defs_out[id] = out
+
+	return {"ok": errors.is_empty(), "errors": errors, "value": {"order": order_out, "default": default_out, "defs": defs_out}}
+
+
+static func _race_num(d: Dictionary, key: String, field: String, errors: Array[String], min_value: float, exclusive: bool) -> float:
+	if not d.has(key) or not _is_number(d.get(key)):
+		errors.append("%s.%s 必须是数字" % [field, key])
+		return 0.0
+	var v: float = float(d[key])
+	if exclusive and v <= min_value:
+		errors.append("%s.%s 必须大于 %s" % [field, key, str(min_value)])
+	elif not exclusive and v < min_value:
+		errors.append("%s.%s 不能小于 %s" % [field, key, str(min_value)])
+	return v

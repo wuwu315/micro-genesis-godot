@@ -26,6 +26,9 @@ class Person:
 	var id: int = 0
 	var name: String = ""
 	var alive: bool = true
+	var race_id: String = "human"         # E1：种族 id（默认人类）；数据定义见 data/races.json
+	var settlement_id: int = 1            # F1：所属聚落 id（默认聚落 1）
+	var faction_id: int = 1               # F1：所属势力 id（默认势力 1）
 	var px: float = 0.0
 	var py: float = 0.0
 	var hunger: float = 50.0
@@ -64,6 +67,8 @@ class House:
 	var hx: int = 0
 	var hy: int = 0
 	var owner_id: int = -1
+	var settlement_id: int = 1
+	var faction_id: int = 1
 
 
 class Structure:
@@ -71,6 +76,8 @@ class Structure:
 	var hx: int = 0
 	var hy: int = 0
 	var kind: String = "storehouse"    # "storehouse" / "tower" / "mine"
+	var settlement_id: int = 1
+	var faction_id: int = 1
 
 
 class Site:
@@ -78,6 +85,8 @@ class Site:
 	var hx: int = 0
 	var hy: int = 0
 	var owner_id: int = -1
+	var settlement_id: int = 1
+	var faction_id: int = 1
 	var progress: float = 0.0
 	var kind: String = "house"          # "house" / "storehouse" / "tower" / "mine"
 	var is_blueprint: bool = false      # 神放置的蓝图；未认领时 owner_id = -1

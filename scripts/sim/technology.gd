@@ -8,6 +8,7 @@ const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
 const Events = preload("res://scripts/sim/events.gd")
+const FactionModule = preload("res://scripts/sim/faction.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -16,8 +17,12 @@ const Structure = Entities.Structure
 const Site = Entities.Site
 
 
-static func has_tech(sim, id: String) -> bool:
-	return sim.researched_techs.has(id)
+## faction_id < 0 表示默认势力（legacy 下即唯一势力）。
+static func has_tech(sim, id: String, faction_id: int = -1) -> bool:
+	var fid: int = faction_id if faction_id >= 0 else int(sim.default_faction_id)
+	if fid == int(sim.default_faction_id):
+		return sim.researched_techs.has(id)
+	return FactionModule.faction_has_tech(sim, fid, id)
 
 
 static func tech_count_in_era(sim, target_era: int) -> int:
@@ -93,9 +98,12 @@ static func _advance_research(sim, dt: float) -> void:
 		sim.pending_toasts.append({"text": "研究完成：" + String(def["name"]) + "！", "tone": "good"})
 
 
-static func knowledge_rate(sim) -> float:
-	var r = Cfg.KNOWLEDGE_PER_RESIDENT * float(sim.persons.size()) + Cfg.KNOWLEDGE_PER_TOWER * float(sim.tower_count())
-	if has_tech(sim, "writing"):
+static func knowledge_rate(sim, faction_id: int = -1) -> float:
+	var fid: int = faction_id if faction_id >= 0 else int(sim.default_faction_id)
+	var population: int = FactionModule.faction_population(sim, fid)
+	var towers: int = FactionModule.faction_structure_count(sim, fid, "tower")
+	var r = Cfg.KNOWLEDGE_PER_RESIDENT * float(population) + Cfg.KNOWLEDGE_PER_TOWER * float(towers)
+	if has_tech(sim, "writing", fid):
 		r *= Cfg.WRITING_KNOWLEDGE_MULT
 	return r
 
@@ -112,7 +120,8 @@ static func get_era_requirements(sim, target_era: int) -> Array:
 		var done1 = era_techs_done(sim, 1)
 		var total1 = tech_count_in_era(sim, 1)
 		reqs.append({"text": "完成黎明时代全部科技（%d/%d）" % [done1, total1], "ok": done1 >= total1})
-		reqs.append({"text": "人口达到 5（%d/5）" % sim.persons.size(), "ok": sim.persons.size() >= 5})
+		var pop1: int = sim.faction_population(sim.default_faction_id)
+		reqs.append({"text": "人口达到 5（%d/5）" % pop1, "ok": pop1 >= 5})
 		var hc = sim.homeless_count()
 		reqs.append({"text": "所有居民都有房屋（无家可归 %d 人）" % hc, "ok": hc == 0})
 		var wh = sim.storehouse_count()
@@ -124,7 +133,8 @@ static func get_era_requirements(sim, target_era: int) -> Array:
 		var done2 = era_techs_done(sim, 2)
 		var total2 = tech_count_in_era(sim, 2)
 		reqs.append({"text": "完成聚落时代全部科技（%d/%d）" % [done2, total2], "ok": done2 >= total2})
-		reqs.append({"text": "人口达到 8（%d/8）" % sim.persons.size(), "ok": sim.persons.size() >= 8})
+		var pop2: int = sim.faction_population(sim.default_faction_id)
+		reqs.append({"text": "人口达到 8（%d/8）" % pop2, "ok": pop2 >= 8})
 		var hc2 = sim.homeless_count()
 		reqs.append({"text": "所有居民都有房屋（无家可归 %d 人）" % hc2, "ok": hc2 == 0})
 		var wh2 = sim.storehouse_count()

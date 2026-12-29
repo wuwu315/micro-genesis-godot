@@ -2,12 +2,16 @@ extends RefCounted
 ## 版本化存档/读档模块（P0-Core A4）。
 ##
 ## 格式：
-##   - 文档：{"format": "micro-genesis-sim-save", "version": 1/2, "content_schema": 1,
+##   - 文档：{"format": "micro-genesis-sim-save", "version": 1/2/3, "content_schema": 1,
 ##            "world": {cols, rows, tiles}, "time": {...}, "resources": {...}, "ids": {...},
 ##            "houses": [...], "structures": [...], "sites": [...], "persons": [...],
 ##            "logs": [...], "pending_toasts": [...], "rng": {...}, "scheduler": {...}}
 ##     version 1 = legacy 48×30（P0-Core 兼容）；version 2 = P0-World 6 区大世界，
 ##     额外含 mode/world_seed/world_config/biomes。
+##     version 3 = P0-Data F1/E1 扩展状态（多势力/多聚落/种族/归属/区域领土等）；
+##     额外含 factions/settlements、实体归属字段（race_id/settlement_id/faction_id）与
+##     ids.next_faction_id/next_settlement_id。默认 legacy/大世界单势力单聚落且全员人类时
+##     仍写 v1/v2（保持旧版本断言）；存在扩展状态才写 v3。
 ##   - 文件：UTF-8 JSON；浮点用 {"$float": "8 字节 IEEE754 double 的 base64"}、超 2^53 整数用
 ##     {"$int": "十进制字符串"}、Vector2i 用 {"$vec2i": [x,y]} 包装，避免 JSON
 ##     数字精度丢失；读档时恢复为 int/float/Vector2i。
@@ -16,7 +20,8 @@ extends RefCounted
 ##
 ## 版本策略（详见 docs/03 第 7 节与 docs/06 §9）：
 ##   - 支持 version=1（legacy）与 version=2（P0-World 大世界）；更高版本拒绝；
-##   - 旧版本迁移留给 P1 I3：当前 version 1 与 2 各自直接读取，不做字段迁移；
+##   - P0-Data 起接受 version 1/2/3；旧版本迁移留给 P1 I3：v1/v2 直接读取并补齐默认
+##     势力/聚落/人类默认值，不做字段迁移；
 ##   - content_schema 必须与当前内容注册表一致，否则拒绝（内容 ID 稳定性由 A2 保证）。
 ##
 ## 读档流程：先完整校验并构造新对象，再替换 Sim 状态（校验失败不污染当前存档状态）。
@@ -24,6 +29,7 @@ extends RefCounted
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
+const FactionModule = preload("res://scripts/sim/faction.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -32,7 +38,8 @@ const Structure = Entities.Structure
 const Site = Entities.Site
 
 const FORMAT := "micro-genesis-sim-save"
-const VERSION := 2
+const VERSION := 3
+const BIG_VERSION := 2
 const LEGACY_VERSION := 1
 const SAFE_INT := 9007199254740991
 
@@ -48,6 +55,11 @@ const BIG_KEYS := ["mode", "world_seed", "world_config", "biomes"]
 # ------------------------------------------------------------
 
 static func build_document(sim) -> Dictionary:
+	var extended_save: bool = FactionModule.has_extended_state(sim)
+	var is_big: bool = sim.world_mode == "big"
+	var version: int = VERSION
+	if not extended_save:
+		version = BIG_VERSION if is_big else LEGACY_VERSION
 	var tiles_out: Array = []
 	for y in range(sim.world.size()):
 		var row_out: Array = []
@@ -70,27 +82,39 @@ static func build_document(sim) -> Dictionary:
 
 	var houses_out: Array = []
 	for h in sim.houses:
-		houses_out.append({"id": h.id, "hx": h.hx, "hy": h.hy, "owner_id": h.owner_id})
+		var hd: Dictionary = {"id": h.id, "hx": h.hx, "hy": h.hy, "owner_id": h.owner_id}
+		if extended_save:
+			hd["settlement_id"] = h.settlement_id
+			hd["faction_id"] = h.faction_id
+		houses_out.append(hd)
 
 	var structures_out: Array = []
 	for st in sim.structures:
-		structures_out.append({"id": st.id, "hx": st.hx, "hy": st.hy, "kind": st.kind})
+		var sd: Dictionary = {"id": st.id, "hx": st.hx, "hy": st.hy, "kind": st.kind}
+		if extended_save:
+			sd["settlement_id"] = st.settlement_id
+			sd["faction_id"] = st.faction_id
+		structures_out.append(sd)
 
 	var sites_out: Array = []
 	for s in sim.sites:
-		sites_out.append({
+		var sdoc: Dictionary = {
 			"id": s.id, "hx": s.hx, "hy": s.hy, "owner_id": s.owner_id,
 			"progress": s.progress, "kind": s.kind, "is_blueprint": s.is_blueprint,
 			"wood_required": s.wood_required, "wood_paid": s.wood_paid,
 			"wood_announced": s.wood_announced, "no_wood_logged": s.no_wood_logged,
-		})
+		}
+		if extended_save:
+			sdoc["settlement_id"] = s.settlement_id
+			sdoc["faction_id"] = s.faction_id
+		sites_out.append(sdoc)
 
 	var persons_out: Array = []
 	for p in sim.persons:
 		var path_out: Array = []
 		for pt in p.path:
 			path_out.append([pt.x, pt.y])
-		persons_out.append({
+		var pdoc: Dictionary = {
 			"id": p.id, "name": p.name, "alive": p.alive,
 			"px": p.px, "py": p.py, "hunger": p.hunger, "energy": p.energy,
 			"state": p.state, "path": path_out,
@@ -107,11 +131,16 @@ static func build_document(sim) -> Dictionary:
 			"last_food_log": p.last_food_log, "last_reserve_log": p.last_reserve_log,
 			"last_ore_log": p.last_ore_log, "walk_phase": p.walk_phase,
 			"starve_timer": p.starve_timer, "warned85": p.warned85, "warned100": p.warned100,
-		})
+		}
+		if extended_save:
+			pdoc["race_id"] = p.race_id
+			pdoc["settlement_id"] = p.settlement_id
+			pdoc["faction_id"] = p.faction_id
+		persons_out.append(pdoc)
 
 	var doc: Dictionary = {
 		"format": FORMAT,
-		"version": VERSION if sim.world_mode == "big" else LEGACY_VERSION,
+		"version": version,
 		"content_schema": Content.SCHEMA_VERSION,
 		"world": {"cols": sim.cols, "rows": sim.rows, "tiles": tiles_out},
 		"time": {"day": sim.day, "tod": sim.tod, "sim_time": sim.sim_time, "terrain_rev": sim.terrain_rev},
@@ -135,6 +164,13 @@ static func build_document(sim) -> Dictionary:
 		"rng": sim._rngs.to_dict(),
 		"scheduler": sim._scheduler.export_state(),
 	}
+	if extended_save:
+		var ids_out: Dictionary = doc["ids"]
+		ids_out["next_faction_id"] = sim.next_faction_id
+		ids_out["next_settlement_id"] = sim.next_settlement_id
+		var fstate: Dictionary = FactionModule.export_state(sim)
+		doc["factions"] = fstate["factions"]
+		doc["settlements"] = fstate["settlements"]
 	if sim.world_mode == "big":
 		doc["mode"] = "big"
 		doc["world_seed"] = int(sim.world_seed)
@@ -157,9 +193,19 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	var version: int = int(doc["version"])
 	if version > VERSION:
 		return _fail("存档版本 %d 高于当前支持的 %d，无法读取。" % [version, VERSION])
-	if version != LEGACY_VERSION and version != VERSION:
-		return _fail("暂不支持从存档版本 %d 迁移（当前支持版本 %d/%d；完整迁移见 I3）。" % [version, LEGACY_VERSION, VERSION])
-	var is_big_save: bool = version >= 2
+	if version < LEGACY_VERSION:
+		return _fail("暂不支持从存档版本 %d 迁移（当前支持版本 %d–%d；完整迁移见 I3）。" % [version, LEGACY_VERSION, VERSION])
+	var extended_save: bool = version == VERSION
+	var is_big_save: bool = version == BIG_VERSION
+	if extended_save:
+		if not doc.has("factions") or not doc.has("settlements"):
+			return _fail("存档缺少字段：factions/settlements。")
+		if not (doc["factions"] is Array) or not (doc["settlements"] is Array):
+			return _fail("存档 factions/settlements 必须是数组。")
+		if doc.has("mode"):
+			if String(doc.get("mode", "")) != "big":
+				return _fail("存档 mode 必须为 big。")
+			is_big_save = true
 	if not doc.has("content_schema") or not _is_int_like(doc.get("content_schema", null)) or int(doc["content_schema"]) != Content.SCHEMA_VERSION:
 		return _fail("存档内容数据版本与当前不一致（存档 %s，当前 %d）。" % [str(doc.get("content_schema", "?")), Content.SCHEMA_VERSION])
 	for key in TOP_KEYS:
@@ -294,6 +340,24 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	var next_site_new: int = _read_int(ids_v, "next_site_id", "ids", errors)
 	var next_person_new: int = _read_int(ids_v, "next_person_id", "ids", errors)
 	var name_cursor_new: int = _read_int(ids_v, "name_cursor", "ids", errors)
+	var next_faction_new: int = 2
+	var next_settlement_new: int = 2
+	var factions_new: Dictionary = {}
+	var settlements_new: Dictionary = {}
+	if extended_save:
+		next_faction_new = _read_int(ids_v, "next_faction_id", "ids", errors)
+		next_settlement_new = _read_int(ids_v, "next_settlement_id", "ids", errors)
+		var fs: Dictionary = _parse_factions_and_settlements(doc, is_big_save, errors)
+		factions_new = fs["factions"]
+		settlements_new = fs["settlements"]
+		if not factions_new.has(FactionModule.DEFAULT_FACTION_ID) or not settlements_new.has(FactionModule.DEFAULT_SETTLEMENT_ID):
+			errors.append("factions/settlements 必须包含默认势力 1 与默认聚落 1")
+		for fid_k in factions_new.keys():
+			if next_faction_new <= int(fid_k):
+				errors.append("ids.next_faction_id 必须大于已存在的势力 id")
+		for sid_k in settlements_new.keys():
+			if next_settlement_new <= int(sid_k):
+				errors.append("ids.next_settlement_id 必须大于已存在的聚落 id")
 
 	# --- houses ---
 	var houses_new: Array[House] = []
@@ -310,6 +374,10 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		h.hx = _read_int(hd, "hx", "houses[%d]" % i, errors)
 		h.hy = _read_int(hd, "hy", "houses[%d]" % i, errors)
 		h.owner_id = _read_int(hd, "owner_id", "houses[%d]" % i, errors)
+		if extended_save:
+			h.settlement_id = _read_int(hd, "settlement_id", "houses[%d]" % i, errors)
+			h.faction_id = _read_int(hd, "faction_id", "houses[%d]" % i, errors)
+			_check_entity_affiliation(h.settlement_id, h.faction_id, settlements_new, "houses[%d]" % i, errors)
 		if house_by_id_new.has(h.id):
 			errors.append("houses 中 id 重复：%d" % h.id)
 		house_by_id_new[h.id] = h
@@ -332,6 +400,10 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		st.kind = _read_string(sd, "kind", "structures[%d]" % i, errors)
 		if not ["storehouse", "tower", "mine"].has(st.kind):
 			errors.append("structures[%d].kind 未知建筑：%s" % [i, st.kind])
+		if extended_save:
+			st.settlement_id = _read_int(sd, "settlement_id", "structures[%d]" % i, errors)
+			st.faction_id = _read_int(sd, "faction_id", "structures[%d]" % i, errors)
+			_check_entity_affiliation(st.settlement_id, st.faction_id, settlements_new, "structures[%d]" % i, errors)
 		if structure_by_id_new.has(st.id):
 			errors.append("structures 中 id 重复：%d" % st.id)
 		structure_by_id_new[st.id] = st
@@ -361,6 +433,10 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		s.wood_paid = _read_bool(td2, "wood_paid", "sites[%d]" % i, errors)
 		s.wood_announced = _read_bool(td2, "wood_announced", "sites[%d]" % i, errors)
 		s.no_wood_logged = _read_bool(td2, "no_wood_logged", "sites[%d]" % i, errors)
+		if extended_save:
+			s.settlement_id = _read_int(td2, "settlement_id", "sites[%d]" % i, errors)
+			s.faction_id = _read_int(td2, "faction_id", "sites[%d]" % i, errors)
+			_check_entity_affiliation(s.settlement_id, s.faction_id, settlements_new, "sites[%d]" % i, errors)
 		if site_by_id_new.has(s.id):
 			errors.append("sites 中 id 重复：%d" % s.id)
 		site_by_id_new[s.id] = s
@@ -381,6 +457,13 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		p.id = _read_int(pd, "id", pf, errors)
 		p.name = _read_string(pd, "name", pf, errors)
 		p.alive = _read_bool(pd, "alive", pf, errors)
+		if extended_save:
+			p.race_id = _read_string(pd, "race_id", pf, errors)
+			if not Content.has_race(p.race_id):
+				errors.append("%s.race_id 未知种族：%s" % [pf, p.race_id])
+			p.settlement_id = _read_int(pd, "settlement_id", pf, errors)
+			p.faction_id = _read_int(pd, "faction_id", pf, errors)
+			_check_entity_affiliation(p.settlement_id, p.faction_id, settlements_new, pf, errors)
 		p.px = _read_float(pd, "px", pf, errors)
 		p.py = _read_float(pd, "py", pf, errors)
 		p.hunger = _read_float(pd, "hunger", pf, errors)
@@ -468,6 +551,14 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	sim._scheduler.import_state(doc["scheduler"])
 
 	# 全部通过后替换 Sim 状态
+	if extended_save:
+		sim.factions = factions_new
+		sim.settlements = settlements_new
+		sim.next_faction_id = next_faction_new
+		sim.next_settlement_id = next_settlement_new
+		sim._refresh_default_refs()
+	else:
+		FactionModule.reset_for_world(sim)
 	sim.world = world_new
 	sim.houses.clear()
 	for h2 in houses_new:
@@ -520,10 +611,174 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		sim._region_person_ticks = {}
 
 	sim.rebuild_occupancy()
+	sim.rebuild_affiliation_indexes()
 	if is_big_save:
 		sim._rebuild_region_tick_lists()
 		sim.spatial_rebuild()
 	return {"ok": true, "reason": ""}
+
+
+# ------------------------------------------------------------
+# F1 势力/聚落存档解析与校验（version 3）
+# ------------------------------------------------------------
+
+static func _check_entity_affiliation(settlement_id: int, faction_id: int, settlements: Dictionary, field: String, errors: Array[String]) -> void:
+	if not settlements.has(settlement_id):
+		errors.append("%s.settlement_id 未知聚落：%d" % [field, settlement_id])
+		return
+	if int(settlements[settlement_id].faction_id) != faction_id:
+		errors.append("%s.faction_id 与聚落 %d 所属势力不一致" % [field, settlement_id])
+
+
+static func _parse_factions_and_settlements(doc: Dictionary, is_big_save: bool, errors: Array[String]) -> Dictionary:
+	var settlements_out: Dictionary = {}
+	var factions_out: Dictionary = {}
+	var region_count: int = Content.REGION_ORDER.size() if is_big_save else 0
+
+	# --- settlements ---
+	var sdefs: Array = doc["settlements"]
+	for i in range(sdefs.size()):
+		var sd: Variant = sdefs[i]
+		if not (sd is Dictionary):
+			errors.append("settlements[%d] 必须是对象" % i)
+			continue
+		var sf: String = "settlements[%d]" % i
+		var s := FactionModule.Settlement.new()
+		s.id = _read_int(sd, "id", sf, errors)
+		if s.id <= 0:
+			errors.append("%s.id 必须是正整数" % sf)
+		s.name = _read_string(sd, "name", sf, errors)
+		if s.name == "":
+			errors.append("%s.name 不能为空" % sf)
+		s.faction_id = _read_int(sd, "faction_id", sf, errors)
+		s.region_id = _read_int(sd, "region_id", sf, errors)
+		if s.region_id != -1 and (s.region_id < 0 or s.region_id >= region_count):
+			errors.append("%s.region_id 无效：%d" % [sf, s.region_id])
+		s.wood = _read_int(sd, "wood", sf, errors)
+		s.stone = _read_int(sd, "stone", sf, errors)
+		s.iron = _read_int(sd, "iron", sf, errors)
+		if s.wood < 0 or s.stone < 0 or s.iron < 0:
+			errors.append("%s 库存不能为负数" % sf)
+		if not sd.has("tags") or not (sd["tags"] is Dictionary):
+			errors.append("%s.tags 必须是对象" % sf)
+		else:
+			s.tags = (sd["tags"] as Dictionary).duplicate(true)
+		if settlements_out.has(s.id):
+			errors.append("settlements 中 id 重复：%d" % s.id)
+			continue
+		settlements_out[s.id] = s
+
+	# --- factions ---
+	var fdefs: Array = doc["factions"]
+	for i in range(fdefs.size()):
+		var fd: Variant = fdefs[i]
+		if not (fd is Dictionary):
+			errors.append("factions[%d] 必须是对象" % i)
+			continue
+		var ff: String = "factions[%d]" % i
+		var f := FactionModule.Faction.new()
+		f.id = _read_int(fd, "id", ff, errors)
+		if f.id <= 0:
+			errors.append("%s.id 必须是正整数" % ff)
+		f.name = _read_string(fd, "name", ff, errors)
+		if f.name == "":
+			errors.append("%s.name 不能为空" % ff)
+		f.capital_id = _read_int(fd, "capital_id", ff, errors)
+		f.culture = _read_string(fd, "culture", ff, errors)
+		if f.culture == "":
+			errors.append("%s.culture 不能为空" % ff)
+		# 聚落列表
+		var sids_v: Variant = fd.get("settlement_ids", null)
+		if not (sids_v is Array):
+			errors.append("%s.settlement_ids 必须是数组" % ff)
+		else:
+			for sv in sids_v:
+				if not _is_int_like(sv):
+					errors.append("%s.settlement_ids 只能包含整数" % ff)
+					continue
+				var sid_i: int = int(sv)
+				if f.settlement_ids.has(sid_i):
+					errors.append("%s.settlement_ids 重复：%d" % [ff, sid_i])
+					continue
+				if not settlements_out.has(sid_i):
+					errors.append("%s.settlement_ids 引用未知聚落：%d" % [ff, sid_i])
+					continue
+				if int(settlements_out[sid_i].faction_id) != f.id:
+					errors.append("%s.settlement_ids 中聚落 %d 不属于该势力" % [ff, sid_i])
+					continue
+				f.settlement_ids.append(sid_i)
+		if f.capital_id != -1:
+			if not settlements_out.has(f.capital_id):
+				errors.append("%s.capital_id 引用未知聚落：%d" % [ff, f.capital_id])
+			elif int(settlements_out[f.capital_id].faction_id) != f.id:
+				errors.append("%s.capital_id 聚落 %d 不属于该势力" % [ff, f.capital_id])
+		# 领土区域
+		var rids_v: Variant = fd.get("region_ids", null)
+		if not (rids_v is Array):
+			errors.append("%s.region_ids 必须是数组" % ff)
+		else:
+			for rv in rids_v:
+				if not _is_int_like(rv):
+					errors.append("%s.region_ids 只能包含整数" % ff)
+					continue
+				var ri: int = int(rv)
+				if ri < 0 or ri >= region_count:
+					errors.append("%s.region_ids 区域索引无效：%d" % [ff, ri])
+					continue
+				if not f.region_ids.has(ri):
+					f.region_ids.append(ri)
+		# 科技/时代
+		f.knowledge = _read_float(fd, "knowledge", ff, errors)
+		f.era = _read_int(fd, "era", ff, errors)
+		if not Content.ERA_NAMES.has(f.era):
+			errors.append("%s.era 超出时代定义：%d" % [ff, f.era])
+		var rt_v: Variant = fd.get("researched_techs", null)
+		if not (rt_v is Array):
+			errors.append("%s.researched_techs 必须是数组" % ff)
+		else:
+			for tid in rt_v:
+				if not (tid is String) or not Content.TECH_DEFS.has(tid):
+					errors.append("%s.researched_techs 含有未知科技：%s" % [ff, str(tid)])
+					continue
+				if f.researched_techs.has(tid):
+					errors.append("%s.researched_techs 中科技重复：%s" % [ff, String(tid)])
+					continue
+				f.researched_techs.append(String(tid))
+		f.current_research = _read_string(fd, "current_research", ff, errors)
+		if f.current_research != "" and not Content.TECH_DEFS.has(f.current_research):
+			errors.append("%s.current_research 是未知科技：%s" % [ff, f.current_research])
+		f.research_progress = _read_float(fd, "research_progress", ff, errors)
+		if not fd.has("race_counts") or not (fd["race_counts"] is Dictionary):
+			errors.append("%s.race_counts 必须是对象" % ff)
+		else:
+			for rid in (fd["race_counts"] as Dictionary).keys():
+				if not Content.has_race(rid):
+					errors.append("%s.race_counts 含未知种族：%s" % [ff, str(rid)])
+					continue
+				var cv: Variant = (fd["race_counts"] as Dictionary)[rid]
+				if not _is_int_like(cv) or int(cv) < 0:
+					errors.append("%s.race_counts.%s 必须是非负整数" % [ff, str(rid)])
+					continue
+				f.race_counts[String(rid)] = int(cv)
+		if not fd.has("relations") or not (fd["relations"] is Dictionary):
+			errors.append("%s.relations 必须是对象" % ff)
+		else:
+			f.relations = (fd["relations"] as Dictionary).duplicate(true)
+		if not fd.has("tags") or not (fd["tags"] is Dictionary):
+			errors.append("%s.tags 必须是对象" % ff)
+		else:
+			f.tags = (fd["tags"] as Dictionary).duplicate(true)
+		if factions_out.has(f.id):
+			errors.append("factions 中 id 重复：%d" % f.id)
+			continue
+		factions_out[f.id] = f
+
+	# 聚落 → 势力 引用校验
+	for sid in settlements_out.keys():
+		var s2 = settlements_out[sid]
+		if not factions_out.has(int(s2.faction_id)):
+			errors.append("settlements[%d].faction_id 引用未知势力：%d" % [int(sid), int(s2.faction_id)])
+	return {"factions": factions_out, "settlements": settlements_out}
 
 
 # ------------------------------------------------------------

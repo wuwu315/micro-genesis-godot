@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "order": ["human", "fairy", "orc"],
+  "default": "human",
+  "defs": {
+    "human": {
+      "name": "人类",
+      "color": "#d64b3f",
+      "color_name": "红",
+      "description": "寿命、繁殖、食量/精力中等的种族；擅长农业、建造、贸易与一般工艺，草地/森林/河谷皆可。",
+      "note": "E1 原型默认值，供 P1 E2 调参与平衡；P0-Data 不接入任何行为。",
+      "physiology": {
+        "lifespan_days": 80.0,
+        "reproduction_rate": 1.0,
+        "food_need": 1.0,
+        "energy_need": 1.0,
+        "strength": 1.0,
+        "dexterity": 1.0,
+        "perception": 1.0,
+        "terrain_affinity": {
+          "grass": 1.0,
+          "forest": 1.0,
+          "mountain": 0.9
+        }
+      },
+      "skills": {
+        "gathering": 1.0,
+        "building": 1.1,
+        "mining": 1.0,
+        "farming": 1.1,
+        "crafting": 1.05,
+        "research": 1.0,
+        "trade": 1.1,
+        "combat": 1.0
+      },
+      "tech_affinity": {
+        "gathering": 1.0,
+        "carpentry": 1.15,
+        "storage": 1.1,
+        "farming": 1.2,
+        "writing": 1.1,
+        "machinery": 1.05,
+        "law": 1.15
+      },
+      "ecology": {
+        "habitat": ["grassland", "forest", "wetland"],
+        "forest_dependency": 0.3,
+        "pollution_sensitivity": 0.5
+      },
+      "society": {
+        "trade_bias": 1.2,
+        "diplomacy_bias": 1.1,
+        "aggression": 1.0,
+        "cohesion": 1.0,
+        "expansion": 1.0
+      }
+    },
+    "fairy": {
+      "name": "妖精",
+      "color": "#8e5ad6",
+      "color_name": "紫",
+      "description": "寿命长、繁殖低、食量低、对森林退化敏感；擅长采集、知识、精细工艺与自然/生态科技，依赖森林与湿地。",
+      "note": "E1 原型默认值，供 P1 E2 调参与平衡；P0-Data 不接入任何行为。",
+      "physiology": {
+        "lifespan_days": 130.0,
+        "reproduction_rate": 0.6,
+        "food_need": 0.8,
+        "energy_need": 0.9,
+        "strength": 0.75,
+        "dexterity": 1.2,
+        "perception": 1.2,
+        "terrain_affinity": {
+          "grass": 0.95,
+          "forest": 1.2,
+          "mountain": 0.75
+        }
+      },
+      "skills": {
+        "gathering": 1.3,
+        "building": 0.85,
+        "mining": 0.8,
+        "farming": 0.9,
+        "crafting": 1.2,
+        "research": 1.2,
+        "trade": 0.95,
+        "combat": 0.75
+      },
+      "tech_affinity": {
+        "gathering": 1.25,
+        "carpentry": 1.0,
+        "storage": 0.95,
+        "farming": 1.05,
+        "writing": 1.3,
+        "machinery": 0.9,
+        "law": 0.95
+      },
+      "ecology": {
+        "habitat": ["forest", "wetland"],
+        "forest_dependency": 0.85,
+        "pollution_sensitivity": 1.3
+      },
+      "society": {
+        "trade_bias": 1.0,
+        "diplomacy_bias": 1.1,
+        "aggression": 0.7,
+        "cohesion": 1.1,
+        "expansion": 0.8
+      }
+    },
+    "orc": {
+      "name": "兽人",
+      "color": "#4b9c4b",
+      "color_name": "绿",
+      "description": "寿命短、繁殖高、食量/精力高、力量强；擅长采矿、冶炼、锻造与重建造，偏好山地/丘陵，对森林食物依赖低。",
+      "note": "E1 原型默认值，供 P1 E2 调参与平衡；P0-Data 不接入任何行为。",
+      "physiology": {
+        "lifespan_days": 60.0,
+        "reproduction_rate": 1.4,
+        "food_need": 1.3,
+        "energy_need": 1.15,
+        "strength": 1.3,
+        "dexterity": 0.9,
+        "perception": 0.9,
+        "terrain_affinity": {
+          "grass": 1.0,
+          "forest": 0.9,
+          "mountain": 1.15
+        }
+      },
+      "skills": {
+        "gathering": 0.9,
+        "building": 1.2,
+        "mining": 1.3,
+        "farming": 0.85,
+        "crafting": 1.1,
+        "research": 0.85,
+        "trade": 0.8,
+        "combat": 1.3
+      },
+      "tech_affinity": {
+        "gathering": 0.95,
+        "carpentry": 1.15,
+        "storage": 1.05,
+        "farming": 0.9,
+        "writing": 0.85,
+        "machinery": 1.3,
+        "law": 0.9
+      },
+      "ecology": {
+        "habitat": ["hills", "alpine", "grassland"],
+        "forest_dependency": 0.2,
+        "pollution_sensitivity": 0.4
+      },
+      "society": {
+        "trade_bias": 0.8,
+        "diplomacy_bias": 0.8,
+        "aggression": 1.2,
+        "cohesion": 1.1,
+        "expansion": 1.1
+      }
+    }
+  }
+}

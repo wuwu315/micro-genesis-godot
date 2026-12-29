@@ -710,6 +710,7 @@ static func place_blueprint_at_tile(sim, cx: int, cy: int, kind: String = "house
 	site.wood_paid = false
 	site.wood_announced = false
 	site.no_wood_logged = false
+	sim._tag_entity(site)
 	sim.sites.append(site)
 	sim.site_by_id[site.id] = site
 	rebuild_occupancy(sim)

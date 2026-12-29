@@ -8,6 +8,7 @@ const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
 const Technology = preload("res://scripts/sim/technology.gd")
+const FactionModule = preload("res://scripts/sim/faction.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -24,55 +25,72 @@ static func _site_wood_cost(sim, kind: String) -> int:
 	return Content.building_cost(kind)
 
 
-static func wood_capacity(sim) -> int:
-	return base_storage(sim) + storehouse_count(sim) * warehouse_storage(sim)
+## settlement_id < 0 表示默认聚落（legacy 下即唯一聚落）。
+static func _sid(sim, settlement_id: int) -> int:
+	return settlement_id if settlement_id >= 0 else int(sim.default_settlement_id)
 
 
-static func total_wood(sim) -> int:
-	var sum = sim.wood
+static func wood_capacity(sim, settlement_id: int = -1) -> int:
+	return FactionModule.settlement_wood_capacity(sim, _sid(sim, settlement_id))
+
+
+static func total_wood(sim, settlement_id: int = -1) -> int:
+	var sid: int = _sid(sim, settlement_id)
+	var s = sim.settlements.get(sid, null)
+	var sum: int = int(s.wood) if s != null else sim.wood
 	for p in sim.persons:
-		sum += p.held_wood
+		if p.settlement_id == sid:
+			sum += p.held_wood
 	return sum
 
 
-static func wood_reserve_target(sim) -> int:
-	return maxi(8, sim.persons.size() * 2)
+static func wood_reserve_target(sim, settlement_id: int = -1) -> int:
+	return maxi(8, sim.settlement_population(_sid(sim, settlement_id)) * 2)
 
 
-static func _active_storehouse_sites(sim) -> int:
-	return _active_sites_of_kind(sim, "storehouse")
+static func _active_storehouse_sites(sim, settlement_id: int = -1) -> int:
+	return _active_sites_of_kind(sim, "storehouse", settlement_id)
 
 
 static func _deposit_held_wood(sim, p: Person) -> int:
-	var room = wood_capacity(sim) - sim.wood
+	var sid: int = int(p.settlement_id)
+	var s = sim.settlements.get(sid, null)
+	if s == null:
+		sid = int(sim.default_settlement_id)
+		s = sim.settlements.get(sid, null)
+	if s == null:
+		return 0
+	var room = wood_capacity(sim, sid) - int(s.wood)
 	if room <= 0 or p.held_wood <= 0:
 		return 0
 	var moved = mini(p.held_wood, room)
 	p.held_wood -= moved
-	sim.wood += moved
+	s.wood = int(s.wood) + moved
 	return moved
 
 
-static func structure_count(sim, kind: String) -> int:
+static func structure_count(sim, kind: String, settlement_id: int = -1) -> int:
+	var sid: int = _sid(sim, settlement_id)
 	var n = 0
 	for st in sim.structures:
-		if st.kind == kind:
+		if st.kind == kind and st.settlement_id == sid:
 			n += 1
 	return n
 
 
-static func storehouse_count(sim) -> int:
-	return structure_count(sim, "storehouse")
+static func storehouse_count(sim, settlement_id: int = -1) -> int:
+	return structure_count(sim, "storehouse", settlement_id)
 
 
-static func tower_count(sim) -> int:
-	return structure_count(sim, "tower")
+static func tower_count(sim, settlement_id: int = -1) -> int:
+	return structure_count(sim, "tower", settlement_id)
 
 
-static func _active_sites_of_kind(sim, kind: String) -> int:
+static func _active_sites_of_kind(sim, kind: String, settlement_id: int = -1) -> int:
+	var sid: int = _sid(sim, settlement_id)
 	var n = 0
 	for s in sim.sites:
-		if s.kind == kind:
+		if s.kind == kind and s.settlement_id == sid:
 			n += 1
 	return n
 

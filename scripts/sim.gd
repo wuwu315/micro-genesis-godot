@@ -22,6 +22,8 @@ const Save = preload("res://scripts/sim/save.gd")
 const Regions = preload("res://scripts/sim/regions.gd")
 const WorldGen = preload("res://scripts/sim/worldgen.gd")
 const Spatial = preload("res://scripts/sim/spatial_index.gd")
+const FactionModule = preload("res://scripts/sim/faction.gd")
+const RaceModule = preload("res://scripts/sim/race.gd")
 
 # ------------------------------------------------------------
 # v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
@@ -92,6 +94,9 @@ static var TECH_DEFS: Dictionary = {}
 static var TOOL_IDS: Array = []
 static var TERRAIN_TOOLS: Array = []
 static var NAMES: Array = []
+static var RACE_ORDER: Array = []
+static var RACE_DEFS: Dictionary = {}
+static var RACE_DEFAULT: String = "human"
 
 # 建筑成本（由 data/buildings.json 提供；v1 兼容导出）
 static var WOOD_COST: int = 4
@@ -119,6 +124,9 @@ static func _mirror_content() -> void:
 	TOOL_IDS = Content.TOOL_IDS
 	TERRAIN_TOOLS = Content.TERRAIN_TOOLS
 	NAMES = Content.NAMES
+	RACE_ORDER = Content.RACE_ORDER
+	RACE_DEFS = Content.RACE_DEFS
+	RACE_DEFAULT = Content.default_race_id()
 
 
 ## 重新加载 data/*.json 并刷新 Sim 的兼容镜像。工具/测试修改数据后调用。
@@ -166,6 +174,9 @@ const Person = Entities.Person
 const House = Entities.House
 const Structure = Entities.Structure
 const Site = Entities.Site
+const Faction = FactionModule.Faction
+const Settlement = FactionModule.Settlement
+const Race = RaceModule.Race
 
 # ------------------------------------------------------------
 # 运行状态
@@ -218,14 +229,83 @@ var next_site_id: int = 1
 var next_person_id: int = 1
 var name_cursor: int = 0
 var total_berries: int = 0
-var wood: int = INITIAL_WOOD          # 村庄木材库存；砍树增加，开工时扣除
-var stone: int = 0                    # 石料库存（矿场开采）
-var iron: int = 0                     # 铁矿库存（矿场开采）
-var knowledge: float = 0.0            # 知识：居民与知识塔自动产出，用于研究科技
-var era: int = 1                      # 当前时代：1 黎明 / 2 聚落 / 3 城邦
-var researched_techs: Array[String] = []
-var current_research: String = ""     # 当前研究的科技 id；为空时知识照常累积
-var research_progress: float = 0.0
+
+# F1 势力/聚落容器。默认势力 id=1 / 默认聚落 id=1 承载 legacy v1 全局状态；
+# 多势力/多聚落通过新 API 访问（不改变默认字段指向）。
+const DEFAULT_FACTION_ID := FactionModule.DEFAULT_FACTION_ID
+const DEFAULT_SETTLEMENT_ID := FactionModule.DEFAULT_SETTLEMENT_ID
+const default_faction_id := DEFAULT_FACTION_ID        # 兼容小写访问（Faction 模块/测试）
+const default_settlement_id := DEFAULT_SETTLEMENT_ID
+var factions: Dictionary = {}          # faction_id -> Faction
+var settlements: Dictionary = {}       # settlement_id -> Settlement
+var next_faction_id: int = DEFAULT_FACTION_ID + 1
+var next_settlement_id: int = DEFAULT_SETTLEMENT_ID + 1
+var _default_faction = null            # Faction 缓存（默认势力）
+var _default_settlement = null         # Settlement 缓存（默认聚落）
+var _faction_members: Dictionary = {}  # 派生索引 fid -> {person_id: true}
+var _settlement_members: Dictionary = {} # 派生索引 sid -> {person_id: true}
+static var _empty_techs: Array[String] = []
+
+# v1 兼容全局字段：属性转发到默认聚落/默认势力（读写语义与 v1 一致）。
+# - 木/石/铁/库存 → 默认聚落 Settlement
+# - 知识/时代/科技/研究 → 默认势力 Faction
+var wood: int:
+	get:
+		return int(_default_settlement.wood) if _default_settlement != null else 0
+	set(value):
+		if _default_settlement != null:
+			_default_settlement.wood = value
+
+var stone: int:
+	get:
+		return int(_default_settlement.stone) if _default_settlement != null else 0
+	set(value):
+		if _default_settlement != null:
+			_default_settlement.stone = value
+
+var iron: int:
+	get:
+		return int(_default_settlement.iron) if _default_settlement != null else 0
+	set(value):
+		if _default_settlement != null:
+			_default_settlement.iron = value
+
+var knowledge: float:
+	get:
+		return float(_default_faction.knowledge) if _default_faction != null else 0.0
+	set(value):
+		if _default_faction != null:
+			_default_faction.knowledge = value
+
+var era: int:
+	get:
+		return int(_default_faction.era) if _default_faction != null else 1
+	set(value):
+		if _default_faction != null:
+			_default_faction.era = value
+
+var researched_techs: Array[String]:
+	get:
+		if _default_faction != null:
+			return _default_faction.researched_techs
+		return _empty_techs
+	set(value):
+		if _default_faction != null:
+			_default_faction.researched_techs = value
+
+var current_research: String:
+	get:
+		return String(_default_faction.current_research) if _default_faction != null else ""
+	set(value):
+		if _default_faction != null:
+			_default_faction.current_research = value
+
+var research_progress: float:
+	get:
+		return float(_default_faction.research_progress) if _default_faction != null else 0.0
+	set(value):
+		if _default_faction != null:
+			_default_faction.research_progress = value
 
 var day: int = 1
 var tod: float = START_TOD
@@ -251,6 +331,7 @@ func _init() -> void:
 # ------------------------------------------------------------
 
 func reset() -> void:
+	FactionModule.reset_for_world(self)
 	houses.clear()
 	structures.clear()
 	sites.clear()
@@ -316,6 +397,190 @@ func reset() -> void:
 
 	recount_berries()
 	_log("新世界生成完毕：3 位居民，1 座房子。", "nature")
+
+
+# ------------------------------------------------------------
+# F1 势力/聚落（默认映射、多势力/多聚落、归属查询；不实现行为）
+# ------------------------------------------------------------
+
+## 刷新默认势力/聚落对象缓存（容器变更/读档后由 Faction 模块调用）。
+func _refresh_default_refs() -> void:
+	_default_faction = factions.get(DEFAULT_FACTION_ID, null)
+	_default_settlement = settlements.get(DEFAULT_SETTLEMENT_ID, null)
+
+
+func default_faction():
+	return _default_faction
+
+
+func default_settlement():
+	return _default_settlement
+
+
+func faction(faction_id: int):
+	return factions.get(faction_id, null)
+
+
+func settlement(settlement_id: int):
+	return settlements.get(settlement_id, null)
+
+
+func faction_count() -> int:
+	return factions.size()
+
+
+func settlement_count() -> int:
+	return settlements.size()
+
+
+## 创建势力；返回 {"ok", "faction", "id", "reason"}。可选字段见 faction.gd。
+func create_faction(opts: Dictionary = {}) -> Dictionary:
+	return FactionModule.create_faction(self, opts)
+
+
+## 创建聚落；返回 {"ok", "settlement", "id", "reason"}。可选字段见 faction.gd。
+func create_settlement(opts: Dictionary = {}) -> Dictionary:
+	return FactionModule.create_settlement(self, opts)
+
+
+## 把居民分配到聚落（同时归属该聚落的势力）；返回 {"ok", "reason"}。
+func assign_person_to_settlement(p, settlement_id: int) -> Dictionary:
+	return FactionModule.assign_person(self, p, settlement_id)
+
+
+func assign_house_to_settlement(h, settlement_id: int) -> Dictionary:
+	return FactionModule.assign_house(self, h, settlement_id)
+
+
+func assign_structure_to_settlement(st, settlement_id: int) -> Dictionary:
+	return FactionModule.assign_structure(self, st, settlement_id)
+
+
+func assign_site_to_settlement(s, settlement_id: int) -> Dictionary:
+	return FactionModule.assign_site(self, s, settlement_id)
+
+
+## 设置居民种族（E1）；校验种族 id 并维护势力种族计数。
+func set_person_race(p, race_id: String) -> Dictionary:
+	return FactionModule.set_person_race(self, p, race_id)
+
+
+func faction_members(faction_id: int) -> Array:
+	return FactionModule.faction_members(self, faction_id)
+
+
+func settlement_members(settlement_id: int) -> Array:
+	return FactionModule.settlement_members(self, settlement_id)
+
+
+func faction_population(faction_id: int) -> int:
+	return FactionModule.faction_population(self, faction_id)
+
+
+func settlement_population(settlement_id: int) -> int:
+	return FactionModule.settlement_population(self, settlement_id)
+
+
+func faction_race_counts(faction_id: int) -> Dictionary:
+	var f = factions.get(faction_id, null)
+	return f.race_counts.duplicate() if f != null else {}
+
+
+func settlement_race_counts(settlement_id: int) -> Dictionary:
+	return FactionModule.settlement_race_counts(self, settlement_id)
+
+
+func faction_stats(faction_id: int) -> Dictionary:
+	return FactionModule.faction_stats(self, faction_id)
+
+
+func settlement_stats(settlement_id: int) -> Dictionary:
+	return FactionModule.settlement_stats(self, settlement_id)
+
+
+func faction_structure_count(faction_id: int, kind: String) -> int:
+	return FactionModule.faction_structure_count(self, faction_id, kind)
+
+
+func settlement_wood_capacity(settlement_id: int) -> int:
+	return FactionModule.settlement_wood_capacity(self, settlement_id)
+
+
+func faction_has_tech(faction_id: int, tech_id: String) -> bool:
+	return FactionModule.faction_has_tech(self, faction_id, tech_id)
+
+
+## 区域归属：势力宣称/放弃（同一区域只能属于一个势力）。
+func set_faction_region(faction_id: int, region_id: int, owned: bool = true) -> Dictionary:
+	return FactionModule.set_faction_region(self, faction_id, region_id, owned)
+
+
+## 设置聚落所在区域（-1 = 无单一区域）；区域无主时会自动归属其势力。
+func set_settlement_region(settlement_id: int, region_id: int) -> Dictionary:
+	return FactionModule.set_settlement_region(self, settlement_id, region_id)
+
+
+## 区域归属的势力 id；无主返回 0。
+func region_owner(region_id: int) -> int:
+	return FactionModule.region_owner(self, region_id)
+
+
+## 是否包含超出 legacy 默认状态的 F1/E1 状态（存档据此刻选择写 v1/v2 或 v3）。
+func has_extended_faction_state() -> bool:
+	return FactionModule.has_extended_state(self)
+
+
+## 从实体/聚落实体重建派生索引与种族计数（读档/归属调整后调用）。
+func rebuild_affiliation_indexes() -> void:
+	FactionModule.rebuild_indexes(self)
+
+
+# --- 内部钩子：实体归属登记/标签 ---
+
+func _register_person_affiliation(p) -> void:
+	FactionModule.register_person(self, p)
+
+
+func _unregister_person_affiliation(p) -> void:
+	FactionModule.unregister_person(self, p)
+
+
+## 给新建的房屋/建筑/工地打上默认（或指定）聚落/势力归属。
+func _tag_entity(e, settlement_id: int = -1) -> void:
+	var sid: int = settlement_id
+	if sid < 0 or not settlements.has(sid):
+		sid = DEFAULT_SETTLEMENT_ID
+	e.settlement_id = sid
+	var s = settlements.get(sid, null)
+	e.faction_id = int(s.faction_id) if s != null else DEFAULT_FACTION_ID
+
+
+# ------------------------------------------------------------
+# E1 种族访问（只读数据；不实现行为）
+# ------------------------------------------------------------
+
+func race_def(id: String) -> Dictionary:
+	return Content.race_def(id)
+
+
+func race_ids() -> Array:
+	return Content.race_ids()
+
+
+func default_race_id() -> String:
+	return Content.default_race_id()
+
+
+func race_name(id: String) -> String:
+	return Content.race_name(id)
+
+
+func race_color(id: String) -> String:
+	return Content.race_color(id)
+
+
+func has_race(id: String) -> bool:
+	return Content.has_race(id)
 
 
 # ------------------------------------------------------------
