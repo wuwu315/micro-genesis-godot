@@ -1,6 +1,6 @@
 # P0-World 交接报告与接口补充（模板，待 P0-World 填写）v0.1
 
-> 日期：2026-12-29 ｜ 状态：**模板**；P0-World 完成后填写，Lead 评审  
+> 日期：2026-12-29 ｜ 状态：**进行中（M0 启动检查完成）**；P0-World 完成后填写，Lead 评审  
 > 依据：[P0-World 任务文档](05-p0-world-brief.md) ｜ [P0-Core 接口契约 v0.2](03-p0-core-interface-contract.md) ｜ [P0-Core 报告 v1.0](04-p0-core-report.md)
 
 > 填写要求：每个检查点更新；数字必须可复现；结论必须带证据/命令/种子/硬件。  
@@ -16,11 +16,15 @@
 
 ## 2. 启动检查与前置核对
 
-- `p0-core` tag / 基线测试（**206 模拟 + 131 Core + 126 UI**）结果、日期、耗时；黄金轨迹 hash（种子 424242，3600 步）是否保持：
-- P0-Core 接口契约/报告阅读结论：
-- 接口缺口/需 Lead 决策项（附处理结果）：
-- 分支/工作树/写入范围确认（与 P0-Data 无冲突）；起始 commit 是否包含 05/06 文档：
-- 默认世界模式决定（legacy vs big world；谁批准）：
+- **M0 启动记录（2026-12-29）**
+- Lead 评审记录：`docs/03` §12 已写入“已通过评审，可进行下一步任务。”，工作分支 `p0/world` 由该修改所在起点建立（commit `61a3389` 记录评审行）。`docs/04` 与 `docs/03` 头部状态文字仍为“待评审”，未由 P0-World 静默改写，提请 Lead/集成统一更新。
+- `p0-core` tag = `bee3c52`；`p0/core` HEAD = `7904115`（含 05/06 文档）；起始 commit 包含 05/06。分支：`p0/world`（从 `p0/core` 建）。
+- 基线测试（2026-12-29，`p0/world` 起始状态）：`test_sim` **206/0**（44.7s）、`test_core` **131/0**（12.0s）、`test_ui` **126/0**（20.6s）。黄金轨迹 hash 未在本次 M0 复跑（P0-Core 报告 8712…8CF2），M5 前补跑记录。
+- 环境注意：DSH 文件沙箱下 Godot 默认 `user://`（`%APPDATA%`）不可写，文件存档测试会因 `Can't open file` 失败；M0 通过将 `APPDATA` 指向工作区 `D:\creative\tmp\godot_appdata` 运行，另用 `--log-file` 将日志写入 `captures/`。这是环境限制，不是代码回归；报告中的测试命令需带该环境设置。
+- P0-Core 契约/报告阅读结论：门面 `Sim`/模块拆分/调度器/RNG/存档/注册表可接入；世界尺寸当前硬编码 `Cfg.COLS=48`/`Cfg.ROWS=30`，需做“实例尺寸”重构才能承载 144×60；存档 `VERSION=1` 且 `test_core` 断言默认版本为 1，大世界需新版本并保持 legacy v1 读档兼容；`scripts/sim.gd` 公共字段/方法为门面，新增项需 Lead 批准（见 §9）。
+- 写入范围确认：仅 P0-World 写 `scripts/sim/regions.gd`、`worldgen.gd`、`spatial_index.gd`、`data/biomes.json`、`data/regions.json`、`tests/test_world.gd`/`test_spatial.gd`/`bench_world.gd`、`docs/06`；为承载大世界的最小必要修改涉及 `scripts/sim.gd`（新增字段/方法）、`world.gd`/`pathfinding.gd`/`population.gd`/`economy.gd`/`save.gd`/`content_registry.gd`（实例尺寸与存档扩展），均单独提交并在 §9 报批；不改 P0-Data 的 F1/E1、不改 UI/资产/预览。
+- 默认世界模式：**legacy v1 保持默认**（48×30，`Sim.new()` 不改变行为）；大世界通过显式配置/模式创建，需 Lead 评审后决定是否切换默认。
+- M0 接口缺口/需 Lead 决策项：见 §9（已列请求，P0-World 按最小侵入方案实现并标注待评审）。
 
 ## 3. 逐任务交付（A5 / A6 / B1 / B3 / I2）
 
@@ -119,7 +123,14 @@
 
 | 项 | 变更/补充内容 | 原因 | 影响 P0-Data/P1 | 评审结论 |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| I-01 | `Sim` 门面新增实例尺寸字段 `cols`/`rows`（legacy 默认 48/30，大世界 144/60）与世界模式 `world_mode`，并保持 `Sim.COLS/ROWS` 常量兼容 | 现有世界/寻路/人口/经济/存档硬编码 `Cfg.COLS/ROWS`，单张 144×60 大地图必须实例化尺寸 | P1 可直接在大世界上扩展；v1 默认不变 | 待 Lead 评审 |
+| I-02 | 新增 `configure_big_world(options)` / `is_big_world()` / `reset_world()` 门面，配置种子、6 区、人口/房屋夹具 | P0-World 需要显式创建大世界且不改变 legacy 默认 | P0-Data/P1 可按模式接入 | 待 Lead 评审 |
+| I-03 | 新增区域容器字段/门面：`regions`、`region_of_tile`、`biome_map`、`get_region(i)`、`region_count()`、`region_at_tile(x,y)`、`persons_in_region(i)`、`query_persons_in_rect/radius` | A5 区域/全图遍历/空间查询所需的稳定入口 | P1 镜头/观察台、P0-Data 区域归属可直接读 | 待 Lead 评审 |
+| I-04 | 大世界存档 `version=2`（legacy 存档仍 `version=1`，`apply_document` 接受 1/2）；新增 world 模式/种子/区域/biome 字段；不实现 I3 旧档迁移 | 保持 `test_core` 的 v1 版本断言与 legacy 兼容，同时让大世界 round-trip | I3 再实现迁移；P0-Data 新状态按同模式扩展 | 待 Lead 评审 |
+| I-05 | 大世界模式以下用 `region.<id>.population` 区域系统（order ≥ 200）替换 `core.population`；dispatch 系统按区域快照后逐个更新全部个体，不聚合/不跳过 | A5 全图个体调度与区域 tick 证据；legacy 模式仍用 `core.population` | P1 个体系统需感知区域分区 | 待 Lead 评审 |
+| I-06 | 在 `data/biomes.json` / `data/regions.json` 新增 B3 静态群系/资源约束与 6 区元数据，接入内容注册表；只做静态约束与 P1 预留字段，不实现生态行为 | B3 数据驱动、可解释、可扩展 | P1 C1–C4/B2 直接使用字段 | 待 Lead 评审 |
+| I-07 | 500 个体验收/基准夹具：每个体配一座房（按 6 区 84/84/83/83/83/83 分布）以完整运行 v1 AI 而不触发大规模自建房扫描；仅限大世界夹具，legacy 默认 3 人 1 房不变 | 500 个无房个体调用 `_try_start_new_site` 会每决策全图扫描，无法代表世界层性能；夹具不改 AI 规则 | P1 将用家庭/聚落模型替换该夹具 | 待 Lead 评审 |
+| I-08 | 空间索引/分层寻路新 API 写入 `spatial_index.gd`/扩展 `pathfinding.gd`，保留 `sim._bfs`/`advance_path` 语义；大世界使用区域图约束的 A*，legacy 仍走原全局 A* | A6 需求 | P1 直接复用 | 待 Lead 评审 |
 
 > 评审通过后：由 Lead/P0-World 合并进 `docs/03` 或附为 addendum；未通过项保留在报告/待办。
 
