@@ -42,7 +42,6 @@ const SITE_SEARCH_LIMIT := 80
 const REGROW_TIME := 24.0
 
 # 木材与蓝图
-const WOOD_COST := 4             # 每座房屋需要的木材
 const INITIAL_WOOD := 4          # 初始村庄木材库存
 const WOOD_PER_TREE := 4         # 每格森林可砍伐的木材
 const CHOP_TIME := 1.2           # 砍下一根木头所需时间（秒）
@@ -52,9 +51,6 @@ const WOOD_REGROW_TIME := 22.0   # 树木重新长出一份木材所需时间（
 const PERSONAL_WOOD_CAP := 4     # 每人最多随身携带的木材
 const BASE_WOOD_STORAGE := 4     # 没有仓库时的村庄共享库存上限
 const STOREHOUSE_WOOD_STORAGE := 8   # 每座仓库增加的共享库存上限
-const STOREHOUSE_COST := 4       # 建造仓库需要的木材
-const TOWER_COST := 4            # 建造知识塔需要的木材
-const MINE_COST := 4             # 建造矿场需要的木材
 
 # 山地、矿点与采矿
 const MOUNTAIN_WALK_COST := 2.0  # 山地移动成本（草地/森林为 1.0）

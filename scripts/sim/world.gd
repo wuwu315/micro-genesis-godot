@@ -8,6 +8,7 @@ extends RefCounted
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Hashing = preload("res://scripts/sim/hash.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -200,7 +201,7 @@ static func is_porch_or_work(sim, x: int, y: int) -> bool:
 
 
 static func is_terrain_tool(sim, tool: String) -> bool:
-	return tool == "grass" or tool == "forest" or tool == "water" or tool == "mountain"
+	return Content.TERRAIN_TOOLS.has(tool)
 
 
 static func get_brush_tiles(sim, cx: int, cy: int, size: int) -> Array[Vector2i]:
@@ -246,7 +247,7 @@ static func is_wood_tile(sim, x: int, y: int) -> bool:
 static func walk_cost_at(sim, x: int, y: int) -> float:
 	if not sim._in_bounds(x, y):
 		return 999.0
-	return Cfg.MOUNTAIN_WALK_COST if sim.world[y][x].terrain == "mountain" else 1.0
+	return Content.terrain_walk_cost(String(sim.world[y][x].terrain))
 
 
 static func regrow_berries(sim, dt: float) -> void:
@@ -590,23 +591,11 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 
 
 static func _terrain_label(sim, terrain: String) -> String:
-	if terrain == "water":
-		return "水域"
-	if terrain == "forest":
-		return "森林"
-	if terrain == "mountain":
-		return "山地"
-	return "草地"
+	return Content.terrain_name(terrain)
 
 
 static func _terrain_verb(sim, terrain: String) -> String:
-	if terrain == "water":
-		return "冲毁"
-	if terrain == "forest":
-		return "掩埋"
-	if terrain == "mountain":
-		return "覆盖"
-	return "覆盖"
+	return Content.terrain_verb(terrain)
 
 
 static func paint_ore_tiles(sim, tiles: Array, kind: String) -> Dictionary:
@@ -686,7 +675,7 @@ static func can_place_house(sim, hx: int, hy: int, kind: String = "house") -> Di
 
 
 static func place_blueprint_at_tile(sim, cx: int, cy: int, kind: String = "house") -> Dictionary:
-	if not ["house", "storehouse", "tower", "mine"].has(kind):
+	if not Content.BUILDING_KINDS.has(kind):
 		return {"ok": false, "reason": "未知的蓝图类型。"}
 	var hx = cx - 1
 	var hy = cy - 1

@@ -15,6 +15,7 @@ const Paths = preload("res://scripts/sim/pathfinding.gd")
 const Technology = preload("res://scripts/sim/technology.gd")
 const Economy = preload("res://scripts/sim/economy.gd")
 const Population = preload("res://scripts/sim/population.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 # ------------------------------------------------------------
 # v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
@@ -48,7 +49,6 @@ const WALK_SPEED := Cfg.WALK_SPEED
 const STARVE_LIMIT := Cfg.STARVE_LIMIT
 const SITE_SEARCH_LIMIT := Cfg.SITE_SEARCH_LIMIT
 const REGROW_TIME := Cfg.REGROW_TIME
-const WOOD_COST := Cfg.WOOD_COST
 const INITIAL_WOOD := Cfg.INITIAL_WOOD
 const WOOD_PER_TREE := Cfg.WOOD_PER_TREE
 const CHOP_TIME := Cfg.CHOP_TIME
@@ -56,9 +56,6 @@ const WOOD_REGROW_TIME := Cfg.WOOD_REGROW_TIME
 const PERSONAL_WOOD_CAP := Cfg.PERSONAL_WOOD_CAP
 const BASE_WOOD_STORAGE := Cfg.BASE_WOOD_STORAGE
 const STOREHOUSE_WOOD_STORAGE := Cfg.STOREHOUSE_WOOD_STORAGE
-const STOREHOUSE_COST := Cfg.STOREHOUSE_COST
-const TOWER_COST := Cfg.TOWER_COST
-const MINE_COST := Cfg.MINE_COST
 const MOUNTAIN_WALK_COST := Cfg.MOUNTAIN_WALK_COST
 const ORE_PER_TILE := Cfg.ORE_PER_TILE
 const ORE_STONE_TARGET := Cfg.ORE_STONE_TARGET
@@ -78,31 +75,43 @@ const MAX_MIGRANTS_PER_DAWN := Cfg.MAX_MIGRANTS_PER_DAWN
 const LAW_MAX_MIGRANTS_PER_DAWN := Cfg.LAW_MAX_MIGRANTS_PER_DAWN
 const DIRS := Cfg.DIRS
 
-const ERA_NAMES := {1: "黎明时代", 2: "聚落时代", 3: "城邦时代"}
-const ERA_DEFS := {
-	1: {"name": "黎明时代", "kicker": "ERA I · DAWN", "image": "dawn", "tagline": "从篝火与第一间屋子开始。"},
-	2: {"name": "聚落时代", "kicker": "ERA II · TRIBE", "image": "tribe", "tagline": "仓廪、农田与书卷让聚落扎根。"},
-	3: {"name": "城邦时代", "kicker": "ERA III · CITY", "image": "city", "tagline": "齿轮与律法把聚落变成城邦。"}
-}
-const TECH_ORDER := ["gathering", "carpentry", "storage", "farming", "writing", "machinery", "law"]
-const TECH_DEFS := {
-	"gathering": {"name": "采集术", "era": 1, "icon": "axe", "cost": 10, "time": 15.0, "prereqs": [], "effect": "砍树时间 -25%，每人随身木材上限 4 → 5。"},
-	"carpentry": {"name": "木工术", "era": 1, "icon": "hammer", "cost": 12, "time": 20.0, "prereqs": ["gathering"], "effect": "所有建筑建造时间 -20%。"},
-	"storage": {"name": "仓储术", "era": 1, "icon": "box", "cost": 12, "time": 20.0, "prereqs": ["gathering"], "effect": "基础库存上限 4 → 6，每座仓库 +8 → +10。"},
-	"farming": {"name": "农业", "era": 2, "icon": "wheat", "cost": 18, "time": 25.0, "prereqs": ["gathering"], "effect": "浆果再生时间 24 → 16 秒。"},
-	"writing": {"name": "文字", "era": 2, "icon": "book", "cost": 20, "time": 25.0, "prereqs": ["storage"], "effect": "知识产出 +25%。"},
-	"machinery": {"name": "机械", "era": 3, "icon": "gear", "cost": 28, "time": 30.0, "prereqs": ["carpentry", "writing"], "effect": "所有建筑建造时间再 -20%（与木工术叠乘）。"},
-	"law": {"name": "律法", "era": 3, "icon": "scale", "cost": 32, "time": 35.0, "prereqs": ["farming", "writing"], "effect": "自然迁入每天最多 2 人，且不再检查平均饥饿；人口上限 12 → 16。"}
-}
+# ------------------------------------------------------------
+# 内容定义：由 data/*.json 经内容注册表加载（A2）
+# 兼容镜像：仍可通过 Sim.ERA_NAMES / Sim.TECH_DEFS / Sim.TOOL_IDS / Sim.NAMES 访问
+# ------------------------------------------------------------
+static var ERA_NAMES: Dictionary = {}
+static var ERA_DEFS: Dictionary = {}
+static var TECH_ORDER: Array = []
+static var TECH_DEFS: Dictionary = {}
+static var TOOL_IDS: Array = []
+static var TERRAIN_TOOLS: Array = []
+static var NAMES: Array = []
 
-# 工具与地图数据
-const TOOL_IDS := ["inspect", "grass", "forest", "water", "house", "food", "person", "mountain"]
-const TERRAIN_TOOLS := ["grass", "forest", "water", "mountain"]
+# 建筑成本（由 data/buildings.json 提供；v1 兼容导出）
+static var WOOD_COST: int = 4
+static var STOREHOUSE_COST: int = 4
+static var TOWER_COST: int = 4
+static var MINE_COST: int = 4
 
-const NAMES := [
-	"阿赤", "小丹", "陶陶", "阿橙", "青禾", "小满", "石头", "阿岚", "木木",
-	"南南", "星野", "豆豆", "麦子", "云朵", "阿岩", "小北", "禾禾", "阿满"
-]
+
+static func _static_init() -> void:
+	if not Content.ensure_loaded():
+		for e in Content.get_errors():
+			push_error("内容注册表加载失败：%s" % String(e))
+	WOOD_COST = Content.building_cost("house")
+	STOREHOUSE_COST = Content.building_cost("storehouse")
+	TOWER_COST = Content.building_cost("tower")
+	MINE_COST = Content.building_cost("mine")
+	ERA_NAMES = Content.ERA_NAMES
+	ERA_DEFS = Content.ERA_DEFS
+	TECH_ORDER = Content.TECH_ORDER
+	TECH_DEFS = Content.TECH_DEFS
+	TOOL_IDS = Content.TOOL_IDS
+	TERRAIN_TOOLS = Content.TERRAIN_TOOLS
+	NAMES = Content.NAMES
+
+
+# 地图布局（v1 默认地图；后续由 P0-World B1 大世界生成替换）
 
 const WATER_BODIES := [
 	{"cx": 9.2, "cy": 24.4, "rx": 9.4, "ry": 5.8},

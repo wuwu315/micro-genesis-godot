@@ -7,6 +7,7 @@ extends RefCounted
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Hashing = preload("res://scripts/sim/hash.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -193,15 +194,15 @@ static func _make_house_record(sim, hx: int, hy: int, owner_id: int) -> House:
 
 
 static func next_name(sim) -> String:
-	for i in range(sim.NAMES.size()):
-		var candidate: String = sim.NAMES[(sim.name_cursor + i) % sim.NAMES.size()]
+	for i in range(Content.NAMES.size()):
+		var candidate: String = Content.NAMES[(sim.name_cursor + i) % Content.NAMES.size()]
 		var used = false
 		for p in sim.persons:
 			if p.name == candidate:
 				used = true
 				break
 		if not used:
-			sim.name_cursor = (sim.name_cursor + i + 1) % sim.NAMES.size()
+			sim.name_cursor = (sim.name_cursor + i + 1) % Content.NAMES.size()
 			return candidate
 	return "居民%d" % sim.next_person_id
 

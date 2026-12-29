@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "names": {
+    "1": "黎明时代",
+    "2": "聚落时代",
+    "3": "城邦时代"
+  },
+  "defs": {
+    "1": {
+      "name": "黎明时代",
+      "kicker": "ERA I · DAWN",
+      "image": "dawn",
+      "tagline": "从篝火与第一间屋子开始。"
+    },
+    "2": {
+      "name": "聚落时代",
+      "kicker": "ERA II · TRIBE",
+      "image": "tribe",
+      "tagline": "仓廪、农田与书卷让聚落扎根。"
+    },
+    "3": {
+      "name": "城邦时代",
+      "kicker": "ERA III · CITY",
+      "image": "city",
+      "tagline": "齿轮与律法把聚落变成城邦。"
+    }
+  }
+}

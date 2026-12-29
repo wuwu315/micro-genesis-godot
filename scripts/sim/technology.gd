@@ -1,12 +1,12 @@
 extends RefCounted
 ## 科技/时代/知识模块：研究状态、知识产出、时代条件与推进。
 ##
-## 由 Sim 门面调用；科技/时代定义目前经 sim.TECH_DEFS / sim.ERA_NAMES 读取，
-## A2 起这些数据由 data/ 内容注册表加载（ID 保持不变）。
+## 由 Sim 门面调用；科技/时代定义由 data/ 内容注册表加载（ID 保持不变）。
 ## P0 仍为单聚落全局科技/时代；Faction/Settlement 级归属迁移见接口契约。
 
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -21,32 +21,32 @@ static func has_tech(sim, id: String) -> bool:
 
 static func tech_count_in_era(sim, target_era: int) -> int:
 	var n = 0
-	for id in sim.TECH_ORDER:
-		if int(sim.TECH_DEFS[id]["era"]) == target_era:
+	for id in Content.TECH_ORDER:
+		if int(Content.TECH_DEFS[id]["era"]) == target_era:
 			n += 1
 	return n
 
 
 static func era_techs_done(sim, target_era: int) -> int:
 	var n = 0
-	for id in sim.TECH_ORDER:
-		if int(sim.TECH_DEFS[id]["era"]) == target_era and sim.researched_techs.has(id):
+	for id in Content.TECH_ORDER:
+		if int(Content.TECH_DEFS[id]["era"]) == target_era and sim.researched_techs.has(id):
 			n += 1
 	return n
 
 
 static func techs_for_era(sim, target_era: int) -> Array:
 	var out: Array = []
-	for id in sim.TECH_ORDER:
-		if int(sim.TECH_DEFS[id]["era"]) == target_era:
+	for id in Content.TECH_ORDER:
+		if int(Content.TECH_DEFS[id]["era"]) == target_era:
 			out.append(id)
 	return out
 
 
 static func get_tech_status(sim, id: String) -> Dictionary:
-	if not sim.TECH_DEFS.has(id):
+	if not Content.TECH_DEFS.has(id):
 		return {"state": "unknown", "label": "", "can_start": false, "reason": "未知科技。", "progress": 0.0}
-	var def: Dictionary = sim.TECH_DEFS[id]
+	var def: Dictionary = Content.TECH_DEFS[id]
 	if sim.researched_techs.has(id):
 		return {"state": "researched", "label": "已研究", "can_start": false, "reason": "", "progress": 1.0}
 	if sim.current_research == id:
@@ -54,10 +54,10 @@ static func get_tech_status(sim, id: String) -> Dictionary:
 		var pr = clampf(sim.research_progress / total, 0.0, 1.0)
 		return {"state": "researching", "label": "研究中 %d%%" % int(round(pr * 100.0)), "can_start": false, "reason": "", "progress": pr}
 	if int(def["era"]) > sim.era:
-		return {"state": "locked_era", "label": "未解锁", "can_start": false, "reason": "需要先进入%s。" % String(sim.ERA_NAMES[int(def["era"])]), "progress": 0.0}
+		return {"state": "locked_era", "label": "未解锁", "can_start": false, "reason": "需要先进入%s。" % String(Content.ERA_NAMES[int(def["era"])]), "progress": 0.0}
 	for pre in def["prereqs"]:
 		if not sim.researched_techs.has(pre):
-			return {"state": "locked", "label": "前置未完成", "can_start": false, "reason": "需要先研究「%s」。" % String(sim.TECH_DEFS[pre]["name"]), "progress": 0.0}
+			return {"state": "locked", "label": "前置未完成", "can_start": false, "reason": "需要先研究「%s」。" % String(Content.TECH_DEFS[pre]["name"]), "progress": 0.0}
 	if sim.current_research != "":
 		return {"state": "busy", "label": "研究进行中", "can_start": false, "reason": "同一时间只能研究一项科技。", "progress": 0.0}
 	if sim.knowledge + 0.0001 < float(def["cost"]):
@@ -70,7 +70,7 @@ static func start_research(sim, id: String) -> Dictionary:
 	if not bool(st["can_start"]):
 		var why = String(st["reason"])
 		return {"ok": false, "reason": why if why != "" else "现在不能研究这项科技。"}
-	var def: Dictionary = sim.TECH_DEFS[id]
+	var def: Dictionary = Content.TECH_DEFS[id]
 	sim.knowledge = maxf(0.0, sim.knowledge - float(def["cost"]))
 	sim.current_research = id
 	sim.research_progress = 0.0
@@ -82,7 +82,7 @@ static func _advance_research(sim, dt: float) -> void:
 	if sim.current_research == "":
 		return
 	var id = sim.current_research
-	var def: Dictionary = sim.TECH_DEFS[id]
+	var def: Dictionary = Content.TECH_DEFS[id]
 	sim.research_progress += dt
 	if sim.research_progress + 0.0001 >= float(def["time"]):
 		sim.researched_techs.append(id)
@@ -150,6 +150,6 @@ static func advance_era(sim) -> bool:
 	if not sim.can_advance_era():
 		return false
 	sim.era += 1
-	sim._log("进入了%s！" % String(sim.ERA_NAMES[sim.era]), "nature")
-	sim.pending_toasts.append({"text": "时代推进：" + String(sim.ERA_NAMES[sim.era]) + "！", "tone": "good"})
+	sim._log("进入了%s！" % String(Content.ERA_NAMES[sim.era]), "nature")
+	sim.pending_toasts.append({"text": "时代推进：" + String(Content.ERA_NAMES[sim.era]) + "！", "tone": "good"})
 	return true

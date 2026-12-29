@@ -6,6 +6,7 @@ extends RefCounted
 
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -134,7 +135,7 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 				continue
 			if not sim.can_walk(nx, ny):
 				continue
-			var step = 20 if sim.world[ny][nx].terrain == "mountain" else 10
+			var step = int(round(Content.terrain_walk_cost(String(sim.world[ny][nx].terrain)) * 10.0))
 			var ng = g + step
 			if ng >= dist[ni]:
 				continue

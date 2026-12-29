@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "kinds": ["house", "storehouse", "tower", "mine"],
+  "defs": {
+    "house": {
+      "name": "房屋",
+      "cost": 4
+    },
+    "storehouse": {
+      "name": "仓库",
+      "cost": 4
+    },
+    "tower": {
+      "name": "知识塔",
+      "cost": 4
+    },
+    "mine": {
+      "name": "矿场",
+      "cost": 4
+    }
+  }
+}

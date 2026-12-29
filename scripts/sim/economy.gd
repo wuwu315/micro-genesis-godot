@@ -6,6 +6,7 @@ extends RefCounted
 
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -15,27 +16,11 @@ const Site = Entities.Site
 
 
 static func _kind_name(sim, kind: String) -> String:
-	match kind:
-		"storehouse":
-			return "仓库"
-		"tower":
-			return "知识塔"
-		"mine":
-			return "矿场"
-		_:
-			return "房屋"
+	return Content.building_name(kind)
 
 
 static func _site_wood_cost(sim, kind: String) -> int:
-	match kind:
-		"storehouse":
-			return Cfg.STOREHOUSE_COST
-		"tower":
-			return Cfg.TOWER_COST
-		"mine":
-			return Cfg.MINE_COST
-		_:
-			return Cfg.WOOD_COST
+	return Content.building_cost(kind)
 
 
 static func wood_capacity(sim) -> int:

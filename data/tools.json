@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "ids": ["inspect", "grass", "forest", "water", "house", "food", "person", "mountain"],
+  "terrain_tools": ["grass", "forest", "water", "mountain"]
+}

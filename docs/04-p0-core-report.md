@@ -93,3 +93,37 @@ UI 测试（窗口模式，不加 `--headless`）：
 - 模块方法仍保留在 `Sim` 上转发，因此外部消费者与测试无需改动；`Sim.Tile` 等类名为 `entities.gd` 内部类的兼容别名。
 
 下一步：M3（A2 内容注册表 + 当前定义数据化）。
+
+## 5. M3：A2 数据驱动内容注册表
+
+新增 `data/`（JSON，均带 `"version": 1`）：
+
+| 文件 | 内容 | 稳定 ID |
+| --- | --- | --- |
+| `data/tech.json` | 科技顺序与 7 项定义（name/era/icon/cost/time/prereqs/effect） | `gathering`、`carpentry`、`storage`、`farming`、`writing`、`machinery`、`law` |
+| `data/eras.json` | 3 个时代名称与展示定义（kicker/image/tagline） | 时代 1/2/3 |
+| `data/tools.json` | 工具顺序 `ids` 与地形工具 `terrain_tools` | `inspect`/`grass`/`forest`/`water`/`house`/`food`/`person`/`mountain` |
+| `data/terrain.json` | 地形 name/verb/walk_cost/buildable | `grass`/`forest`/`water`/`mountain` |
+| `data/buildings.json` | 建筑 kinds 与 name/cost | `house`/`storehouse`/`tower`/`mine` |
+| `data/names.json` | 居民名字池 | — |
+
+新增 `scripts/sim/content_registry.gd`：
+
+- 静态加载入口 `ensure_loaded()` / `reload()`，返回 `{ok, errors}`；错误带文件与字段路径（如 `data/tech.json: tech.defs.gathering.time 必须是正数`）。
+- 校验：缺文件/空文件/JSON 语法错误、`version`、字段类型与必填项、id 重复、tech 前置引用未知/自引用/循环、order 与 defs 一致性、era 编号连续且 names/defs 对应、地形/工具/建筑必需 v1 id 存在、建筑 kinds/defs 一致、名字重复等。
+- 规范化：JSON 数字转回 v1 期望类型（科技 era/cost 为 int、time 为 float；时代键为 int 等），保证 `Sim.TECH_DEFS` / `Sim.ERA_NAMES` 与 v1 常量结构/类型一致。
+- `validate_dataset(kind, data)` 供测试/工具校验任意数据，不污染已加载内容。
+- 访问器：`building_name/cost/def`、`terrain_name/verb/walk_cost/def`、`tech_def`。
+- 新增内容（在 schema 内）只需改 JSON：科技/时代/地形/工具/建筑/名字均可扩；行为仍由既有规则解释，新增**行为**需要代码扩展（P1 再设计）。
+
+`Sim` 兼容导出改为加载注册表：`static var TECH_DEFS/TECH_ORDER/ERA_NAMES/ERA_DEFS/TOOL_IDS/TERRAIN_TOOLS/NAMES` 以及 `WOOD_COST/STOREHOUSE_COST/TOWER_COST/MINE_COST`（由 `buildings.json` 计算）；`_static_init()` 负责加载并镜像。`technology.gd`、`economy.gd`、`population.gd`、`world.gd`、`pathfinding.gd` 改为读注册表：
+
+- 建筑名称/木材成本 ← `buildings.json`；蓝图合法类型 ← `BUILDING_KINDS`；
+- 地形显示名/动词/移动成本 ← `terrain.json`（寻路步长由 `walk_cost × 10` 得出，值仍为山地 20 / 其他 10）；
+- 地形工具集合 ← `tools.json`；居民名字池 ← `names.json`；科技/时代 ← `tech.json`/`eras.json`。
+
+未迁移/保留：地图布局（`WATER_BODIES/FOREST_BLOBS/MEADOW/INITIAL_HOUSE/INITIAL_BUSHES/MOUNTAIN_RIDGES`）仍是 `Sim` 中的 v1 默认地图常量，由 P0-World B1 替换；规则数值（饥饿/速度/容量/目标等）留在 `constants.gd`；科技效果、建筑行为等规则仍由代码实现（P0 不新增行为）。
+
+验证（2026-12-29）：v1 模拟测试 **206 / 0**（约 53.9 s）、UI 测试 **126 / 0**（约 20.1 s）；黄金轨迹逐字节一致。新增内容/校验测试在 I1 检查点加入 `tests/test_core.gd`。
+
+下一步：M4（A3 多速率时钟与调度器）。

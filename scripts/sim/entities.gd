@@ -5,6 +5,7 @@ extends RefCounted
 ## 模块只通过 sim.world / sim.persons 等字段读写它们。
 
 const Cfg = preload("res://scripts/sim/constants.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
 
 
 class Tile:
@@ -80,7 +81,7 @@ class Site:
 	var progress: float = 0.0
 	var kind: String = "house"          # "house" / "storehouse" / "tower" / "mine"
 	var is_blueprint: bool = false      # 神放置的蓝图；未认领时 owner_id = -1
-	var wood_required: int = Cfg.WOOD_COST
+	var wood_required: int = Content.building_cost("house")
 	var wood_paid: bool = false         # 木材是否已交付；交付后才开始施工进度
 	var wood_announced: bool = false    # 是否已记录“去收集木材”的日志
 	var no_wood_logged: bool = false    # 是否已记录“附近没有木材”

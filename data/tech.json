@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "order": ["gathering", "carpentry", "storage", "farming", "writing", "machinery", "law"],
+  "defs": {
+    "gathering": {
+      "name": "采集术",
+      "era": 1,
+      "icon": "axe",
+      "cost": 10,
+      "time": 15.0,
+      "prereqs": [],
+      "effect": "砍树时间 -25%，每人随身木材上限 4 → 5。"
+    },
+    "carpentry": {
+      "name": "木工术",
+      "era": 1,
+      "icon": "hammer",
+      "cost": 12,
+      "time": 20.0,
+      "prereqs": ["gathering"],
+      "effect": "所有建筑建造时间 -20%。"
+    },
+    "storage": {
+      "name": "仓储术",
+      "era": 1,
+      "icon": "box",
+      "cost": 12,
+      "time": 20.0,
+      "prereqs": ["gathering"],
+      "effect": "基础库存上限 4 → 6，每座仓库 +8 → +10。"
+    },
+    "farming": {
+      "name": "农业",
+      "era": 2,
+      "icon": "wheat",
+      "cost": 18,
+      "time": 25.0,
+      "prereqs": ["gathering"],
+      "effect": "浆果再生时间 24 → 16 秒。"
+    },
+    "writing": {
+      "name": "文字",
+      "era": 2,
+      "icon": "book",
+      "cost": 20,
+      "time": 25.0,
+      "prereqs": ["storage"],
+      "effect": "知识产出 +25%。"
+    },
+    "machinery": {
+      "name": "机械",
+      "era": 3,
+      "icon": "gear",
+      "cost": 28,
+      "time": 30.0,
+      "prereqs": ["carpentry", "writing"],
+      "effect": "所有建筑建造时间再 -20%（与木工术叠乘）。"
+    },
+    "law": {
+      "name": "律法",
+      "era": 3,
+      "icon": "scale",
+      "cost": 32,
+      "time": 35.0,
+      "prereqs": ["farming", "writing"],
+      "effect": "自然迁入每天最多 2 人，且不再检查平均饥饿；人口上限 12 → 16。"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "defs": {
+    "grass": {
+      "name": "草地",
+      "verb": "覆盖",
+      "walk_cost": 1.0,
+      "buildable": true
+    },
+    "forest": {
+      "name": "森林",
+      "verb": "掩埋",
+      "walk_cost": 1.0,
+      "buildable": true
+    },
+    "water": {
+      "name": "水域",
+      "verb": "冲毁",
+      "walk_cost": 0.0,
+      "buildable": false
+    },
+    "mountain": {
+      "name": "山地",
+      "verb": "覆盖",
+      "walk_cost": 2.0,
+      "buildable": false
+    }
+  }
+}
