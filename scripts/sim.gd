@@ -1,80 +1,78 @@
 extends RefCounted
-## 微缩神明 · 模拟核心
+## 微缩神明 · 模拟核心（稳定门面）
 ##
-## 纯数据与规则：像素世界、居民 AI、神之手工具、昼夜与饥饿。
-## 不依赖任何 Node 或渲染 API，方便 headless 测试与在编辑器中复用。
+## P0-Core 起，模拟规则拆分到 scripts/sim/ 下的模块；本文件保留 v1 的公共
+## 字段/方法/常量与 Sim.new() 门面，main.gd 与 tests 无需感知内部结构。
+## 纯数据与规则：不依赖任何 Node / 渲染 / 输入 API，可 headless 运行。
+
+const Cfg = preload("res://scripts/sim/constants.gd")
+const Entities = preload("res://scripts/sim/entities.gd")
+const TimeModule = preload("res://scripts/sim/time.gd")
+const Events = preload("res://scripts/sim/events.gd")
+const Hashing = preload("res://scripts/sim/hash.gd")
 
 # ------------------------------------------------------------
-# 世界与节奏
+# v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
 # ------------------------------------------------------------
 
-const COLS := 48
-const ROWS := 30
-const TILE := 20
-const VIEW_W := COLS * TILE      # 960
-const VIEW_H := ROWS * TILE      # 600
+const COLS := Cfg.COLS
+const ROWS := Cfg.ROWS
+const TILE := Cfg.TILE
+const VIEW_W := Cfg.VIEW_W
+const VIEW_H := Cfg.VIEW_H
+const DAY_LENGTH := Cfg.DAY_LENGTH
+const NIGHT_LENGTH := Cfg.NIGHT_LENGTH
+const CYCLE := Cfg.CYCLE
+const START_TOD := Cfg.START_TOD
+const NIGHT_ALPHA := Cfg.NIGHT_ALPHA
+const SIM_STEP := Cfg.SIM_STEP
+const START_TOD_NIGHT_EPS := Cfg.START_TOD_NIGHT_EPS
+const HUNGER_RATE := Cfg.HUNGER_RATE
+const HUNGER_SLEEP_RATE := Cfg.HUNGER_SLEEP_RATE
+const HUNGER_OUTSIDE_SLEEP_RATE := Cfg.HUNGER_OUTSIDE_SLEEP_RATE
+const ENERGY_RATE := Cfg.ENERGY_RATE
+const ENERGY_SLEEP_RATE := Cfg.ENERGY_SLEEP_RATE
+const ENERGY_OUTSIDE_SLEEP_RATE := Cfg.ENERGY_OUTSIDE_SLEEP_RATE
+const HUNGER_SEEK := Cfg.HUNGER_SEEK
+const HUNGER_FULL := Cfg.HUNGER_FULL
+const HUNGER_WAKE := Cfg.HUNGER_WAKE
+const BITE_RELIEF := Cfg.BITE_RELIEF
+const BITE_TIME := Cfg.BITE_TIME
+const BUILD_TIME := Cfg.BUILD_TIME
+const WALK_SPEED := Cfg.WALK_SPEED
+const STARVE_LIMIT := Cfg.STARVE_LIMIT
+const SITE_SEARCH_LIMIT := Cfg.SITE_SEARCH_LIMIT
+const REGROW_TIME := Cfg.REGROW_TIME
+const WOOD_COST := Cfg.WOOD_COST
+const INITIAL_WOOD := Cfg.INITIAL_WOOD
+const WOOD_PER_TREE := Cfg.WOOD_PER_TREE
+const CHOP_TIME := Cfg.CHOP_TIME
+const WOOD_REGROW_TIME := Cfg.WOOD_REGROW_TIME
+const PERSONAL_WOOD_CAP := Cfg.PERSONAL_WOOD_CAP
+const BASE_WOOD_STORAGE := Cfg.BASE_WOOD_STORAGE
+const STOREHOUSE_WOOD_STORAGE := Cfg.STOREHOUSE_WOOD_STORAGE
+const STOREHOUSE_COST := Cfg.STOREHOUSE_COST
+const TOWER_COST := Cfg.TOWER_COST
+const MINE_COST := Cfg.MINE_COST
+const MOUNTAIN_WALK_COST := Cfg.MOUNTAIN_WALK_COST
+const ORE_PER_TILE := Cfg.ORE_PER_TILE
+const ORE_STONE_TARGET := Cfg.ORE_STONE_TARGET
+const ORE_IRON_TARGET := Cfg.ORE_IRON_TARGET
+const ORE_CARRY_CAP := Cfg.ORE_CARRY_CAP
+const ORE_MINE_TIME := Cfg.ORE_MINE_TIME
+const MINE_RANGE := Cfg.MINE_RANGE
+const KNOWLEDGE_PER_RESIDENT := Cfg.KNOWLEDGE_PER_RESIDENT
+const KNOWLEDGE_PER_TOWER := Cfg.KNOWLEDGE_PER_TOWER
+const WRITING_KNOWLEDGE_MULT := Cfg.WRITING_KNOWLEDGE_MULT
+const BASE_POPULATION_CAP := Cfg.BASE_POPULATION_CAP
+const LAW_POPULATION_CAP := Cfg.LAW_POPULATION_CAP
+const MIGRATION_HUNGER_LIMIT := Cfg.MIGRATION_HUNGER_LIMIT
+const MIGRATION_MIN_BERRIES := Cfg.MIGRATION_MIN_BERRIES
+const ERA3_HUNGER_LIMIT := Cfg.ERA3_HUNGER_LIMIT
+const MAX_MIGRANTS_PER_DAWN := Cfg.MAX_MIGRANTS_PER_DAWN
+const LAW_MAX_MIGRANTS_PER_DAWN := Cfg.LAW_MAX_MIGRANTS_PER_DAWN
+const DIRS := Cfg.DIRS
 
-const DAY_LENGTH := 42.0         # 06:00 → 20:00
-const NIGHT_LENGTH := 30.0       # 20:00 → 06:00
-const CYCLE := DAY_LENGTH + NIGHT_LENGTH
-const START_TOD := 9.0           # 09:00
-const NIGHT_ALPHA := 0.4
-const SIM_STEP := 1.0 / 30.0
-const START_TOD_NIGHT_EPS := 0.02
-
-# 居民数值
-const HUNGER_RATE := 1.0
-const HUNGER_SLEEP_RATE := 0.16
-const HUNGER_OUTSIDE_SLEEP_RATE := 0.25
-const ENERGY_RATE := 0.82
-const ENERGY_SLEEP_RATE := 2.8
-const ENERGY_OUTSIDE_SLEEP_RATE := 0.9
-const HUNGER_SEEK := 68.0
-const HUNGER_FULL := 40.0
-const HUNGER_WAKE := 82.0
-const BITE_RELIEF := 42.0
-const BITE_TIME := 0.9
-const BUILD_TIME := 8.0
-const WALK_SPEED := 42.0         # 像素/秒
-const STARVE_LIMIT := 12.0
-const SITE_SEARCH_LIMIT := 80
-const REGROW_TIME := 24.0
-
-# 木材与蓝图
-const WOOD_COST := 4             # 每座房屋需要的木材
-const INITIAL_WOOD := 4          # 初始村庄木材库存
-const WOOD_PER_TREE := 4         # 每格森林可砍伐的木材
-const CHOP_TIME := 1.2           # 砍下一根木头所需时间（秒）
-const WOOD_REGROW_TIME := 22.0   # 树木重新长出一份木材所需时间（秒）
-
-# 仓库与个人携带
-const PERSONAL_WOOD_CAP := 4     # 每人最多随身携带的木材
-const BASE_WOOD_STORAGE := 4     # 没有仓库时的村庄共享库存上限
-const STOREHOUSE_WOOD_STORAGE := 8   # 每座仓库增加的共享库存上限
-const STOREHOUSE_COST := 4       # 建造仓库需要的木材
-const TOWER_COST := 4            # 建造知识塔需要的木材
-const MINE_COST := 4             # 建造矿场需要的木材
-
-# 山地、矿点与采矿
-const MOUNTAIN_WALK_COST := 2.0  # 山地移动成本（草地/森林为 1.0）
-const ORE_PER_TILE := 5          # 神放置矿点时的初始储量
-const ORE_STONE_TARGET := 8      # 石料储备目标 / 城邦条件
-const ORE_IRON_TARGET := 4       # 铁矿储备目标 / 城邦条件
-const ORE_CARRY_CAP := 4         # 矿工随身同种矿石上限
-const ORE_MINE_TIME := 1.5       # 采一份矿所需秒数
-const MINE_RANGE := 6            # 矿场可开采范围（以矿场中心计的切比雪夫距离）
-
-# 知识 / 科技 / 时代
-const KNOWLEDGE_PER_RESIDENT := 0.05   # 每位居民每秒自动产出的知识
-const KNOWLEDGE_PER_TOWER := 0.06      # 每座知识塔每秒额外产出的知识
-const WRITING_KNOWLEDGE_MULT := 1.25   # 文字：知识产出倍率
-const BASE_POPULATION_CAP := 12        # 自然迁入的人口上限
-const LAW_POPULATION_CAP := 16         # 律法：人口上限
-const MIGRATION_HUNGER_LIMIT := 75.0   # 自然迁入要求的平均饥饿上限
-const MIGRATION_MIN_BERRIES := 30      # 自然迁入需要村庄还有最低限度的浆果
-const ERA3_HUNGER_LIMIT := 60.0        # 进入城邦时代的平均饥饿上限
-const MAX_MIGRANTS_PER_DAWN := 1       # 每个黎明自然迁入人数
-const LAW_MAX_MIGRANTS_PER_DAWN := 2   # 律法：每个黎明自然迁入人数
 const ERA_NAMES := {1: "黎明时代", 2: "聚落时代", 3: "城邦时代"}
 const ERA_DEFS := {
 	1: {"name": "黎明时代", "kicker": "ERA I · DAWN", "image": "dawn", "tagline": "从篝火与第一间屋子开始。"},
@@ -95,7 +93,6 @@ const TECH_DEFS := {
 # 工具与地图数据
 const TOOL_IDS := ["inspect", "grass", "forest", "water", "house", "food", "person", "mountain"]
 const TERRAIN_TOOLS := ["grass", "forest", "water", "mountain"]
-const DIRS := [[0, -1], [1, 0], [0, 1], [-1, 0]]
 
 const NAMES := [
 	"阿赤", "小丹", "陶陶", "阿橙", "青禾", "小满", "石头", "阿岚", "木木",
@@ -130,82 +127,13 @@ const MOUNTAIN_RIDGES := [
 ]
 
 # ------------------------------------------------------------
-# 数据类
+# v1 兼容导出：实体数据类
 # ------------------------------------------------------------
-
-class Tile:
-	var terrain: String = "grass"
-	var berries: int = 0
-	var berry_cap: int = 0
-	var bush: bool = false
-	var regrow: float = 0.0
-	var wood_left: int = 0
-	var wood_cap: int = 0
-	var wood_regrow: float = 0.0
-	var ore_kind: String = ""        # "" / "stone" / "iron"
-	var ore: int = 0
-	var ore_cap: int = 0
-
-class Person:
-	var id: int = 0
-	var name: String = ""
-	var alive: bool = true
-	var px: float = 0.0
-	var py: float = 0.0
-	var hunger: float = 50.0
-	var energy: float = 82.0
-	var state: String = "idle"
-	var path: Array[Vector2i] = []
-	var food_target: Vector2i = Vector2i(-1, -1)
-	var wood_target: Vector2i = Vector2i(-1, -1)
-	var held_wood: int = 0              # 随身携带的木材，不超过 PERSONAL_WOOD_CAP
-	var held_stone: int = 0             # 随身携带的石料
-	var held_iron: int = 0              # 随身携带的铁矿
-	var ore_kind: String = ""           # 正在开采的矿种
-	var ore_target: Vector2i = Vector2i(-1, -1)
-	var mine_id: int = -1               # 正在为之工作的矿场
-	var home_id: int = -1
-	var site_id: int = -1
-	var target_house_id: int = -1
-	var inside: bool = false
-	var idle_timer: float = 0.0
-	var think_timer: float = 0.0
-	var bite_timer: float = 0.0
-	var chop_timer: float = 0.0
-	var mine_timer: float = 0.0
-	var food_cooldown: float = 0.0
-	var last_food_log: float = -999.0
-	var last_reserve_log: float = -999.0
-	var last_ore_log: float = -999.0
-	var walk_phase: float = 0.0
-	var starve_timer: float = 0.0
-	var warned85: bool = false
-	var warned100: bool = false
-
-class House:
-	var id: int = 0
-	var hx: int = 0
-	var hy: int = 0
-	var owner_id: int = -1
-
-class Structure:
-	var id: int = 0
-	var hx: int = 0
-	var hy: int = 0
-	var kind: String = "storehouse"    # "storehouse" / "tower" / "mine"
-
-class Site:
-	var id: int = 0
-	var hx: int = 0
-	var hy: int = 0
-	var owner_id: int = -1
-	var progress: float = 0.0
-	var kind: String = "house"          # "house" / "storehouse" / "tower" / "mine"
-	var is_blueprint: bool = false      # 神放置的蓝图；未认领时 owner_id = -1
-	var wood_required: int = WOOD_COST
-	var wood_paid: bool = false         # 木材是否已交付；交付后才开始施工进度
-	var wood_announced: bool = false    # 是否已记录“去收集木材”的日志
-	var no_wood_logged: bool = false    # 是否已记录“附近没有木材”
+const Tile = Entities.Tile
+const Person = Entities.Person
+const House = Entities.House
+const Structure = Entities.Structure
+const Site = Entities.Site
 
 # ------------------------------------------------------------
 # 运行状态
@@ -317,87 +245,47 @@ func reset() -> void:
 # ------------------------------------------------------------
 
 func _imul32(a: int, b: int) -> int:
-	a &= 0xFFFFFFFF
-	b &= 0xFFFFFFFF
-	var a_low := a & 0xFFFF
-	var a_high := (a >> 16) & 0xFFFF
-	var b_low := b & 0xFFFF
-	var b_high := (b >> 16) & 0xFFFF
-	var low := a_low * b_low
-	var high := ((a_high * b_low + a_low * b_high) << 16) & 0xFFFFFFFF
-	return (low + high) & 0xFFFFFFFF
+	return Hashing.imul32(a, b)
 
 
 func hash01(x: int, y: int, salt: int) -> float:
-	var h: int = (_imul32(x + 17, 0x27d4eb2d) ^
-		_imul32(y + 31, 0x165667b1) ^
-		_imul32(salt + 7, 0x9e3779b1) ^
-		0x51ed270b) & 0xFFFFFFFF
-	h = _imul32(h ^ (h >> 15), 0x2c1b3c6d) & 0xFFFFFFFF
-	h = _imul32(h ^ (h >> 12), 0x297a2d39) & 0xFFFFFFFF
-	h = (h ^ (h >> 15)) & 0xFFFFFFFF
-	return float(h) / 4294967296.0
+	return Hashing.hash01(x, y, salt)
+
 
 # ------------------------------------------------------------
 # 时间
 # ------------------------------------------------------------
 
 func hour_at(t: float) -> float:
-	if t < DAY_LENGTH:
-		return 6.0 + (t / DAY_LENGTH) * 14.0
-	return 20.0 + ((t - DAY_LENGTH) / NIGHT_LENGTH) * 10.0
+	return TimeModule.hour_at(t)
 
 
 func format_clock(t: float = -1.0) -> String:
-	if t < 0.0:
-		t = tod
-	var h := fmod(hour_at(t), 24.0)
-	if h < 0.0:
-		h += 24.0
-	var minutes := int(floor(h * 60.0 + 1e-6))
-	var hh := int(minutes / 60) % 24
-	var mm := minutes % 60
-	return "%02d:%02d" % [hh, mm]
+	return TimeModule.format_clock(tod, t)
 
 
 func is_night() -> bool:
-	return tod >= DAY_LENGTH
+	return TimeModule.is_night(tod)
 
 
 func get_phase(t: float = -1.0) -> String:
-	if t < 0.0:
-		t = tod
-	if t >= DAY_LENGTH:
-		return "夜晚"
-	var h := 6.0 + (t / DAY_LENGTH) * 14.0
-	if h < 7.0:
-		return "清晨"
-	if h >= 18.0:
-		return "黄昏"
-	return "白昼"
+	return TimeModule.get_phase(tod, t)
 
 
 func darkness_at(t: float) -> float:
-	var dusk_start := DAY_LENGTH - 4.5
-	var dawn_start := CYCLE - 3.0
-	if t < dusk_start:
-		return 0.0
-	if t < DAY_LENGTH:
-		var k := (t - dusk_start) / (DAY_LENGTH - dusk_start)
-		return NIGHT_ALPHA * k * k * (3.0 - 2.0 * k)
-	if t < dawn_start:
-		return NIGHT_ALPHA
-	var k2 := (CYCLE - t) / (CYCLE - dawn_start)
-	return NIGHT_ALPHA * k2 * k2 * (3.0 - 2.0 * k2)
+	return TimeModule.darkness_at(t)
+
 
 # ------------------------------------------------------------
 # 日志 / 提示
 # ------------------------------------------------------------
 
 func _log(text: String, type: String = "info") -> void:
-	logs.push_front({"text": text, "type": type, "time": format_clock()})
-	if logs.size() > 30:
-		logs.resize(30)
+	Events.log(self, text, type)
+
+
+func _toast(text: String, tone: String = "info") -> void:
+	Events.toast(self, text, tone)
 
 
 func _kind_name(kind: String) -> String:
@@ -2578,16 +2466,7 @@ func _update_person(p: Person, dt: float) -> void:
 # ------------------------------------------------------------
 
 func advance_time(dt: float) -> void:
-	var prev := tod
-	var next := tod + dt
-	if prev < DAY_LENGTH and next >= DAY_LENGTH:
-		_log("夜幕降临，居民们陆续回家。", "sleep")
-	if next >= CYCLE:
-		next -= CYCLE
-		day += 1
-		_log("第 %d 天，天亮了。" % day, "nature")
-		_try_natural_migration()
-	tod = next
+	TimeModule.advance(self, dt)
 
 
 ## 自然迁入：每个黎明，如果空屋、住房与食物条件都合适，会有新居民搬进空屋。
@@ -2679,18 +2558,7 @@ func simulate(dt: float) -> void:
 
 
 func jump_time() -> void:
-	if is_night():
-		day += 1
-		tod = 0.5
-		_log("第 %d 天，天亮了。" % day, "nature")
-		var snapshot: Array = persons.duplicate()
-		for p in snapshot:
-			if p.alive and p.inside:
-				_wake_up(p)
-		_try_natural_migration()
-	else:
-		tod = DAY_LENGTH + START_TOD_NIGHT_EPS
-		_log("夜幕降临，居民们陆续回家。", "sleep")
+	TimeModule.jump(self)
 
 # ------------------------------------------------------------
 # 神之手：地形、食物、房屋、居民
