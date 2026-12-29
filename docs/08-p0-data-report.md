@@ -8,8 +8,8 @@
 
 ## 1. 概要
 
-- 分支/提交范围：`p0/data`，起始 `p0/world` commit `2f75de2`（含 07/08 文档）；实现提交 `2c68a7b`（`[F1][E1] add faction/settlement state model, races data, global compat and save v3`），本报告与索引更新随后提交。
-- 检查点 tag：`p0d-m1-model`、`p0d-m2-factions`、`p0d-m3-races`、`p0d-m4-integration` 指向实现提交 `2c68a7b`；`p0d-m5-handoff` 指向本报告提交。最终 `p0-data` tag 待 Lead 验收后创建。
+- 分支/提交范围：`p0/data`，起始 `p0/world` commit `2f75de2`（含 07/08 文档）；实现提交 `2c68a7b`（`[F1][E1] add faction/settlement state model, races data, global compat and save v3`）+ 归属一致性加固 `c59146d`（`[F1] reject cross-faction capital/region ownership on create/claim`），本报告与索引更新随后提交。
+- 检查点 tag：`p0d-m1-model`、`p0d-m2-factions`、`p0d-m3-races`、`p0d-m4-integration` 指向最终代码提交 `c59146d`；`p0d-m5-handoff` 指向本报告提交。最终 `p0-data` tag 待 Lead 验收后创建。
 - 完成日期/状态：2026-12-29，**实现完成，待 Lead 评审/验收**。
 - 一句话结果：在 legacy v1 行为不变的前提下，新增 Faction/Settlement/Territory 数据模型、全局字段到默认聚落/势力的属性转发、三种族 `data/races.json` 与 `Person.race_id`、存档 v3（兼容 v1/v2），560 项旧回归全部保持，新增 173 项测试全绿，500 人基准无显著恶化。
 - 与契约/P0-World 边界的符合度、缺口：满足 F1/E1 边界；**多势力/多聚落的运行时 AI/科技 tick 行为按任务书未实现**（只做数据/状态/API）；接口补充 I-D01～I-D07 待 Lead 评审，尚未并入 `docs/03`。
@@ -151,6 +151,7 @@
 ## 8. 范围与 Git 审查
 
 - **实现提交 `2c68a7b`**（`git diff 2f75de2..2c68a7b --stat`，相对开工基线 `p0/world` HEAD `2f75de2`）：13 个文件、+2569/−52（`data/races.json`、`scripts/sim/faction.gd`、`scripts/sim/race.gd`、`scripts/sim.gd`、`scripts/sim/content_registry.gd`、`economy.gd`、`entities.gd`、`population.gd`、`save.gd`、`technology.gd`、`world.gd`、`tests/test_faction.gd`、`tests/test_data.gd`）；本报告提交另改 `docs/08`、`docs/README.md`、根 `README.md`（状态）。`git diff p0-world..p0/data` 还会包含开工前已有的 07/08 文档与 `.uid` 跟踪提交（`2f75de2`、`3b3b7b5`），不是本次改动。
+- **加固提交 `c59146d`**：`create_faction` 拒绝跨势力指定已有聚落为首都；`create_settlement` 拒绝把聚落建在已归属他势力的区域（无主区域自动归属）；`set_faction_region` 拒绝直接抢占已有他势力聚落的区域；`test_faction` 复跑 110/0。
 - **范围守门**：`scripts/main.gd` 零改动；未改 `tests/test_sim.gd`/`test_core.gd`/`test_world.gd`/`test_ui.gd`；未改 `scenes/**`、`assets/**`、`tools/**`、`project.godot`、根 `preview-*.png`、`docs/00`–`docs/06`、`docs/03`；未实现 P1/P2 行为/UI/资产；默认世界仍 legacy；未提交 `.godot/`、日志、临时文件；未留 Godot 进程。
 - **未纳入提交的生成物**：无 `.uid` 新文件（本次新脚本未由编辑器生成 uid；如后续编辑器生成可单独提交）；临时调试脚本放在工作区外 `D:\creative\tmp`，不入库。
 
