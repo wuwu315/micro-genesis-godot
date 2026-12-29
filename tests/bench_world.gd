@@ -161,8 +161,8 @@ func _init() -> void:
 	for i in range(rpf["region_usec"].size()):
 		region_totals.append("%d:%.1fms/%d" % [i, float(rpf["region_usec"][i]) / 1000.0, int(rpf["region_calls"][i])])
 	print("  region_profile: %s dispatch=%.1fms/%d" % [" ".join(PackedStringArray(region_totals)), float(rpf["dispatch_usec"]) / 1000.0, int(rpf["dispatch_calls"])])
-	print("  alive=%d houses=%d day=%d clock=%s berries=%d wood_stock=%d" % [
-		sim.persons.size(), sim.houses.size(), sim.day, sim.format_clock(), sim.total_berries, sim.wood,
+	print("  alive=%d houses=%d structures=%d sites=%d day=%d clock=%s berries=%d wood_stock=%d" % [
+		sim.persons.size(), sim.houses.size(), sim.structures.size(), sim.sites.size(), sim.day, sim.format_clock(), sim.total_berries, sim.wood,
 	])
 	var region_counts: Array = []
 	for i in range(sim.regions.size()):
