@@ -67,6 +67,15 @@ func _init() -> void:
 	# 世界统计
 	var ws: Dictionary = sim.world_generation_summary()
 	print("  world_valid=%s errors=%s" % [str(ws.get("ok", false)), str(ws.get("errors", []))])
+	var wst: Dictionary = ws.get("stats", {})
+	print("  world_stats: terrains=%s biomes=%s wood_tiles=%d wood_total=%d berry_tiles=%d berry_total=%d ore_tiles=%d ore_total=%d buildable=%d walkable=%d centers_connected=%s" % [
+		str(wst.get("terrains", {})), str(wst.get("biomes", {})),
+		int(wst.get("wood_tiles", 0)), int(wst.get("wood_total", 0)),
+		int(wst.get("berry_tiles", 0)), int(wst.get("berry_total", 0)),
+		int(wst.get("ore_tiles", 0)), int(wst.get("ore_total", 0)),
+		int(wst.get("buildable_tiles", 0)), int(wst.get("walkable_tiles", 0)),
+		str(wst.get("region_centers_connected", false)),
+	])
 
 	var steps: int = int(round(bench_seconds / Sim.SIM_STEP))
 	var warmup_steps: int = int(round(warmup_seconds / Sim.SIM_STEP))

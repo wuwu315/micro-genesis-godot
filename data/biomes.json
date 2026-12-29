@@ -8,8 +8,8 @@
       "walk_cost": 0.0,
       "buildable": false,
       "elev_min": 0.0,
-      "elev_max": 0.30,
-      "moist_min": 0.75,
+      "elev_max": 0.45,
+      "moist_min": 0.55,
       "moist_max": 1.0,
       "resources": {
         "wood": {"chance": 0.0, "cap": 0},
