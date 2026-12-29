@@ -1,96 +1,203 @@
-# P0-Data 交接报告与接口补充（模板，待 P0-Data 填写）v0.1
+# P0-Data 交接报告与接口补充 v1.0
 
-> 日期：2026-12-29 ｜ 状态：**模板**；P0-Data 完成后填写，Lead 评审  
+> 日期：2026-12-29 ｜ 状态：**实现与测试完成，待 Lead 评审/验收**
 > 依据：[P0-Data 任务文档](07-p0-data-brief.md) ｜ [接口契约 v0.2+§13](03-p0-core-interface-contract.md) ｜ [P0-Core 报告](04-p0-core-report.md) ｜ [P0-World 报告](06-p0-world-report.md)
 
-> 每个检查点更新；数字/命令/种子/硬件必须可复现；接口变更先写 §9，经 Lead 批准后并入 `docs/03`。  
-> 不要静默修改 P0-Core/P0-World 承诺；不要写 P1/P2 行为。
+> 数字/命令/种子/硬件均可复现；接口变更先写 §9，经 Lead 批准后并入 `docs/03`。
+> 未静默修改 P0-Core/P0-World 承诺；未写 P1/P2 行为。
 
 ## 1. 概要
 
-- 分支/tag/提交范围：`p0/data`，起始 `p0/world` commit，结束 commit：
-- 完成日期/状态（完成/部分/阻塞）：
-- 一句话结果：
-- 与契约/P0-World 边界的符合度、缺口：
+- 分支/提交范围：`p0/data`，起始 `p0/world` commit `2f75de2`（含 07/08 文档）；实现提交 `2c68a7b`（`[F1][E1] add faction/settlement state model, races data, global compat and save v3`），本报告与索引更新随后提交。
+- 检查点 tag：`p0d-m1-model`、`p0d-m2-factions`、`p0d-m3-races`、`p0d-m4-integration` 指向实现提交 `2c68a7b`；`p0d-m5-handoff` 指向本报告提交。最终 `p0-data` tag 待 Lead 验收后创建。
+- 完成日期/状态：2026-12-29，**实现完成，待 Lead 评审/验收**。
+- 一句话结果：在 legacy v1 行为不变的前提下，新增 Faction/Settlement/Territory 数据模型、全局字段到默认聚落/势力的属性转发、三种族 `data/races.json` 与 `Person.race_id`、存档 v3（兼容 v1/v2），560 项旧回归全部保持，新增 173 项测试全绿，500 人基准无显著恶化。
+- 与契约/P0-World 边界的符合度、缺口：满足 F1/E1 边界；**多势力/多聚落的运行时 AI/科技 tick 行为按任务书未实现**（只做数据/状态/API）；接口补充 I-D01～I-D07 待 Lead 评审，尚未并入 `docs/03`。
 
 ## 2. 启动检查与前置核对
 
-- `p0-core`/`p0-world` tag、工作树、起始 commit 是否包含 07/08 文档：
-- 基线测试（**206 模拟 + 131 Core + 126 UI + 97 World**）结果/日期/耗时；`APPDATA` 环境：
-- 契约/报告阅读结论；F1/E1 设计决策（职责/字段/默认映射/存档 v3/E1 默认值）：
-- 与 P1/其他会话写入范围确认：
+- `p0-core`/`p0-world` tag、工作树、起始 commit：
+  - `p0-core` → `bee3c52`，`p0-world` → `8867bdb`；`p0/world` HEAD `2f75de2` 含 07/08 文档；工作树干净；从 `2f75de2` 新建分支 `p0/data`。
+- 基线测试（**206 模拟 + 131 Core + 126 UI + 97 World**）结果/日期/环境：
+  - 2026-12-29，`APPDATA=D:\creative\tmp\godot_appdata`，Godot 4.7.2-stable，Windows 12th Gen Intel Core i7-12650H：
+    - `test_sim.gd` headless：206/0。
+    - `test_core.gd` headless：131/0。
+    - `test_world.gd` headless：97/0。
+    - `test_ui.gd` 窗口：126/0（本环境 `--quit-after 6000` 会提前退出，需 `--quit-after 12000`；断言不受影响）。
+  - 合计 560/0 通过（实现后回归同样 560/0 通过，见 §7）。
+- F1/E1 设计决策：
+  - F1：`scripts/sim/faction.gd` 提供 `Faction`（身份/首都/领土区域/科技/研究/时代/知识/文化/种族构成/关系预留）与 `Settlement`（所属势力/区域/木石铁库存）；建筑/住房/工地/人口经实体 `settlement_id` 派生；默认势力 id=1 / 默认聚落 id=1 承载 legacy 全局字段；全局字段改为属性转发（`sim.wood/stone/iron` → 默认聚落；`sim.knowledge/era/researched_techs/current_research/research_progress` → 默认势力）。
+  - 存档：默认单势力+全员人类继续写 v1（legacy）/v2（big），保持 `test_core`/`test_world` 版本断言；存在扩展状态才写 **v3**；读档接受 1/2/3；I3 迁移不做。
+  - E1：`data/races.json`（human/fairy/orc），`Person.race_id` 默认 `human`；只做数据/成员/校验，不实现行为。
+- 写入范围：本会话新增 `scripts/sim/faction.gd`、`scripts/sim/race.gd`、`data/races.json`、`tests/test_faction.gd`、`tests/test_data.gd`；最小必要修改 `scripts/sim.gd`、`entities.gd`、`save.gd`、`content_registry.gd`、`economy.gd`、`technology.gd`、`population.gd`、`world.gd`、`docs/08`、`docs/README.md`、根 `README.md`（状态小改）。未触碰 P1/P2 模块、UI、资产、场景、工具、预览图、`project.godot` 与 `docs/00`–`docs/06`。
 
 ## 3. F1 势力/聚落状态模型
 
-- 模块/文件/类/API：`Faction`/`Settlement` 字段与职责；`Person`/`House`/`Structure`/`Site` 归属字段：
-- 默认 legacy 势力/聚落映射（v1 全局字段如何转发）：
-- 每势力/聚落状态：库存（木/石/铁等）、科技/研究/时代/知识、人口/住房/建筑/区域/领土归属：
-- 多势力/多聚落（1/3/20）创建/查询/独立状态测试与证据：
-- 大世界 500 人夹具映射 / 区域归属：
-- 全局兼容（`main.gd`、`Sim` 字段/方法）：改动/证据：
-- 已知限制/未解：
+- **模块/文件/类**：`scripts/sim/faction.gd`（纯数据/状态/查询，无行为）。
+  - `Faction`：`id`、`name`、`capital_id`、`culture`、`settlement_ids: Array[int]`、`region_ids: Array[int]`（领土区域索引）、`knowledge`、`era`、`researched_techs: Array[String]`、`current_research`、`research_progress`、`race_counts: Dictionary`（派生维护）、`relations: Dictionary`（P2 外交预留）、`tags: Dictionary`。
+  - `Settlement`：`id`、`name`、`faction_id`、`region_id`（-1 = legacy/跨区）、`wood`、`stone`、`iron`、`tags`。
+  - 实体归属字段（`scripts/sim/entities.gd`）：`Person.race_id/settlement_id/faction_id`；`House`/`Structure`/`Site` 新增 `settlement_id/faction_id`；默认 `human`/`1`/`1`（单测里 `Sim.Person.new()` 保持旧默认值）。
+  - 默认常量：`DEFAULT_FACTION_ID=1`、`DEFAULT_SETTLEMENT_ID=1`、`DEFAULT_FACTION_NAME="初始势力"`、`DEFAULT_SETTLEMENT_NAME="初始聚落"`、`DEFAULT_RACE_ID="human"`。
+- **默认映射与全局兼容**：
+  - `sim.wood/stone/iron` 是属性：读/写转默认聚落 `wood/stone/iron`；`sim.knowledge/era/researched_techs/current_research/research_progress` 是属性：转默认势力同名字段。Godot 4.7.2 实测类内、类外读写都会触发 getter/setter（见 §10），`main.gd` 与旧测试的写法不变。
+  - legacy 生成/迁入/造人/蓝图/建成/死亡的全部实体经 `_tag_entity()`、`_register_person_affiliation()` 自动归属默认势力/聚落；`reset()` 先建立默认势力/聚落再生成世界。
+  - O(1) 索引（派生、不入档）：`Person.settlement_id/faction_id` 字段直查；`sim._faction_members[fid]`、`sim._settlement_members[sid]` 为 `{person_id: true}` 字典，成员列表/人口计数按字典 O(1) 取得；`sim._default_faction/_default_settlement` 为默认对象缓存。
+- **每势力/聚落状态**：
+  - 每势力：知识/研究/当前科技/已研究科技/时代（`faction_stats` 可查）；领土区域（`region_ids`）与关系预留。
+  - 每聚落：木/石/铁库存、人口（成员索引）、住房数、建筑数（storehouse/tower/mine 按 `settlement_id` 统计）、工地数、仓库容量（`settlement_wood_capacity`，科技取该聚落所属势力的 `storage`）。
+  - 区域归属：`set_faction_region(fid, region_idx, owned)` / `set_settlement_region(sid, region_idx)` / `region_owner(region_idx)`；同一区域只能属于一个势力；无主区域被聚落占用时自动归属其势力；legacy（无区域）拒绝区域索引。
+- **多势力/多聚落（1/3/20）证据**（`tests/test_faction.gd`）：
+  - 默认 1 势力/1 聚落 → 全部居民/房屋归属默认、全局字段转发（22 项断言）。
+  - 2 势力/2 聚落 → 库存/知识/时代/科技/研究/成员/房屋/仓库/工地独立；移动成员后索引与种族计数同步；默认聚落容量只看自身仓库；第二势力“仓储术”只提升第二聚落容量（约 30 项断言）。
+  - 20 个势力/20 个聚落（id 1..20）→ 库存与科技/知识/时代互不串，默认状态不被污染，O(1) 查询正常（6 项断言）。
+  - 大世界 6 区 → 区域独占/抢占转移/聚落区域/越界拒绝（约 12 项断言）。
+- **大世界 500 人夹具映射**：`configure_big_world({seed:20261229, population:500})` 后 500 居民/500 房屋全部归属默认势力/聚落，默认势力 `race_counts.human=500`，6 个区域均无主；创建第二势力/聚落并迁移 10 名居民、设置 orc/fairy 后，成员/种族/库存/区域统计独立且 v3 存档 round-trip 一致。
+- **全局兼容证据**：`main.gd` **零改动**（`git diff p0-world..p0/data -- scripts/main.gd` 为空）；`test_sim` 206、`test_core` 131、`test_world` 97、`test_ui` 126 全部保持通过；`test_core` 的 v1 存档版本/字段断言与 `test_world` 的大世界 v2 断言未改。
+- **已知限制/未解**：
+  - 运行时 tick 行为（AI、建造、库存操作、知识/研究/时代推进、自然迁入、知识产出）仍只驱动默认势力/聚落；非默认势力的状态由 API 维护，不自动运行（P1/P2 扩展）。
+  - `sim.compute_stats()` 仍是全图视角（总人口/房屋等）；`_try_natural_migration()`、`_try_start_new_site()` 等旧 AI 未按聚落隔离；`sim.stone/iron` 的存入逻辑（`_decide`）仍写默认聚落。
+  - 无删除/合并势力/聚落 API；分配/迁族不写事件日志（避免新行为）；无逐格领土地块（区域级归属）。
+  - 更名/改首都等通过直接写字段完成，无专门 API 与校验。
 
 ## 4. E1 三种族数据定义
 
-- `data/races.json` 结构/ID（human/fairy/orc）/颜色/生理/技能/科技亲和/生态社会倾向/默认值：
-- schema/校验/访问器/错误报告；与 `Content` 注册表接入：
-- 成员表达：`Person.race_id` 默认 human；势力/聚落多族构成；无跨族通婚/家庭/行为：
-- 默认值/待平衡项（给 P1 E2 的说明）：
-- 测试/证据；已知限制：
+- **数据文件**：`data/races.json`（`version:1`、`order:["human","fairy","orc"]`、`default:"human"`、`defs`）。
+  - `human`（人类，红 `#d64b3f`）/ `fairy`（妖精，紫 `#8e5ad6`）/ `orc`（兽人，绿 `#4b9c4b`）。
+  - 每个种族字段：`name`、`color`、`color_name`、`description`、`note`；`physiology`（`lifespan_days`、`reproduction_rate`、`food_need`、`energy_need`、`strength`、`dexterity`、`perception`、`terrain_affinity{terrain_id:倍率}`）；`skills`（gathering/building/mining/farming/crafting/research/trade/combat）；`tech_affinity`（覆盖 tech.json 全部 7 项）；`ecology`（`habitat[biome_id]`、`forest_dependency`、`pollution_sensitivity`）；`society`（`trade_bias`、`diplomacy_bias`、`aggression`、`cohesion`、`expansion`）。
+  - 原型默认值（均标注“原型/待平衡”）：
+
+    | 种族 | 寿命(日) | 繁殖 | 食量 | 精力 | 力量 | 代表技能倾向 | 代表科技亲和 | 生态 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | human | 80 | 1.0 | 1.0 | 1.0 | 1.0 | farming/building/trade 1.1 | farming 1.2、law 1.15 | grassland/forest/wetland，森林依赖 0.3 |
+    | fairy | 130 | 0.6 | 0.8 | 0.9 | 0.75 | gathering 1.3、research/crafting 1.2 | writing 1.3、gathering 1.25 | forest/wetland，森林依赖 0.85、污染敏感 1.3 |
+    | orc | 60 | 1.4 | 1.3 | 1.15 | 1.3 | mining/combat 1.3、building 1.2 | machinery 1.3、carpentry 1.15 | hills/alpine/grassland，森林依赖 0.2 |
+- **schema/校验/访问器**：`Content.RACE_ORDER/RACE_DEFS/RACE_DEFAULT`；`validate_dataset("races", data)`；`race_def/race_ids/has_race/default_race_id/race_name/race_color`；加载失败错误带 `data/races.json:` 前缀与字段路径（如 `races.defs.human.physiology.lifespan_days`）。校验项：`version`、`order` 非空/不重复/含 human/fairy/orc、`default` 在 order 中、`defs` 与 order 一致、`#RRGGBB` 颜色、生理数值/技能/科技亲和/生态/社会字段的必填与类型、terrain/tech/biome 交叉引用。`Sim.RACE_ORDER/RACE_DEFS/RACE_DEFAULT` 镜像随 `Sim.reload_content()` 刷新；`sim.race_def()/race_ids()/default_race_id()/race_name()/race_color()/has_race()` 访问。
+- **成员表达**：`Person.race_id` 默认 `human`；`sim.set_person_race(p, race_id)` 校验并维护势力/聚落种族计数；`Person.settlement_id/faction_id` 表达归属；势力 `race_counts` 与 `sim.settlement_race_counts(sid)` 支持多族共居/多族势力；`_add_person({"race_id": ..., "settlement_id": ...})` 可指定。无跨族通婚/混血/家庭/生育实现，也无相关 API。
+- **默认值/待平衡项（给 P1 E2）**：上表所有数值均为原型，P1 E2 可在不改变字段名/ID 的前提下调数值；`terrain_affinity` 当前只覆盖 grass/forest/mountain（可扩 water），`habitat` 是群系 id；P0 不读取这些数值进入任何公式。
+- **测试/证据**：`tests/test_data.gd` 63/0（内容/字段/原型方向/访问器/深拷贝/新增种族 schema/成员/多族/无行为/16 个校验负例/存档）；`test_faction.gd` 中 500 夹具多族与 v3 存档也覆盖种族。
+- **已知限制**：没有种族默认名字池/语言/文化数据（P2 E4）；没有种族科技树差异（P2 E3/G1）；没有按种族限制行为（P1 E2）；颜色仅数据展示用，未接 UI。
 
 ## 5. 数据/API/schema 与扩展点
 
-- F1/E1 门面 API、默认映射、区域/成员/归属访问：
-- 与 P0-Core 数据注册/调度/RNG/存档、P0-World 区域/世界模式的对接：
-- 给 P1 E2/D2/H、P2 F2–F5/G1/G2/E3/E4 的接入点：
-- 与 `docs/03` 的关系（待并 addendum/变更）：
+- **F1/E1 门面 API（`scripts/sim.gd`，均为新增，不删改旧 API）**：
+  - 容器/默认：`factions`、`settlements`、`next_faction_id`、`next_settlement_id`、`DEFAULT_FACTION_ID`、`DEFAULT_SETTLEMENT_ID`、`default_faction_id`、`default_settlement_id`、`default_faction()`、`default_settlement()`。
+  - 创建/分配：`create_faction(opts)`、`create_settlement(opts)`、`assign_person_to_settlement(p, sid)`、`assign_house_to_settlement(h, sid)`、`assign_structure_to_settlement(st, sid)`、`assign_site_to_settlement(s, sid)`、`set_person_race(p, race_id)`。
+  - 查询：`faction(id)`、`settlement(id)`、`faction_count()`、`settlement_count()`、`faction_members(fid)`、`settlement_members(sid)`、`faction_population(fid)`、`settlement_population(sid)`、`faction_race_counts(fid)`、`settlement_race_counts(sid)`、`faction_stats(fid)`、`settlement_stats(sid)`、`faction_structure_count(fid, kind)`、`settlement_wood_capacity(sid)`、`faction_has_tech(fid, tech_id)`、`has_extended_faction_state()`、`rebuild_affiliation_indexes()`。
+  - 区域：`set_faction_region(fid, region_idx, owned=true)`、`set_settlement_region(sid, region_idx)`、`region_owner(region_idx)`。
+  - 种族：`race_def(id)`、`race_ids()`、`default_race_id()`、`race_name(id)`、`race_color(id)`、`has_race(id)`。
+  - 示例：
+    ```gdscript
+    var sim = Sim.new()
+    var rf = sim.create_faction({"name": "河谷势力"})
+    var rs = sim.create_settlement({"faction_id": rf["id"], "region_id": 0, "wood": 10})
+    sim.set_faction_region(rf["id"], 0)
+    sim.set_settlement_region(rs["id"], 0)
+    sim.assign_person_to_settlement(sim.persons[0], rs["id"])
+    sim.set_person_race(sim.persons[0], "fairy")
+    var ss = sim.settlement_stats(rs["id"])    # 人口/房屋/建筑/工地/库存/容量/种族
+    var fs = sim.faction_stats(rf["id"])       # 科技/时代/领土/聚落/种族构成
+    ```
+- **与 P0-Core/World 的对接**：数据走 `Content` 注册表与 `Content.validate_dataset`；无新增调度系统/RNG 流（不确定性来源未增加）；存档经 `save.gd` 扩展；区域沿用 `sim.regions` 索引与 `regions.json` ID；默认/500 夹具沿用 `world_mode` 与 `worldgen`。
+- **P1 接入点**：E2 读取 `sim.race_def(...)` / `Content.RACE_DEFS` 与 `Person.race_id`，在 `population/economy/technology` 中按 `p.race_id`（或势力 `faction_id`）取倍率；D2 家庭/聚落用 `Person.settlement_id`、`assign_person_to_settlement`、`settlement_members/ settlement_stats`；H1–H3 用 `faction_stats/settlement_stats/region_owner/faction_members` 展示势力/聚落；生态可读 `_settlement_members` 计数与区域归属。**注意**：P1 若要让非默认势力运行，需要自己扩展 tick（当前只跑默认）。
+- **P2 接入点**：F2–F5 基于 `Faction.region_ids/settlement_ids/relations`、`create_faction/create_settlement/assign_*`、`region_owner` 扩展 AI/外交/贸易/战争/吞并；G1/G2 基于 `Faction.knowledge/era/researched_techs/current_research/research_progress` 与 `Technology.has_tech(sim, id, faction_id)` / `knowledge_rate(sim, faction_id)` / `faction_has_tech(fid, id)` 扩为每势力 tick；E3/E4 基于 `Faction.culture/race_counts`、`races.json` 的 `tech_affinity/ecology/society` 扩展种族科技树/文化；外部系统/事件可挂 `relations/tags`。
+- **与 `docs/03` 的关系**：§9 的 I-D01～I-D07 已记录、**待 Lead 评审**，评审通过后并入 `docs/03` addendum；本次未改 `docs/03`。
 
 ## 6. 存档、版本与确定性
 
-- 新版存档（预期 v3）字段/格式/版本/`content_schema`：
-- v1/v2 兼容读取与默认映射；错误/拒绝路径；I3 迁移未做：
-- round-trip / 读档后继续模拟；legacy/大世界+多势力测试：
-- 确定性种子/复现命令；已知限制：
+- **版本策略**：
+  - `FORMAT` 不变；`Save.VERSION=3`、`Save.BIG_VERSION=2`、`LEGACY_VERSION=1`。
+  - `build_document`：`FactionModule.has_extended_state(sim)` 为 false 时，legacy 写 v1、big 写 v2（不含 F1/E1 字段，保持旧断言）；为 true 时写 **v3**（legacy 或 big 均 v3；big 仍带 `mode/world_seed/world_config/biomes`）。
+  - 扩展状态定义：势力/聚落数量非 1、默认势力/聚落身份字段被改、区域领土/关系/tags 非空、居民种族非 human 或归属非默认、房屋/建筑/工地归属非默认。
+  - v3 新增：`factions`（完整 Faction 字段）、`settlements`（完整 Settlement 字段）、`ids.next_faction_id/next_settlement_id`、`persons[*]` 的 `race_id/settlement_id/faction_id`、`houses/structures/sites[*]` 的 `settlement_id/faction_id`；`resources` 仍写默认势力/聚落权威值。
+  - `content_schema` 仍为 1；`data/races.json` 独立 `version:1`。I3 迁移未实现。
+- **读档兼容/校验**：
+  - 接受 1/2/3；>3 拒绝（“高于”）；<1 拒绝；v1/v2 读取后补默认势力/聚落/人类并重建种族计数；v3 校验势力/聚落 id 唯一、默认 id 1 存在、region 索引在 big 为 0..5/legacy 为空、阵营/聚落/实体归属一致、`race_id` 在 `Content` 中、科技/时代合法、next_id 大于最大 id；失败返回可读 `reason` 且不污染当前状态。
+  - 读档后 `rebuild_affiliation_indexes()` 重建成员索引、势力 `race_counts/settlement_ids`、归属规范化。
+- **round-trip/继续模拟**：
+  - legacy+v3：内存/文件 round-trip 签名一致、读档后继续 5s 一致、同状态二次写盘逐字节一致、同种子同操作可复现。
+  - big(500 人)+6 区+多势力/聚落/种族/区域归属：内存/文件 round-trip 签名一致、读档后继续 0.5s 一致。
+  - v1/v2 兼容读取后默认映射正确，并可继续创建势力/聚落。
+  - 测试种子 20261229；`set_seed` 后所有状态经 `to_save_dict()` 规范签名比对。
+- **已知限制**：v3 中 `resources` 与默认 faction/settlement 字段重复（读档以 `resources` 覆盖默认值，正常写盘两者一致）；未保存已选 UI/工具/日志以外的 UI 状态（沿用 P0 约定）。
 
 ## 7. 测试、回归与性能
 
-- 命令/结果：206/131/126/97 + 新增（名称/数量/耗时）；`APPDATA` 设置：
-- 新增测试清单（F1/E1/兼容/存档/多势力/500 夹具）：
-- 500 人 60s 5Hz 基准对比（均值/p50/p95/最坏/内存/寻路；参考 P0-World 1.43/0.64/5.44/68.48ms）：
-- 测试是否修改/跳过（需 Lead 同意）；Godot 错误/警告：
-- 遗留风险：
+- **命令**（`APPDATA=D:\creative\tmp\godot_appdata`；`$g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'`，`$p='D:\creative\micro-genesis-godot'`）：
+  ```powershell
+  & $g --headless --path $p --script res://tests/test_sim.gd
+  & $g --headless --path $p --script res://tests/test_core.gd
+  & $g --headless --path $p --script res://tests/test_world.gd
+  & $g --headless --path $p --script res://tests/test_faction.gd
+  & $g --headless --path $p --script res://tests/test_data.gd
+  & $g --path $p --quit-after 12000 --script res://tests/test_ui.gd   # 窗口模式
+  ```
+  本环境结果：`SIM_SELFTEST 206/0`、`CORE_SELFTEST 131/0`、`WORLD_SELFTEST 97/0`、`FACTION_SELFTEST 110/0`、`DATA_SELFTEST 63/0`、`UI_SELFTEST 126/0`；合计 **733/0**。headless 各约数秒至十余秒，UI 约 100s（环境相关；未改断言/未跳过测试）。
+- **新增测试清单**：
+  - `tests/test_faction.gd`（110）：默认映射与全局转发、多势力/多聚落独立、20 势力、500 夹具映射、区域领土（独占/抢占/聚落区域/越界）、legacy/big v3 round-trip 与确定性、v1/v2 兼容、8+ 拒绝路径、失败不污染。
+  - `tests/test_data.gd`（63）：races 内容/字段/原型方向、访问器/镜像/深拷贝、新增种族 schema、默认 human、多族成员/势力、无行为断言、16 个校验负例、种族存档 round-trip、v1 默认 human。
+- **500 人 60s 5Hz 基准对比**（`--seconds=60 --population=500 --seed=20261229 --hz=5`，同一环境；统计剔除末尾 10 步，`steps_stable=1790`）：
+
+  | 运行 | mean ms | p50 ms | p95 ms | max ms | 静态内存增量 MB | worldgen ms |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | P0-World 基线（worktree `p0-world` `8867bdb`，同会话） | 1.4835 | 0.6720 | 5.9330 | 67.706 | +14.06 | 451.4 |
+  | P0-Data 第 1 次 | 1.5365 | 0.7030 | 6.0630 | 70.171 | +14.55 | 441.4 |
+  | P0-Data 第 2 次 | 1.5273 | 0.7120 | 5.6650 | 67.517 | +14.55 | 442.7 |
+
+  - 差值：均值 +3.0%～+3.6%，p95 −4.5%～+2.2%，max −0.3%～+3.6%，内存 +0.49MB；均在运行波动范围内，**不显著恶化**；`budget: mean_ms_budget=8.0 PASS`；500 人全部存活，区域分布 84/84/83/83/83/83，寻路调用 5928 次（与基线相同）。参考 P0-World 报告（1.43/5.44/68.48ms）同样落在波动内。
+- **测试修改/跳过**：未修改任何既有测试文件/断言，未跳过；新增 2 个测试文件。
+- **Godot 错误/警告**：所有运行 stderr 均有环境性的 `Failed to read the root certificate store`（基线同样存在），无 SCRIPT ERROR/Parse Error；无新增警告。
+- **遗留风险**：基准环境波动使均值 ±~4%；多势力行为未实现（P1/P2）；`compute_stats`/自然迁入/石铁入库仍按世界/默认聚落语义，多聚落场景需 P1/P2 继续收敛。
 
 ## 8. 范围与 Git 审查
 
-- `git diff p0-world..p0-data --stat` 摘要：
-- 范围守门：未改 P1/P2/UI/资产/预览/旧测试/默认世界；未静默改 P0-Core/P0-World（或经 Lead 批准）：
-- 工作树/临时文件/进程检查：
-- 未纳入提交的生成物/原因：
+- **实现提交 `2c68a7b`**（`git diff 2f75de2..2c68a7b --stat`，相对开工基线 `p0/world` HEAD `2f75de2`）：13 个文件、+2569/−52（`data/races.json`、`scripts/sim/faction.gd`、`scripts/sim/race.gd`、`scripts/sim.gd`、`scripts/sim/content_registry.gd`、`economy.gd`、`entities.gd`、`population.gd`、`save.gd`、`technology.gd`、`world.gd`、`tests/test_faction.gd`、`tests/test_data.gd`）；本报告提交另改 `docs/08`、`docs/README.md`、根 `README.md`（状态）。`git diff p0-world..p0/data` 还会包含开工前已有的 07/08 文档与 `.uid` 跟踪提交（`2f75de2`、`3b3b7b5`），不是本次改动。
+- **范围守门**：`scripts/main.gd` 零改动；未改 `tests/test_sim.gd`/`test_core.gd`/`test_world.gd`/`test_ui.gd`；未改 `scenes/**`、`assets/**`、`tools/**`、`project.godot`、根 `preview-*.png`、`docs/00`–`docs/06`、`docs/03`；未实现 P1/P2 行为/UI/资产；默认世界仍 legacy；未提交 `.godot/`、日志、临时文件；未留 Godot 进程。
+- **未纳入提交的生成物**：无 `.uid` 新文件（本次新脚本未由编辑器生成 uid；如后续编辑器生成可单独提交）；临时调试脚本放在工作区外 `D:\creative\tmp`，不入库。
 
 ## 9. 接口补充/变更请求（待 Lead 评审）
 
 | 项 | 变更/补充内容 | 原因 | 影响 P1/P2 | 评审结论 |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| I-D01 | `Sim` 新增 `factions`/`settlements` 容器与 F1 门面 API（`default_faction/default_settlement/faction/settlement/create_*/assign_*/set_*/region_owner/*_members/*_stats/*_population` 等）；`wood/stone/iron` 属性转发默认聚落，`knowledge/era/researched_techs/current_research/research_progress` 属性转发默认势力（常量 `default_faction_id/default_settlement_id` 可经实例访问） | F1 默认映射与多势力/多聚落访问 | P1/P2 读取；旧代码用法不变 | 待 Lead 评审（按任务书先实现，不改变 legacy 语义） |
+| I-D02 | `Person` 新增 `race_id/settlement_id/faction_id`；`House`/`Structure`/`Site` 新增 `settlement_id/faction_id`（默认 human / 1 / 1） | 归属/成员字段 | P1 E2/D2、P2 F2–F5 直接读取 | 待 Lead 评审 |
+| I-D03 | 存档版本策略：默认单势力/默认人类 → legacy v1 / big v2（保持旧断言）；存在扩展状态 → v3；读档接受 1/2/3，拒绝更高版本；`Save.VERSION=3`，新增 `factions`/`settlements`/实体归属字段/`next_faction_id`/`next_settlement_id` | 兼容旧档与 test_core/test_world 版本断言 | I3 迁移仍不做；P1 扩展字段时沿用 | 待 Lead 评审 |
+| I-D04 | `data/races.json`（`version/order/default/defs`）与 `Content.RACE_ORDER/RACE_DEFS/RACE_DEFAULT`、`validate_dataset("races", ...)`、`race_def/race_ids/race_name/race_color/has_race/default_race_id`；`Sim.RACE_DEFS/RACE_ORDER/RACE_DEFAULT` 镜像与 `Sim.race_def()` 等 | E1 数据驱动/校验 | P1 E2 读取原型数据；P2 E3/G1 扩展 | 待 Lead 评审 |
+| I-D05 | 默认统计按默认聚落/势力过滤（`Economy.structure_count/storehouse_count/tower_count/wood_capacity/wood_reserve_target/total_wood/_active_sites_of_kind`、`Technology.knowledge_rate/has_tech`、`Population.homeless_count/avg_hunger` 增加可选 id 参数，默认取默认聚落/势力；`_add_person`/`_kill_person`/`_make_house_record`/站点与建筑创建增加归属登记/标签）；运行时 tick 行为仍只驱动默认势力/聚落 | 全局字段语义严格指向默认聚落/势力，多势力状态经新 API 访问；不实现多势力行为 | P1/P2 需为其他势力实现 tick/AI/科技推进 | 待 Lead 评审 |
+| I-D06 | 势力领土/区域归属：`set_faction_region(fid, region_idx)`、`set_settlement_region(sid, region_idx)`、`region_owner(region_idx)`、`Faction.region_ids`、`Settlement.region_id` | 与 P0-World 区域 ID 挂接 | P2 F2–F5 可基于区域归属扩展 | 待 Lead 评审 |
+| I-D07 | 默认势力/聚落名称常量（"初始势力"/"初始聚落"）与 `Faction.culture/relations/tags`、`Settlement.tags` 预留容器（不实现外交/文化行为） | 身份/文化/关系预留 | P2 扩展 | 待 Lead 评审 |
 
-> 评审通过后并入 `docs/03` addendum；未通过项写清退回/后续。
+> 评审通过后并入 `docs/03` addendum；未通过项写清退回/后续。以上 I 项按任务书“先记录 docs/08 第 9 节并交 Lead 批准”执行；最终以 Lead 评审结论为准。
 
 ## 10. 风险、开放问题与决策
 
 | 日期 | 类型（风险/问题/决策） | 内容 | 影响/下一步 | 负责人/期限 |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| 2026-12-29 | 决策 | 默认 legacy/big 存档仍写 v1/v2（不写 F1/E1 字段）；扩展状态写 v3 | 保持 test_core/test_world 版本断言；多势力 round-trip 用 v3 | P0-Data |
+| 2026-12-29 | 决策 | 运行时 AI/科技 tick 继续只操作默认聚落/势力；多势力只提供数据/API，不实现行为 | 避免 P1/P2 行为越界；P1/P2 在此扩展 | P0-Data / Lead |
+| 2026-12-29 | 决策 | `Person.race_id` 默认 human；`races.json` 原型数值标注“原型/待平衡” | P1 E2 调参 | P0-Data |
+| 2026-12-29 | 决策 | 默认聚落 `region_id=-1` 表示 legacy/跨区；势力领土用区域索引列表，区域同一时刻只属一个势力 | 与 P0-World 6 区稳定 ID 对齐；P2 扩展 | P0-Data |
+| 2026-12-29 | 风险 | 全局字段改为属性转发后，sim.gd 内部读写与模块读写均走属性（Godot 4.7 已验证类内也会触发 setter） | 已用临时脚本验证；回归全跑 | P0-Data |
+| 2026-12-29 | 风险 | 多势力/多聚落统计已按默认过滤，但自然迁入/石铁入库/`compute_stats` 仍为世界或默认语义 | P1/P2 按需在默认/多势力场景收敛；不阻塞 F1 数据底座 | P1/P2 |
+| 2026-12-29 | 待决 | I-D01～I-D07 接口补充是否并入 `docs/03` addendum 并验收 `p0-data` tag | 需 Lead 评审；通过后创建 `p0-data` tag 并通知 P1/P2 | Lead |
 
 ## 11. 交接给 P1 / P2 / Lead
 
-- P1 接入：E2 种族差异、D2 家庭/聚落、H1–H3/生态如何读取 F1/E1；需要复测/注意项：
-- P2 接入：F2–F5/G1/G2/E3/E4 如何基于 F1/E1 扩展：
-- 基线/测试/基准命令；已知限制/未决问题：
-- 下一步建议：
+- **P1 接入**：
+  - E2：`sim.race_def("human"/"fairy"/"orc")`、`Content.RACE_DEFS`、`Person.race_id`；力量/敏捷/感知/技能/科技亲和/生态/社会倾向为原型数值；`terrain_affinity` 地形键为 `grass/forest/mountain`，`habitat` 为群系 id。P0 **未把这些数值接入任何行为**，E2 需在 `population`（需求/速度）、`economy`（效率）、`technology`（研究/科技可选）中按 `p.race_id` 或 `faction_id` 消费。
+  - D2：归属字段 `Person.settlement_id/faction_id`；`sim.settlement_members(sid)`、`settlement_stats(sid)`、`assign_person_to_settlement`；住房/建筑/工地经 `settlement_id` 归属聚落；家庭/生育/3 日成年/跨族禁婚仍由 P1 实现。
+  - H1–H3/生态：`faction_stats/settlement_stats/region_owner/faction_members` 可作观察台数据源；默认/500 夹具仍 1 势力 1 聚落、全 human。
+  - 注意：非默认势力的 tick 目前不运行；若要展示多势力活跃状态，P1/P2 需扩展 `core.knowledge/research/population` 或注册新系统。
+- **P2 接入**：
+  - F2–F5：`Faction` 的 `region_ids/settlement_ids/relations/tags`、`Settlement.region_id`、`create_faction/create_settlement/assign_*`、`region_owner`；外交/贸易/战争/吞并逻辑与事件由 P2 补。
+  - G1/G2/E3/E4：`Faction.knowledge/era/researched_techs/current_research/research_progress` 为每势力独立字段；`Technology.has_tech(sim, id, faction_id)`、`knowledge_rate(sim, faction_id)`、`faction_has_tech(fid, id)` 已可按势力读；势力级研究推进/科技扩散/时代行为、种族科技树/文化由 P2 基于 `races.json` 的 `tech_affinity/society/culture` 扩展。
+  - 存档：新增字段沿用 v3 校验/版本策略；`docs/03` 并入 addendum 后以契约为准。
+- **基线/命令**：上述 6 个测试命令（§7）；`bench_world` 60s 500 人 5Hz 命令；`APPDATA` 重定向；结果见 §7。
+- **已知限制/未决**：见 §3/§6/§7/§10；接口 I 项待 Lead 评审；多势力行为、删除/合并 API、逐格领土、种族行为、UI 展示均未做（按范围）。
+- **下一步建议**：Lead 评审 I-D01～I-D07 并决定并入 `docs/03`；创建 `p0-data` tag；P1 可先用 `Person.race_id` + `race_def` 做 E2 原型，并基于 `settlement_members/settlement_stats` 做 D2；P2 在 P1 验收后基于 F1 字段做势力 AI/科技 tick。若 P1/P2 发现接口缺口，按 docs/03 变更流程补充。
 
 ## 12. 评审与验收
 
-- P0-Data 填写完成日期：
-- Lead/集成评审日期与结论：
-- `p0-data` tag 确认：
-- 对 P1/P2 的启动通知：
+- **P0-Data 填写完成日期**：2026-12-29
+- **Lead/集成评审日期与结论**：待评审
+- **`p0-data` tag 确认**：待 Lead 验收后创建
+- **对 P1/P2 的启动通知**：待 Lead 评审通过后按 docs/README 流程通知
