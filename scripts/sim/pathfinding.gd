@@ -7,6 +7,7 @@ extends RefCounted
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
+const World = preload("res://scripts/sim/world.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -77,16 +78,16 @@ static func _heap_pop(sim, nodes: Array, costs: Array) -> int:
 
 
 static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -> Dictionary:
-	if not sim._in_bounds(sx, sy):
+	if not World._in_bounds(sim, sx, sy):
 		return {}
 	if mode == 0:
 		if sx == gx and sy == gy:
 			return {"x": gx, "y": gy, "path": []}
 	elif mode == 1:
-		if sim.is_food_tile(sx, sy):
+		if World.is_food_tile(sim, sx, sy):
 			return {"x": sx, "y": sy, "path": []}
 	else:
-		if sim.is_wood_tile(sx, sy):
+		if World.is_wood_tile(sim, sx, sy):
 			return {"x": sx, "y": sy, "path": []}
 
 	var total = Cfg.COLS * Cfg.ROWS
@@ -106,10 +107,10 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 	var start_pri = 0
 	if mode == 0:
 		start_pri = (absi(sx - gx) + absi(sy - gy)) * 10
-	sim._heap_push(heap_nodes, heap_costs, start_idx, start_pri)
+	_heap_push(sim, heap_nodes, heap_costs, start_idx, start_pri)
 
 	while not heap_nodes.is_empty():
-		var cur: int = sim._heap_pop(heap_nodes, heap_costs)
+		var cur: int = _heap_pop(sim, heap_nodes, heap_costs)
 		if closed[cur] != 0:
 			continue
 		closed[cur] = 1
@@ -118,22 +119,22 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 		var g = dist[cur]
 		if mode == 0:
 			if cx == gx and cy == gy:
-				return {"x": cx, "y": cy, "path": sim._reconstruct_path(prev, start_idx, cur)}
+				return {"x": cx, "y": cy, "path": _reconstruct_path(sim, prev, start_idx, cur)}
 		elif mode == 1:
-			if sim.is_food_tile(cx, cy):
-				return {"x": cx, "y": cy, "path": sim._reconstruct_path(prev, start_idx, cur)}
+			if World.is_food_tile(sim, cx, cy):
+				return {"x": cx, "y": cy, "path": _reconstruct_path(sim, prev, start_idx, cur)}
 		else:
-			if sim.is_wood_tile(cx, cy):
-				return {"x": cx, "y": cy, "path": sim._reconstruct_path(prev, start_idx, cur)}
+			if World.is_wood_tile(sim, cx, cy):
+				return {"x": cx, "y": cy, "path": _reconstruct_path(sim, prev, start_idx, cur)}
 		for d in Cfg.DIRS:
 			var nx: int = cx + int(d[0])
 			var ny: int = cy + int(d[1])
-			if not sim._in_bounds(nx, ny):
+			if not World._in_bounds(sim, nx, ny):
 				continue
 			var ni = ny * Cfg.COLS + nx
 			if closed[ni] != 0:
 				continue
-			if not sim.can_walk(nx, ny):
+			if not World.can_walk(sim, nx, ny):
 				continue
 			var step = int(round(Content.terrain_walk_cost(String(sim.world[ny][nx].terrain)) * 10.0))
 			var ng = g + step
@@ -144,18 +145,18 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 			var pri = ng
 			if mode == 0:
 				pri += (absi(nx - gx) + absi(ny - gy)) * 10
-			sim._heap_push(heap_nodes, heap_costs, ni, pri)
+			_heap_push(sim, heap_nodes, heap_costs, ni, pri)
 	return {}
 
 
 static func _find_food_path_for(sim, p: Person) -> Dictionary:
 	var start = sim.person_tile(p)
-	return sim._bfs(start.x, start.y, 1)
+	return _bfs(sim, start.x, start.y, 1)
 
 
 static func _find_wood_path_for(sim, p: Person) -> Dictionary:
 	var start = sim.person_tile(p)
-	return sim._bfs(start.x, start.y, 2)
+	return _bfs(sim, start.x, start.y, 2)
 
 
 static func advance_path(sim, p: Person, dt: float) -> String:
@@ -164,7 +165,7 @@ static func advance_path(sim, p: Person, dt: float) -> String:
 
 	while p.path.size() > 0:
 		var nxt: Vector2i = p.path[0]
-		if not sim.can_walk(nxt.x, nxt.y):
+		if not World.can_walk(sim, nxt.x, nxt.y):
 			p.path.clear()
 			return "blocked"
 		var tx = float(nxt.x) * Cfg.TILE + Cfg.TILE * 0.5
@@ -173,7 +174,7 @@ static func advance_path(sim, p: Person, dt: float) -> String:
 		var dy = ty - p.py
 		var dist = sqrt(dx * dx + dy * dy)
 		# 山地：走 1 像素消耗 2 倍移动预算，实际速度约减半。
-		var step_cost = sim.walk_cost_at(nxt.x, nxt.y)
+		var step_cost = World.walk_cost_at(sim, nxt.x, nxt.y)
 		var eff = dist * step_cost
 		if eff <= budget:
 			p.px = tx

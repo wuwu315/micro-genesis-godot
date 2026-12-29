@@ -7,6 +7,7 @@ extends RefCounted
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
+const Events = preload("res://scripts/sim/events.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -66,7 +67,7 @@ static func get_tech_status(sim, id: String) -> Dictionary:
 
 
 static func start_research(sim, id: String) -> Dictionary:
-	var st = sim.get_tech_status(id)
+	var st = get_tech_status(sim, id)
 	if not bool(st["can_start"]):
 		var why = String(st["reason"])
 		return {"ok": false, "reason": why if why != "" else "现在不能研究这项科技。"}
@@ -74,7 +75,7 @@ static func start_research(sim, id: String) -> Dictionary:
 	sim.knowledge = maxf(0.0, sim.knowledge - float(def["cost"]))
 	sim.current_research = id
 	sim.research_progress = 0.0
-	sim._log("开始研究「%s」。" % String(def["name"]), "build")
+	Events.log(sim, "开始研究「%s」。" % String(def["name"]), "build")
 	return {"ok": true, "reason": ""}
 
 
@@ -88,19 +89,19 @@ static func _advance_research(sim, dt: float) -> void:
 		sim.researched_techs.append(id)
 		sim.current_research = ""
 		sim.research_progress = 0.0
-		sim._log("研究完成：「%s」。" % String(def["name"]), "build")
+		Events.log(sim, "研究完成：「%s」。" % String(def["name"]), "build")
 		sim.pending_toasts.append({"text": "研究完成：" + String(def["name"]) + "！", "tone": "good"})
 
 
 static func knowledge_rate(sim) -> float:
 	var r = Cfg.KNOWLEDGE_PER_RESIDENT * float(sim.persons.size()) + Cfg.KNOWLEDGE_PER_TOWER * float(sim.tower_count())
-	if sim.has_tech("writing"):
+	if has_tech(sim, "writing"):
 		r *= Cfg.WRITING_KNOWLEDGE_MULT
 	return r
 
 
 static func _advance_knowledge(sim, dt: float) -> void:
-	sim.knowledge += sim.knowledge_rate() * dt
+	sim.knowledge += knowledge_rate(sim) * dt
 
 
 static func get_era_requirements(sim, target_era: int) -> Array:
@@ -108,8 +109,8 @@ static func get_era_requirements(sim, target_era: int) -> Array:
 	if target_era <= 1:
 		return reqs
 	if target_era == 2:
-		var done1 = sim.era_techs_done(1)
-		var total1 = sim.tech_count_in_era(1)
+		var done1 = era_techs_done(sim, 1)
+		var total1 = tech_count_in_era(sim, 1)
 		reqs.append({"text": "完成黎明时代全部科技（%d/%d）" % [done1, total1], "ok": done1 >= total1})
 		reqs.append({"text": "人口达到 5（%d/5）" % sim.persons.size(), "ok": sim.persons.size() >= 5})
 		var hc = sim.homeless_count()
@@ -120,8 +121,8 @@ static func get_era_requirements(sim, target_era: int) -> Array:
 		reqs.append({"text": "至少 1 座知识塔（%d/1）" % tw, "ok": tw >= 1})
 		reqs.append({"text": "第 2 天或之后（第 %d 天）" % sim.day, "ok": sim.day >= 2})
 	elif target_era == 3:
-		var done2 = sim.era_techs_done(2)
-		var total2 = sim.tech_count_in_era(2)
+		var done2 = era_techs_done(sim, 2)
+		var total2 = tech_count_in_era(sim, 2)
 		reqs.append({"text": "完成聚落时代全部科技（%d/%d）" % [done2, total2], "ok": done2 >= total2})
 		reqs.append({"text": "人口达到 8（%d/8）" % sim.persons.size(), "ok": sim.persons.size() >= 8})
 		var hc2 = sim.homeless_count()
@@ -140,16 +141,16 @@ static func get_era_requirements(sim, target_era: int) -> Array:
 static func can_advance_era(sim) -> bool:
 	if sim.era >= 3:
 		return false
-	for req in sim.get_era_requirements(sim.era + 1):
+	for req in get_era_requirements(sim, sim.era + 1):
 		if not bool(req["ok"]):
 			return false
 	return true
 
 
 static func advance_era(sim) -> bool:
-	if not sim.can_advance_era():
+	if not can_advance_era(sim):
 		return false
 	sim.era += 1
-	sim._log("进入了%s！" % String(Content.ERA_NAMES[sim.era]), "nature")
+	Events.log(sim, "进入了%s！" % String(Content.ERA_NAMES[sim.era]), "nature")
 	sim.pending_toasts.append({"text": "时代推进：" + String(Content.ERA_NAMES[sim.era]) + "！", "tone": "good"})
 	return true

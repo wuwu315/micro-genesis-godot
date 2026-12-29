@@ -7,6 +7,7 @@ extends RefCounted
 const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
+const Technology = preload("res://scripts/sim/technology.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -24,7 +25,7 @@ static func _site_wood_cost(sim, kind: String) -> int:
 
 
 static func wood_capacity(sim) -> int:
-	return sim.base_storage() + sim.storehouse_count() * sim.warehouse_storage()
+	return base_storage(sim) + storehouse_count(sim) * warehouse_storage(sim)
 
 
 static func total_wood(sim) -> int:
@@ -39,11 +40,11 @@ static func wood_reserve_target(sim) -> int:
 
 
 static func _active_storehouse_sites(sim) -> int:
-	return sim._active_sites_of_kind("storehouse")
+	return _active_sites_of_kind(sim, "storehouse")
 
 
 static func _deposit_held_wood(sim, p: Person) -> int:
-	var room = sim.wood_capacity() - sim.wood
+	var room = wood_capacity(sim) - sim.wood
 	if room <= 0 or p.held_wood <= 0:
 		return 0
 	var moved = mini(p.held_wood, room)
@@ -61,11 +62,11 @@ static func structure_count(sim, kind: String) -> int:
 
 
 static func storehouse_count(sim) -> int:
-	return sim.structure_count("storehouse")
+	return structure_count(sim, "storehouse")
 
 
 static func tower_count(sim) -> int:
-	return sim.structure_count("tower")
+	return structure_count(sim, "tower")
 
 
 static func _active_sites_of_kind(sim, kind: String) -> int:
@@ -77,44 +78,44 @@ static func _active_sites_of_kind(sim, kind: String) -> int:
 
 
 static func personal_cap(sim) -> int:
-	return Cfg.PERSONAL_WOOD_CAP + (1 if sim.has_tech("gathering") else 0)
+	return Cfg.PERSONAL_WOOD_CAP + (1 if Technology.has_tech(sim, "gathering") else 0)
 
 
 static func chop_time(sim) -> float:
-	return Cfg.CHOP_TIME * (0.75 if sim.has_tech("gathering") else 1.0)
+	return Cfg.CHOP_TIME * (0.75 if Technology.has_tech(sim, "gathering") else 1.0)
 
 
 static func build_time(sim) -> float:
 	var t = Cfg.BUILD_TIME
-	if sim.has_tech("carpentry"):
+	if Technology.has_tech(sim, "carpentry"):
 		t *= 0.8
-	if sim.has_tech("machinery"):
+	if Technology.has_tech(sim, "machinery"):
 		t *= 0.8
 	return t
 
 
 static func base_storage(sim) -> int:
-	return Cfg.BASE_WOOD_STORAGE + (2 if sim.has_tech("storage") else 0)
+	return Cfg.BASE_WOOD_STORAGE + (2 if Technology.has_tech(sim, "storage") else 0)
 
 
 static func warehouse_storage(sim) -> int:
-	return Cfg.STOREHOUSE_WOOD_STORAGE + (2 if sim.has_tech("storage") else 0)
+	return Cfg.STOREHOUSE_WOOD_STORAGE + (2 if Technology.has_tech(sim, "storage") else 0)
 
 
 static func berry_regrow_time(sim) -> float:
-	return Cfg.REGROW_TIME * (2.0 / 3.0 if sim.has_tech("farming") else 1.0)
+	return Cfg.REGROW_TIME * (2.0 / 3.0 if Technology.has_tech(sim, "farming") else 1.0)
 
 
 static func population_cap(sim) -> int:
-	return Cfg.LAW_POPULATION_CAP if sim.has_tech("law") else Cfg.BASE_POPULATION_CAP
+	return Cfg.LAW_POPULATION_CAP if Technology.has_tech(sim, "law") else Cfg.BASE_POPULATION_CAP
 
 
 static func migration_per_dawn(sim) -> int:
-	return Cfg.LAW_MAX_MIGRANTS_PER_DAWN if sim.has_tech("law") else Cfg.MAX_MIGRANTS_PER_DAWN
+	return Cfg.LAW_MAX_MIGRANTS_PER_DAWN if Technology.has_tech(sim, "law") else Cfg.MAX_MIGRANTS_PER_DAWN
 
 
 static func migration_hunger_limit(sim) -> float:
-	return 999.0 if sim.has_tech("law") else Cfg.MIGRATION_HUNGER_LIMIT
+	return 999.0 if Technology.has_tech(sim, "law") else Cfg.MIGRATION_HUNGER_LIMIT
 
 
 static func ore_target_for(sim, kind: String) -> int:
@@ -156,7 +157,7 @@ static func mine_ore_summary(sim, mine: Structure) -> Dictionary:
 		return out
 	for ty in range(maxi(0, mine.hy + 1 - Cfg.MINE_RANGE), mini(Cfg.ROWS - 1, mine.hy + 1 + Cfg.MINE_RANGE) + 1):
 		for tx in range(maxi(0, mine.hx + 1 - Cfg.MINE_RANGE), mini(Cfg.COLS - 1, mine.hx + 1 + Cfg.MINE_RANGE) + 1):
-			if not sim._in_mine_range(mine, tx, ty):
+			if not _in_mine_range(sim, mine, tx, ty):
 				continue
 			var t: Tile = sim.world[ty][tx]
 			if t.terrain != "mountain" or t.ore <= 0:

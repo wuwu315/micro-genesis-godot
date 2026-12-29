@@ -9,6 +9,9 @@ const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Hashing = preload("res://scripts/sim/hash.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
+const Economy = preload("res://scripts/sim/economy.gd")
+const Technology = preload("res://scripts/sim/technology.gd")
+const Events = preload("res://scripts/sim/events.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -19,14 +22,15 @@ const Site = Entities.Site
 
 static func count_berries_now(sim) -> int:
 	var sum = 0
+	var world: Array = sim.world
 	for y in range(Cfg.ROWS):
 		for x in range(Cfg.COLS):
-			sum += sim.world[y][x].berries
+			sum += world[y][x].berries
 	return sum
 
 
 static func recount_berries(sim) -> int:
-	sim.total_berries = sim.count_berries_now()
+	sim.total_berries = count_berries_now(sim)
 	return sim.total_berries
 
 
@@ -88,8 +92,8 @@ static func _generate_tiles(sim) -> void:
 		var row: Array = []
 		for x in range(Cfg.COLS):
 			var tile = Tile.new()
-			var water = sim._is_water_shape(x, y)
-			var ridge = -1 if water else sim._mountain_ridge_at(x, y)
+			var water = _is_water_shape(sim, x, y)
+			var ridge = -1 if water else _mountain_ridge_at(sim, x, y)
 			if water:
 				tile.terrain = "water"
 			elif ridge >= 0:
@@ -99,7 +103,7 @@ static func _generate_tiles(sim) -> void:
 					tile.ore_kind = String(rd["ore"])
 					tile.ore_cap = 4 + int(floor(Hashing.hash01(x, y, 42) * 3.0))
 					tile.ore = tile.ore_cap
-			elif not sim._is_in_meadow(x, y) and sim._is_forest_shape(x, y):
+			elif not _is_in_meadow(sim, x, y) and _is_forest_shape(sim, x, y):
 				tile.terrain = "forest"
 			row.append(tile)
 		sim.world.append(row)
@@ -161,22 +165,22 @@ static func rebuild_occupancy(sim) -> void:
 	for h in sim.houses:
 		for yy in range(h.hy, h.hy + 3):
 			for xx in range(h.hx, h.hx + 3):
-				if sim._in_bounds(xx, yy):
+				if _in_bounds(sim, xx, yy):
 					sim.house_map[yy * Cfg.COLS + xx] = h.id
 	for st in sim.structures:
 		for yy in range(st.hy, st.hy + 3):
 			for xx in range(st.hx, st.hx + 3):
-				if sim._in_bounds(xx, yy):
+				if _in_bounds(sim, xx, yy):
 					sim.structure_map[yy * Cfg.COLS + xx] = st.id
 	for s in sim.sites:
 		for yy in range(s.hy, s.hy + 3):
 			for xx in range(s.hx, s.hx + 3):
-				if sim._in_bounds(xx, yy):
+				if _in_bounds(sim, xx, yy):
 					sim.site_map[yy * Cfg.COLS + xx] = s.id
 
 
 static func can_walk(sim, x: int, y: int) -> bool:
-	if not sim._in_bounds(x, y):
+	if not _in_bounds(sim, x, y):
 		return false
 	if sim.world[y][x].terrain == "water":
 		return false
@@ -211,13 +215,13 @@ static func get_brush_tiles(sim, cx: int, cy: int, size: int) -> Array[Vector2i]
 		for dx in range(-off, off + 1):
 			var x = cx + dx
 			var y = cy + dy
-			if sim._in_bounds(x, y):
+			if _in_bounds(sim, x, y):
 				out.append(Vector2i(x, y))
 	return out
 
 
 static func get_tile_info(sim, x: int, y: int) -> Dictionary:
-	if not sim._in_bounds(x, y):
+	if not _in_bounds(sim, x, y):
 		return {}
 	var t: Tile = sim.world[y][x]
 	return {
@@ -237,30 +241,35 @@ static func get_tile_info(sim, x: int, y: int) -> Dictionary:
 
 
 static func is_food_tile(sim, x: int, y: int) -> bool:
-	return sim._in_bounds(x, y) and sim.world[y][x].berries > 0
+	var world: Array = sim.world
+	return _in_bounds(sim, x, y) and world[y][x].berries > 0
 
 
 static func is_wood_tile(sim, x: int, y: int) -> bool:
-	return sim._in_bounds(x, y) and sim.world[y][x].terrain == "forest" and sim.world[y][x].wood_left > 0
+	var world: Array = sim.world
+	var t: Tile = world[y][x] if _in_bounds(sim, x, y) else null
+	return t != null and t.terrain == "forest" and t.wood_left > 0
 
 
 static func walk_cost_at(sim, x: int, y: int) -> float:
-	if not sim._in_bounds(x, y):
+	if not _in_bounds(sim, x, y):
 		return 999.0
-	return Content.terrain_walk_cost(String(sim.world[y][x].terrain))
+	var world: Array = sim.world
+	return Content.terrain_walk_cost(String(world[y][x].terrain))
 
 
 static func regrow_berries(sim, dt: float) -> void:
+	var world: Array = sim.world
+	var regrow_at: float = Economy.berry_regrow_time(sim)
 	for y in range(Cfg.ROWS):
 		for x in range(Cfg.COLS):
-			var t: Tile = sim.world[y][x]
+			var t: Tile = world[y][x]
 			if t.berry_cap <= t.berries:
 				if t.regrow != 0.0:
 					t.regrow = 0.0
 				continue
 			t.regrow += dt
-			if t.regrow >= sim.berry_regrow_time():
-				var regrow_at = sim.berry_regrow_time()
+			if t.regrow >= regrow_at:
 				var gain = mini(t.berry_cap - t.berries, int(floor(t.regrow / regrow_at)))
 				t.regrow -= float(gain) * regrow_at
 				t.berries += gain
@@ -268,9 +277,10 @@ static func regrow_berries(sim, dt: float) -> void:
 
 
 static func regrow_wood(sim, dt: float) -> void:
+	var world: Array = sim.world
 	for y in range(Cfg.ROWS):
 		for x in range(Cfg.COLS):
-			var t: Tile = sim.world[y][x]
+			var t: Tile = world[y][x]
 			if t.terrain != "forest" or t.wood_cap <= 0:
 				t.wood_regrow = 0.0
 				continue
@@ -304,12 +314,12 @@ static func _find_nearest_open_tile(sim, sx: int, sy: int) -> Vector2i:
 		head += 1
 		var cx = cur % Cfg.COLS
 		var cy = int(cur / Cfg.COLS)
-		if sim.can_walk(cx, cy):
+		if can_walk(sim, cx, cy):
 			return Vector2i(cx, cy)
 		for d in Cfg.DIRS:
 			var nx: int = cx + int(d[0])
 			var ny: int = cy + int(d[1])
-			if not sim._in_bounds(nx, ny):
+			if not _in_bounds(sim, nx, ny):
 				continue
 			var ni = ny * Cfg.COLS + nx
 			if visited[ni] == 1:
@@ -338,14 +348,14 @@ static func _find_nearest_free_tile(sim, cx: int, cy: int) -> Vector2i:
 		head += 1
 		var x = cur % Cfg.COLS
 		var y = int(cur / Cfg.COLS)
-		if sim.can_walk(x, y) and sim.person_at_tile(x, y) == null:
+		if can_walk(sim, x, y) and sim.person_at_tile(x, y) == null:
 			return Vector2i(x, y)
 		for d in Cfg.DIRS:
 			var nx: int = x + int(d[0])
 			var ny: int = y + int(d[1])
-			if not sim._in_bounds(nx, ny):
+			if not _in_bounds(sim, nx, ny):
 				continue
-			if not sim.can_walk(nx, ny):
+			if not can_walk(sim, nx, ny):
 				continue
 			var ni = ny * Cfg.COLS + nx
 			if visited[ni] == 1:
@@ -364,7 +374,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 	for pos in tiles:
 		var px: int = pos.x
 		var py: int = pos.y
-		if not sim._in_bounds(px, py):
+		if not _in_bounds(sim, px, py):
 			continue
 		var key = py * Cfg.COLS + px
 		if seen.has(key):
@@ -485,13 +495,13 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 
 	var lost_stock_wood = 0
 	if not structures_to_destroy.is_empty():
-		var cap_after = sim.wood_capacity()
+		var cap_after = Economy.wood_capacity(sim)
 		if sim.wood > cap_after:
 			lost_stock_wood = sim.wood - cap_after
 			sim.wood = cap_after
 
 	if not houses_to_destroy.is_empty() or not sites_to_destroy.is_empty() or not structures_to_destroy.is_empty():
-		sim.rebuild_occupancy()
+		rebuild_occupancy(sim)
 
 	# 写入新地形
 	for pos in changed:
@@ -517,7 +527,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 			t2.wood_cap = Cfg.WOOD_PER_TREE
 			t2.wood_left = Cfg.WOOD_PER_TREE
 			t2.wood_regrow = 0.0
-	sim.rebuild_occupancy()
+	rebuild_occupancy(sim)
 
 	# 改变前站在地上、如今被水淹没的居民会被冲走。
 	if terrain == "water":
@@ -539,7 +549,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 		var p2: Person = e["p"]
 		if not p2.alive:
 			continue
-		var spot = sim._find_nearest_open_tile(int(e["x"]), int(e["y"]))
+		var spot = _find_nearest_open_tile(sim, int(e["x"]), int(e["y"]))
 		if spot.x >= 0:
 			p2.px = float(spot.x) * Cfg.TILE + Cfg.TILE * 0.5
 			p2.py = float(spot.y) * Cfg.TILE + Cfg.TILE * 0.5
@@ -561,31 +571,31 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 	result["sites"] = sites_to_destroy.size()
 
 	if houses_to_destroy.size() > 0:
-		var label = sim._terrain_label(terrain)
-		var verb = sim._terrain_verb(terrain)
+		var label = _terrain_label(sim, terrain)
+		var verb = _terrain_verb(sim, terrain)
 		var amount = (" %d 座房屋" % houses_to_destroy.size()) if houses_to_destroy.size() > 1 else "一座房屋"
-		sim._log(label + verb + "了" + amount + "，屋主失去了家。", "god")
+		Events.log(sim, label + verb + "了" + amount + "，屋主失去了家。", "god")
 	if sites_to_destroy.size() > 0:
 		var amount2 = (" %d 处工地" % sites_to_destroy.size()) if sites_to_destroy.size() > 1 else "一处工地"
-		sim._log(sim._terrain_label(terrain) + "毁掉了" + amount2 + "，建造者需要重新安排。", "god")
+		Events.log(sim, _terrain_label(sim, terrain) + "毁掉了" + amount2 + "，建造者需要重新安排。", "god")
 	if storehouses_destroyed > 0:
-		var label3 = sim._terrain_label(terrain)
-		var verb3 = sim._terrain_verb(terrain)
+		var label3 = _terrain_label(sim, terrain)
+		var verb3 = _terrain_verb(sim, terrain)
 		var amount3 = (" %d 座仓库" % storehouses_destroyed) if storehouses_destroyed > 1 else "一座仓库"
-		var cap_now = sim.wood_capacity()
-		sim._log(label3 + verb3 + "了" + amount3 + "，木材存储上限降至 %d。" % cap_now, "god")
+		var cap_now = Economy.wood_capacity(sim)
+		Events.log(sim, label3 + verb3 + "了" + amount3 + "，木材存储上限降至 %d。" % cap_now, "god")
 		if lost_stock_wood > 0:
-			sim._log("仓库倒塌，%d 份库存木材散失了。" % lost_stock_wood, "danger")
+			Events.log(sim, "仓库倒塌，%d 份库存木材散失了。" % lost_stock_wood, "danger")
 	if towers_destroyed > 0:
-		var label4 = sim._terrain_label(terrain)
-		var verb4 = sim._terrain_verb(terrain)
+		var label4 = _terrain_label(sim, terrain)
+		var verb4 = _terrain_verb(sim, terrain)
 		var amount4 = (" %d 座知识塔" % towers_destroyed) if towers_destroyed > 1 else "一座知识塔"
-		sim._log(label4 + verb4 + "了" + amount4 + "，知识产出降至 %.2f/秒。" % sim.knowledge_rate(), "god")
+		Events.log(sim, label4 + verb4 + "了" + amount4 + "，知识产出降至 %.2f/秒。" % Technology.knowledge_rate(sim), "god")
 	if mines_destroyed > 0:
-		var label5 = sim._terrain_label(terrain)
-		var verb5 = sim._terrain_verb(terrain)
+		var label5 = _terrain_label(sim, terrain)
+		var verb5 = _terrain_verb(sim, terrain)
 		var amount5 = (" %d 座矿场" % mines_destroyed) if mines_destroyed > 1 else "一座矿场"
-		sim._log(label5 + verb5 + "了" + amount5 + "，居民需要另找矿场工作。", "god")
+		Events.log(sim, label5 + verb5 + "了" + amount5 + "，居民需要另找矿场工作。", "god")
 
 	return result
 
@@ -606,7 +616,7 @@ static func paint_ore_tiles(sim, tiles: Array, kind: String) -> Dictionary:
 	for pos in tiles:
 		var px: int = pos.x
 		var py: int = pos.y
-		if not sim._in_bounds(px, py):
+		if not _in_bounds(sim, px, py):
 			continue
 		var key = py * Cfg.COLS + px
 		if seen.has(key):
@@ -621,12 +631,12 @@ static func paint_ore_tiles(sim, tiles: Array, kind: String) -> Dictionary:
 		placed += 1
 	if placed == 0:
 		return {"ok": false, "placed": 0, "reason": "只能在已有山地上放置矿点，先用「山地」之手画出山地。"}
-	sim._log("神在 %d 处山地上放置了%s矿点。" % [placed, sim.ore_label(kind)], "god")
+	Events.log(sim, "神在 %d 处山地上放置了%s矿点。" % [placed, Economy.ore_label(sim, kind)], "god")
 	return {"ok": true, "placed": placed, "reason": ""}
 
 
 static func place_food_at_tile(sim, cx: int, cy: int) -> Dictionary:
-	if not sim._in_bounds(cx, cy):
+	if not _in_bounds(sim, cx, cy):
 		return {"ok": false, "changed": false, "reason": "这里超出了世界边界。"}
 	var idx = cy * Cfg.COLS + cx
 	if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
@@ -652,7 +662,7 @@ static func can_place_house(sim, hx: int, hy: int, kind: String = "house") -> Di
 		return {"ok": false, "reason": "这里放不下 3×3 的蓝图，门前还需要留出一格空地。"}
 	for yy in range(hy, hy + 3):
 		for xx in range(hx, hx + 3):
-			if sim.is_porch_or_work(xx, yy):
+			if is_porch_or_work(sim, xx, yy):
 				return {"ok": false, "reason": "不能挡住别人家的门廊或工地。"}
 			var idx = yy * Cfg.COLS + xx
 			if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
@@ -665,11 +675,11 @@ static func can_place_house(sim, hx: int, hy: int, kind: String = "house") -> Di
 				return {"ok": false, "reason": "有居民正站在这里，等他们走开再放吧。"}
 	var px = hx + 1
 	var py = hy + 3
-	if sim.is_porch_or_work(px, py):
+	if is_porch_or_work(sim, px, py):
 		return {"ok": false, "reason": "门前需要留出一格空地。"}
-	if not sim.can_walk(px, py):
+	if not can_walk(sim, px, py):
 		return {"ok": false, "reason": "门前需要留出一格不被水淹的空地。"}
-	if kind == "mine" and not sim._ore_near_spot(hx, hy):
+	if kind == "mine" and not Economy._ore_near_spot(sim, hx, hy):
 		return {"ok": false, "reason": "矿场需要建在矿脉附近：6 格内至少有一处石料或铁矿矿点。"}
 	return {"ok": true, "reason": ""}
 
@@ -679,12 +689,12 @@ static func place_blueprint_at_tile(sim, cx: int, cy: int, kind: String = "house
 		return {"ok": false, "reason": "未知的蓝图类型。"}
 	var hx = cx - 1
 	var hy = cy - 1
-	var check = sim.can_place_house(hx, hy, kind)
+	var check = can_place_house(sim, hx, hy, kind)
 	if not bool(check["ok"]):
 		return {"ok": false, "reason": check["reason"]}
 	for yy in range(hy, hy + 3):
 		for xx in range(hx, hx + 3):
-			sim._strip_tile_to_grass(sim.world[yy][xx])
+			_strip_tile_to_grass(sim, sim.world[yy][xx])
 	var site = Site.new()
 	site.id = sim.next_site_id
 	sim.next_site_id += 1
@@ -694,13 +704,13 @@ static func place_blueprint_at_tile(sim, cx: int, cy: int, kind: String = "house
 	site.progress = 0.0
 	site.kind = kind
 	site.is_blueprint = true
-	site.wood_required = sim._site_wood_cost(kind)
+	site.wood_required = Economy._site_wood_cost(sim, kind)
 	site.wood_paid = false
 	site.wood_announced = false
 	site.no_wood_logged = false
 	sim.sites.append(site)
 	sim.site_by_id[site.id] = site
-	sim.rebuild_occupancy()
+	rebuild_occupancy(sim)
 	sim.terrain_rev += 1
-	sim._log("神放置了一张%s蓝图。" % sim._kind_name(kind), "god")
+	Events.log(sim, "神放置了一张%s蓝图。" % Economy._kind_name(sim, kind), "god")
 	return {"ok": true, "site": site, "reason": ""}

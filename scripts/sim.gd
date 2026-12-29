@@ -889,30 +889,30 @@ func _register_core_systems() -> void:
 
 func _core_step_time(dt: float) -> void:
 	sim_time += dt
-	advance_time(dt)
+	TimeModule.advance(self, dt)
 
 
 func _core_step_berries(dt: float) -> void:
-	regrow_berries(dt)
+	World.regrow_berries(self, dt)
 
 
 func _core_step_wood(dt: float) -> void:
-	regrow_wood(dt)
+	World.regrow_wood(self, dt)
 
 
 func _core_step_knowledge(dt: float) -> void:
-	_advance_knowledge(dt)
+	Technology._advance_knowledge(self, dt)
 
 
 func _core_step_research(dt: float) -> void:
-	_advance_research(dt)
+	Technology._advance_research(self, dt)
 
 
 func _core_step_population(dt: float) -> void:
 	var snapshot: Array = persons.duplicate()
 	for p in snapshot:
 		if p.alive:
-			_update_person(p, dt)
+			Population._update_person(self, p, dt)
 
 
 ## 注册一个额外系统：hz=0 连续（每次 advance 以 dt 调用）；hz>0 定频（每 1/hz 秒调用一次）。
