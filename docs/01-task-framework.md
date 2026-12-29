@@ -113,8 +113,8 @@
 
 | 会话 | 任务 | 启动条件 | 执行包 |
 | --- | --- | --- | --- |
-| **P0-Core**（第一个实现会话） | A0、A1、A2、A3、A4、I1 | 立即可开；先做 A0 | [P0-Core 任务文档](02-p0-core-brief.md) ｜ [接口契约模板](03-p0-core-interface-contract.md) |
-| **P0-World** | A5、A6、B1、B3、I2 | P0-Core 的接口契约评审通过后 | 待接口冻结后分配 |
+| **P0-Core**（第一个实现会话） | A0、A1、A2、A3、A4、I1 | 已完成自检（`p0/core`、tag `p0-core`）；待 Lead 评审 | [任务文档](02-p0-core-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [交接报告](04-p0-core-report.md) |
+| **P0-World** | A5、A6、B1、B3、I2 | Lead 验收 P0-Core + 接口契约后 | [P0-World 任务文档](05-p0-world-brief.md) ｜ [交接报告模板](06-p0-world-report.md) |
 | **P0-Data** | F1、E1 | A2 数据注册表/接口契约就绪后 | 待接口冻结后分配 |
 
 ### 5.2 下一步（P1：生态 + 个体循环垂直切片）— 15 项
@@ -192,8 +192,8 @@ A0 版本控制
 ### 6.3 首轮建议（不开始编码前也可做的准备）
 
 1. 评审并定稿 `00-design-outline.md` 与本文档；
-2. 开 **P0-Core** 会话（任务包见 [02-p0-core-brief.md](02-p0-core-brief.md)）：先执行 A0（初始化 git、提交 v1 基线、记录 206/126 测试结果），再按 A1–A4 + I1 推进；
-3. P0-Core 的接口契约评审通过后，再开 **P0-World**（A5/A6/B1/B3/I2）与 **P0-Data**（F1/E1）；P0 13 项按 5.1 的会话分组进入共享任务板（owner/状态/依赖按本文档）；
+2. **P0-Core 已完成自检**（A0–A4 + I1，见 [交接报告](04-p0-core-report.md)；`p0/core`、tag `p0-core`）：Lead 评审 [接口契约](03-p0-core-interface-contract.md) 与 `p0/core` 分支；
+3. 评审通过后，按 [P0-World 任务文档](05-p0-world-brief.md) 开 **P0-World**（A5/A6/B1/B3/I2；从包含 05/06 的 `p0/core` HEAD 建 `p0/world`）与 **P0-Data**（F1/E1）；P0 13 项按 5.1 的会话分组进入共享任务板（owner/状态/依赖按本文档）；
 4. 先启动 A1+A2：先只迁移 P1 必需的定义（地形/群系/资源/种族/建筑/职业/配方/科技），不要一次把全部内容数据化；
 5. 在 P0 后段启动 C1/D1 的小原型，尽早用 I2 验证“500 全图个体 + 生态”是否在预算内。
 
