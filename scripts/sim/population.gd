@@ -1,0 +1,1448 @@
+extends RefCounted
+## 人口/个体模块：居民记录、AI 状态机、建造/采集/采矿/睡眠、迁入/死亡与神之手造人。
+##
+## 由 Sim 门面调用；状态机字段与 v1 行为保持一致。P0 不新增生命周期/职业/种族行为。
+## 后续 D1–D3（需求/生命周期/工作）与 E1/E2（种族差异）在本模块或新模块上扩展。
+
+const Cfg = preload("res://scripts/sim/constants.gd")
+const Entities = preload("res://scripts/sim/entities.gd")
+const Hashing = preload("res://scripts/sim/hash.gd")
+
+const Tile = Entities.Tile
+const Person = Entities.Person
+const House = Entities.House
+const Structure = Entities.Structure
+const Site = Entities.Site
+
+
+static func get_person_state_info(sim, p: Person) -> Dictionary:
+	var has_home: bool = p.home_id != -1 and sim.house_by_id.has(p.home_id)
+	var site: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+	var site_kind: String = site.kind if site != null else ""
+	match p.state:
+		"idle":
+			if p.hunger >= Cfg.HUNGER_SEEK:
+				return {"label": "饿着发呆", "tone": "warn", "note": "附近找不到能吃的浆果，先歇一会儿。"}
+			return {"label": "发呆", "tone": "calm", "note": "暂时闲下来，想想下一步该做什么。"}
+		"hungry":
+			return {"label": "找不到食物", "tone": "danger", "note": "附近没有能吃的浆果。再等等看，或者用「食物」之手帮帮他们。"}
+		"wander":
+			return {"label": "闲逛", "tone": "calm", "note": "没有急事，在家附近随意走走。" if has_home else "还没有房子，先在附近转一转。"}
+		"seekFood":
+			return {"label": "寻找食物", "tone": "food", "note": "饿了，正循着浆果的气味赶路。"}
+		"eat":
+			return {"label": "进食中", "tone": "good", "note": "正在采摘浆果充饥，饥饿值会慢慢降下来。"}
+		"goBuild":
+			if site_kind == "storehouse":
+				return {"label": "前往仓库工地", "tone": "build", "note": "正走向一片 3×3 的仓库工地；木材不够时会先去收集。"}
+			if site_kind == "tower":
+				return {"label": "前往知识塔工地", "tone": "build", "note": "正走向一片 3×3 的知识塔工地；木材不够时会先去收集。"}
+			if site_kind == "mine":
+				return {"label": "前往矿场工地", "tone": "build", "note": "正走向一片 3×3 的矿场工地；木材不够时会先去收集。"}
+			return {"label": "前往工地", "tone": "build", "note": "正走向自己负责的 3×3 工地；木材不够时会先去收集。"}
+		"build":
+			if site_kind == "storehouse":
+				return {"label": "建造仓库", "tone": "build", "note": "木材已经备齐，正在把木料搭成储备仓库。饿得厉害时会先去吃东西。"}
+			if site_kind == "tower":
+				return {"label": "建造知识塔", "tone": "build", "note": "木材已经备齐，正在把石座与塔身搭成知识塔。饿得厉害时会先去吃东西。"}
+			if site_kind == "mine":
+				return {"label": "建造矿场", "tone": "build", "note": "木材已经备齐，正在搭建矿场的木架与矿口。饿得厉害时会先去吃东西。"}
+			return {"label": "建造房屋", "tone": "build", "note": "木材已经备齐，一锤一钉地按着蓝图施工。饿得厉害时会先去吃东西。"}
+		"seekWood":
+			if site_kind != "" and site_kind != "house":
+				return {"label": "收集木材", "tone": "build", "note": "%s工地还缺木材，正走去森林找一棵可以砍的树。" % sim._kind_name(site_kind)}
+			return {"label": "收集木材", "tone": "build", "note": "工地还缺木材，正走去森林找一棵可以砍的树。"}
+		"chopWood":
+			return {"label": "砍伐木材", "tone": "build", "note": "正在砍树；每砍下一根都先装进随身木材（上限 %d 份），再用于工地。" % sim.personal_cap()}
+		"waitWood":
+			return {"label": "缺少木材", "tone": "danger", "note": "附近没有可以砍伐的树木。种一片森林，或者等树重新长出木材。"}
+		"seekReserveWood":
+			return {"label": "收集储备木材", "tone": "build", "note": "暂时没有工地要忙，正为村庄收集储备木材。"}
+		"chopReserveWood":
+			return {"label": "砍伐储备木材", "tone": "build", "note": "正在砍储备木材；随身最多带 %d 份，装不下时就会考虑建仓库。" % sim.personal_cap()}
+		"waitReserveWood":
+			return {"label": "缺少储备木材", "tone": "warn", "note": "附近没有可砍的树，储备木材先停一停。等树恢复或种一片森林。"}
+		"seekOre":
+			var ore_name = sim.ore_label(p.ore_kind)
+			return {"label": "前往矿点", "tone": "build", "note": "矿场附近有%s矿点，正赶去开采；山地会拖慢脚步。" % ore_name}
+		"mineOre":
+			var ore_name2 = sim.ore_label(p.ore_kind)
+			return {"label": "开采" + ore_name2, "tone": "build", "note": "正在开采%s；随身最多带 %d 份，回村后会存入矿石库存。" % [ore_name2, Cfg.ORE_CARRY_CAP]}
+		"goHome":
+			return {"label": "回家", "tone": "sleep", "note": "天黑了，正往自己的房子走，准备进屋睡觉。"}
+		"claimHouse":
+			return {"label": "去看新家", "tone": "sleep", "note": "发现了一座空屋，正赶过去住下。"}
+		"inside":
+			return {"label": "睡觉中", "tone": "sleep", "note": "夜里回到自己的房子，精力正在恢复，饥饿上升得很慢。"}
+		"sleepOutside":
+			return {"label": "露宿野外", "tone": "warn", "note": "还没有房子，只能在野外将就一夜。天亮后再想办法。"}
+		_:
+			return {"label": "发呆", "tone": "calm", "note": "安静地待着。"}
+
+
+static func get_person_work_target(sim, p: Person) -> String:
+	var site: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+	var kind: String = sim._kind_name(site.kind) if site != null else "房屋"
+	match p.state:
+		"idle":
+			return "无固定目标（等待安排）"
+		"wander":
+			return "在附近闲逛"
+		"hungry":
+			return "寻找食物（附近暂时没有）"
+		"seekFood":
+			if p.food_target.x >= 0:
+				return "浆果丛 (%d,%d)" % [p.food_target.x, p.food_target.y]
+			return "寻找浆果"
+		"eat":
+			if p.food_target.x >= 0:
+				return "进食浆果丛 (%d,%d)" % [p.food_target.x, p.food_target.y]
+			return "进食浆果"
+		"goBuild":
+			if site != null:
+				return "前往%s工地 #%d" % [kind, site.id]
+			return "前往工地"
+		"build":
+			if site != null:
+				return "施工：%s工地 #%d（%d%%）" % [kind, site.id, int(clampf(site.progress, 0.0, 1.0) * 100.0)]
+			return "施工"
+		"seekWood", "chopWood":
+			if site != null:
+				if p.state == "chopWood" and p.wood_target.x >= 0:
+					return "为%s工地 #%d 备料（伐木点 %d,%d）" % [kind, site.id, p.wood_target.x, p.wood_target.y]
+				return "为%s工地 #%d 备料" % [kind, site.id]
+			return "收集木材"
+		"waitWood":
+			if site != null:
+				return "为%s工地 #%d 备料（缺木材）" % [kind, site.id]
+			return "缺少木材"
+		"seekReserveWood", "chopReserveWood":
+			if p.wood_target.x >= 0:
+				return "储备木材 · 伐木点 (%d,%d)" % [p.wood_target.x, p.wood_target.y]
+			return "储备木材"
+		"waitReserveWood":
+			return "储备木材（等树恢复）"
+		"seekOre":
+			if p.ore_target.x >= 0:
+				return "前往%s矿点 (%d,%d)" % [sim.ore_label(p.ore_kind), p.ore_target.x, p.ore_target.y]
+			return "前往矿点"
+		"mineOre":
+			if p.ore_target.x >= 0:
+				return "开采%s (%d,%d)" % [sim.ore_label(p.ore_kind), p.ore_target.x, p.ore_target.y]
+			return "开采矿石"
+		"goHome":
+			var hid = p.target_house_id if p.target_house_id != -1 else p.home_id
+			if hid != -1:
+				return "回家（房屋 #%d）" % hid
+			return "回家"
+		"claimHouse":
+			if p.target_house_id != -1:
+				return "认领空屋 #%d" % p.target_house_id
+			return "认领空屋"
+		"inside":
+			if p.home_id != -1:
+				return "在房屋 #%d 睡觉" % p.home_id
+			return "在屋内睡觉"
+		"sleepOutside":
+			return "无家可归 · 露宿野外"
+		_:
+			return "无固定目标"
+
+
+static func homeless_count(sim) -> int:
+	var n = 0
+	for p in sim.persons:
+		if p.home_id == -1 or not sim.house_by_id.has(p.home_id):
+			n += 1
+	return n
+
+
+static func avg_hunger(sim) -> float:
+	if sim.persons.is_empty():
+		return 0.0
+	var sum = 0.0
+	for p in sim.persons:
+		sum += p.hunger
+	return sum / float(sim.persons.size())
+
+
+static func person_tile(sim, p: Person) -> Vector2i:
+	return Vector2i(
+		clampi(int(floor(p.px / Cfg.TILE)), 0, Cfg.COLS - 1),
+		clampi(int(floor(p.py / Cfg.TILE)), 0, Cfg.ROWS - 1)
+	)
+
+
+static func person_at_tile(sim, x: int, y: int, ignore_id: int = -1) -> Person:
+	for p in sim.persons:
+		if p.alive and p.id != ignore_id and sim.person_tile(p).x == x and sim.person_tile(p).y == y:
+			return p
+	return null
+
+
+static func _make_house_record(sim, hx: int, hy: int, owner_id: int) -> House:
+	var house = House.new()
+	house.id = sim.next_house_id
+	sim.next_house_id += 1
+	house.hx = hx
+	house.hy = hy
+	house.owner_id = owner_id
+	sim.houses.append(house)
+	sim.house_by_id[house.id] = house
+	return house
+
+
+static func next_name(sim) -> String:
+	for i in range(sim.NAMES.size()):
+		var candidate: String = sim.NAMES[(sim.name_cursor + i) % sim.NAMES.size()]
+		var used = false
+		for p in sim.persons:
+			if p.name == candidate:
+				used = true
+				break
+		if not used:
+			sim.name_cursor = (sim.name_cursor + i + 1) % sim.NAMES.size()
+			return candidate
+	return "居民%d" % sim.next_person_id
+
+
+static func _add_person(sim, opts: Dictionary) -> Person:
+	var p: Person = Person.new()
+	p.id = sim.next_person_id
+	sim.next_person_id += 1
+	p.name = opts["name"] if opts.has("name") else sim.next_name()
+	p.alive = true
+	var tx: int = int(opts["tx"])
+	var ty: int = int(opts["ty"])
+	p.px = float(tx) * Cfg.TILE + Cfg.TILE * 0.5
+	p.py = float(ty) * Cfg.TILE + Cfg.TILE * 0.5
+	p.hunger = float(opts.get("hunger", 50.0))
+	p.energy = float(opts.get("energy", 82.0))
+	p.state = "idle"
+	p.path = []
+	p.food_target = Vector2i(-1, -1)
+	p.wood_target = Vector2i(-1, -1)
+	p.held_wood = 0
+	p.held_stone = 0
+	p.held_iron = 0
+	p.ore_kind = ""
+	p.ore_target = Vector2i(-1, -1)
+	p.mine_id = -1
+	p.home_id = int(opts.get("home_id", -1))
+	p.site_id = -1
+	p.target_house_id = -1
+	p.inside = false
+	p.idle_timer = float(opts.get("idle_timer", 0.05 + float(p.id % 4) * 0.06))
+	p.think_timer = 0.0
+	p.bite_timer = 0.0
+	p.chop_timer = 0.0
+	p.mine_timer = 0.0
+	p.food_cooldown = 0.0
+	p.last_food_log = -999.0
+	p.last_reserve_log = -999.0
+	p.last_ore_log = -999.0
+	p.walk_phase = 0.0
+	p.starve_timer = 0.0
+	p.warned85 = false
+	p.warned100 = false
+	sim.persons.append(p)
+	sim.person_by_id[p.id] = p
+	return p
+
+
+static func reset_to_idle(sim, p: Person, delay: float = 0.05) -> void:
+	p.state = "idle"
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.wood_target = Vector2i(-1, -1)
+	p.ore_target = Vector2i(-1, -1)
+	p.ore_kind = ""
+	p.mine_id = -1
+	p.target_house_id = -1
+	p.chop_timer = 0.0
+	p.mine_timer = 0.0
+	p.idle_timer = delay
+
+
+static func _delete_site(sim, site: Site, opts: Dictionary = {}) -> void:
+	sim.sites.erase(site)
+	sim.site_by_id.erase(site.id)
+	var owner: Person = sim.person_by_id.get(site.owner_id)
+	if owner != null and owner.site_id == site.id:
+		owner.site_id = -1
+		if bool(opts.get("reset_owner", true)) and owner.state in ["goBuild", "build", "seekWood", "chopWood", "waitWood"]:
+			sim.reset_to_idle(owner, 0.05)
+	sim.rebuild_occupancy()
+
+
+static func _start_eating(sim, p: Person) -> void:
+	if p.food_target.x < 0:
+		sim.reset_to_idle(p, 0.03)
+		return
+	p.px = float(p.food_target.x) * Cfg.TILE + Cfg.TILE * 0.5
+	p.py = float(p.food_target.y) * Cfg.TILE + Cfg.TILE * 0.5
+	p.state = "eat"
+	p.path.clear()
+	p.target_house_id = -1
+	p.bite_timer = Cfg.BITE_TIME
+	p.walk_phase = 0.0
+
+
+static func _try_start_seek_food(sim, p: Person) -> bool:
+	var res = sim._find_food_path_for(p)
+	if res.is_empty():
+		return false
+
+	p.target_house_id = -1
+	p.food_target = Vector2i(int(res["x"]), int(res["y"]))
+	var new_path = sim._copy_path(res["path"])
+	if new_path.is_empty():
+		sim._start_eating(p)
+		return true
+
+	p.path = new_path
+	p.state = "seekFood"
+	if sim.sim_time - p.last_food_log > 6.0:
+		p.last_food_log = sim.sim_time
+		sim._log(p.name + " 饿了，出发去找浆果。", "food")
+	return true
+
+
+static func _update_eating(sim, p: Person, dt: float) -> void:
+	p.bite_timer -= dt
+	if p.bite_timer > 0.0:
+		return
+
+	var target = p.food_target
+	if target.x < 0:
+		sim.reset_to_idle(p, 0.03)
+		return
+
+	var tile: Tile = sim.world[target.y][target.x]
+	if tile.berries > 0:
+		tile.berries -= 1
+		sim.total_berries = maxi(0, sim.total_berries - 1)
+		p.hunger = maxf(0.0, p.hunger - Cfg.BITE_RELIEF)
+		sim._log(p.name + " 吃到了浆果，饥饿缓解了。", "food")
+		if p.hunger > Cfg.HUNGER_FULL and tile.berries > 0:
+			p.bite_timer = Cfg.BITE_TIME
+			return
+
+	p.food_target = Vector2i(-1, -1)
+	sim.reset_to_idle(p, 0.02)
+	sim._decide(p)
+
+
+static func _try_claim_empty_house(sim, p: Person) -> bool:
+	if p.home_id != -1 and sim.house_by_id.has(p.home_id):
+		return false
+	var start = sim.person_tile(p)
+	var empties: Array[House] = []
+	for h in sim.houses:
+		if h.owner_id == -1:
+			empties.append(h)
+	if empties.is_empty():
+		return false
+
+	empties.sort_custom(func(a: House, b: House) -> bool:
+		var da: int = absi(a.hx + 1 - start.x) + absi(a.hy + 3 - start.y)
+		var db: int = absi(b.hx + 1 - start.x) + absi(b.hy + 3 - start.y)
+		if da != db:
+			return da < db
+		return a.id < b.id
+	)
+
+	for house in empties:
+		if house.owner_id != -1:
+			continue
+		var px = house.hx + 1
+		var py = house.hy + 3
+		if not sim.can_walk(px, py):
+			continue
+		var res = sim._bfs(start.x, start.y, 0, px, py)
+		if res.is_empty():
+			continue
+		if p.site_id != -1:
+			var old_site: Site = sim.site_by_id.get(p.site_id)
+			if old_site != null:
+				sim._delete_site(old_site, {"reset_owner": false})
+			p.site_id = -1
+		p.state = "claimHouse"
+		p.target_house_id = house.id
+		p.path = sim._copy_path(res["path"])
+		p.food_target = Vector2i(-1, -1)
+		return true
+	return false
+
+
+static func _is_site_spot_free(sim, hx: int, hy: int) -> bool:
+	if hx < 0 or hy < 0 or hx + 2 >= Cfg.COLS or hy + 3 >= Cfg.ROWS:
+		return false
+	var wx = hx + 1
+	var wy = hy + 3
+	if not sim.can_walk(wx, wy):
+		return false
+	if sim.is_porch_or_work(wx, wy):
+		return false
+	for yy in range(hy, hy + 3):
+		for xx in range(hx, hx + 3):
+			var idx = yy * Cfg.COLS + xx
+			if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
+				return false
+			var t: Tile = sim.world[yy][xx]
+			if t.terrain != "grass" or t.bush:
+				return false
+			if sim.is_porch_or_work(xx, yy):
+				return false
+			if sim.person_at_tile(xx, yy) != null:
+				return false
+	return true
+
+
+static func _start_build_state(sim, p: Person, site: Site) -> void:
+	p.state = "build"
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.wood_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.chop_timer = 0.0
+
+
+static func _try_start_new_site(sim, p: Person, kind: String = "house") -> bool:
+	if p.site_id != -1:
+		return false
+	var start = sim.person_tile(p)
+	var candidates: Array[Dictionary] = []
+
+	for hy in range(0, Cfg.ROWS - 3):
+		for hx in range(0, Cfg.COLS - 2):
+			if not sim._is_site_spot_free(hx, hy):
+				continue
+			var wx = hx + 1
+			var wy = hy + 3
+			var dist = absi(wx - start.x) + absi(wy - start.y)
+			candidates.append({
+				"hx": hx, "hy": hy, "wx": wx, "wy": wy,
+				"dist": dist, "tie": Hashing.hash01(hx, hy, 77)
+			})
+
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["dist"]) != int(b["dist"]):
+			return int(a["dist"]) < int(b["dist"])
+		if float(a["tie"]) != float(b["tie"]):
+			return float(a["tie"]) < float(b["tie"])
+		if int(a["hy"]) != int(b["hy"]):
+			return int(a["hy"]) < int(b["hy"])
+		return int(a["hx"]) < int(b["hx"])
+	)
+
+	var limit = mini(candidates.size(), Cfg.SITE_SEARCH_LIMIT)
+	for i in range(limit):
+		var c: Dictionary = candidates[i]
+		var wx: int = int(c["wx"])
+		var wy: int = int(c["wy"])
+		var test = sim._bfs(start.x, start.y, 0, wx, wy)
+		if test.is_empty():
+			continue
+
+		var site = Site.new()
+		site.id = sim.next_site_id
+		sim.next_site_id += 1
+		site.hx = int(c["hx"])
+		site.hy = int(c["hy"])
+		site.owner_id = p.id
+		site.progress = 0.0
+		site.kind = kind
+		site.is_blueprint = false
+		site.wood_required = sim._site_wood_cost(kind)
+		site.wood_paid = false
+		site.wood_announced = false
+		site.no_wood_logged = false
+		sim.sites.append(site)
+		sim.site_by_id[site.id] = site
+		sim.rebuild_occupancy()
+
+		# 预占地块后重新寻路，保证路线不会穿过未来的房屋。
+		var res = sim._bfs(start.x, start.y, 0, wx, wy)
+		if res.is_empty():
+			sim.sites.erase(site)
+			sim.site_by_id.erase(site.id)
+			sim.rebuild_occupancy()
+			continue
+
+		p.site_id = site.id
+		p.target_house_id = -1
+		p.food_target = Vector2i(-1, -1)
+		p.wood_target = Vector2i(-1, -1)
+		p.chop_timer = 0.0
+		p.state = "goBuild"
+		p.path = sim._copy_path(res["path"])
+		return true
+	return false
+
+
+static func _storehouse_needed(sim) -> bool:
+	if sim._active_storehouse_sites() > 0:
+		return false
+	return sim.total_wood() >= sim.wood_reserve_target() and sim.total_wood() > sim.wood_capacity()
+
+
+static func _try_start_storehouse(sim, p: Person) -> bool:
+	if p.site_id != -1 or not sim._storehouse_needed():
+		return false
+	if not sim._try_start_new_site(p, "storehouse"):
+		return false
+	sim._log(p.name + " 的木材放不下了，决定建造一座仓库。", "build")
+	return true
+
+
+static func _find_ore_job(sim, p: Person, mines: Array, kind: String) -> Dictionary:
+	var start = sim.person_tile(p)
+	var candidates: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for mine in mines:
+		for ty in range(maxi(0, mine.hy + 1 - Cfg.MINE_RANGE), mini(Cfg.ROWS - 1, mine.hy + 1 + Cfg.MINE_RANGE) + 1):
+			for tx in range(maxi(0, mine.hx + 1 - Cfg.MINE_RANGE), mini(Cfg.COLS - 1, mine.hx + 1 + Cfg.MINE_RANGE) + 1):
+				if not sim._in_mine_range(mine, tx, ty):
+					continue
+				var key = ty * Cfg.COLS + tx
+				if seen.has(key):
+					continue
+				var t: Tile = sim.world[ty][tx]
+				if t.terrain != "mountain" or t.ore <= 0 or t.ore_kind != kind:
+					continue
+				seen[key] = true
+				candidates.append({
+					"x": tx, "y": ty, "mine_id": mine.id,
+					"dist": absi(tx - start.x) + absi(ty - start.y)
+				})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["dist"]) != int(b["dist"]):
+			return int(a["dist"]) < int(b["dist"])
+		if int(a["y"]) != int(b["y"]):
+			return int(a["y"]) < int(b["y"])
+		return int(a["x"]) < int(b["x"])
+	)
+	var limit = mini(candidates.size(), 32)
+	for i in range(limit):
+		var c: Dictionary = candidates[i]
+		var tx2: int = int(c["x"])
+		var ty2: int = int(c["y"])
+		var t2: Tile = sim.world[ty2][tx2]
+		if t2.terrain != "mountain" or t2.ore <= 0 or t2.ore_kind != kind:
+			continue
+		var res = sim._bfs(start.x, start.y, 0, tx2, ty2)
+		if res.is_empty():
+			continue
+		return {"x": tx2, "y": ty2, "mine_id": int(c["mine_id"]), "path": res["path"]}
+	return {}
+
+
+static func _try_start_mining(sim, p: Person) -> bool:
+	if p.site_id != -1:
+		return false
+	var mines: Array = []
+	for st in sim.structures:
+		if st.kind == "mine":
+			mines.append(st)
+	if mines.is_empty():
+		return false
+	var want: Array[String] = []
+	if sim.stone + p.held_stone < Cfg.ORE_STONE_TARGET:
+		want.append("stone")
+	if sim.iron + p.held_iron < Cfg.ORE_IRON_TARGET:
+		want.append("iron")
+	if want.is_empty():
+		return false
+	for kind in want:
+		var job = sim._find_ore_job(p, mines, kind)
+		if job.is_empty():
+			continue
+		p.ore_kind = kind
+		p.ore_target = Vector2i(int(job["x"]), int(job["y"]))
+		p.mine_id = int(job["mine_id"])
+		p.state = "seekOre"
+		p.path = sim._copy_path(job["path"])
+		p.food_target = Vector2i(-1, -1)
+		p.wood_target = Vector2i(-1, -1)
+		p.target_house_id = -1
+		p.chop_timer = 0.0
+		p.mine_timer = 0.0
+		p.think_timer = 0.0
+		if sim.sim_time - p.last_ore_log > 8.0:
+			p.last_ore_log = sim.sim_time
+			sim._log(p.name + " 去矿场开采" + sim.ore_label(kind) + "。", "build")
+		return true
+	return false
+
+
+static func _start_mine_ore(sim, p: Person) -> void:
+	p.state = "mineOre"
+	p.path.clear()
+	p.mine_timer = Cfg.ORE_MINE_TIME
+	p.think_timer = 0.0
+
+
+static func _resume_site(sim, p: Person) -> bool:
+	if p.site_id == -1:
+		return false
+	var site: Site = sim.site_by_id.get(p.site_id)
+	if site == null or site.owner_id != p.id:
+		p.site_id = -1
+		return false
+	var start = sim.person_tile(p)
+	var wx = site.hx + 1
+	var wy = site.hy + 3
+	if not sim.can_walk(wx, wy):
+		sim._delete_site(site)
+		return false
+	var res = sim._bfs(start.x, start.y, 0, wx, wy)
+	if res.is_empty():
+		sim._delete_site(site)
+		return false
+	p.state = "goBuild"
+	p.path = sim._copy_path(res["path"])
+	p.food_target = Vector2i(-1, -1)
+	p.wood_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.chop_timer = 0.0
+	return true
+
+
+static func _send_to_site(sim, p: Person, site: Site) -> bool:
+	if site == null or site.owner_id != p.id:
+		return false
+	var start = sim.person_tile(p)
+	var wx = site.hx + 1
+	var wy = site.hy + 3
+	if not sim.can_walk(wx, wy):
+		return false
+	var res = sim._bfs(start.x, start.y, 0, wx, wy)
+	if res.is_empty():
+		return false
+	p.state = "goBuild"
+	p.path = sim._copy_path(res["path"])
+	p.food_target = Vector2i(-1, -1)
+	p.wood_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.chop_timer = 0.0
+	return true
+
+
+static func _try_claim_blueprint(sim, p: Person, allowed_kinds: Array = []) -> bool:
+	if p.site_id != -1:
+		return false
+	var start = sim.person_tile(p)
+	var open_sites: Array[Site] = []
+	for s in sim.sites:
+		if s.owner_id == -1 and (allowed_kinds.is_empty() or allowed_kinds.has(s.kind)):
+			open_sites.append(s)
+	if open_sites.is_empty():
+		return false
+	open_sites.sort_custom(func(a: Site, b: Site) -> bool:
+		var da: int = absi(a.hx + 1 - start.x) + absi(a.hy + 3 - start.y)
+		var db: int = absi(b.hx + 1 - start.x) + absi(b.hy + 3 - start.y)
+		if da != db:
+			return da < db
+		return a.id < b.id
+	)
+	for site in open_sites:
+		if site.owner_id != -1:
+			continue
+		var wx = site.hx + 1
+		var wy = site.hy + 3
+		if not sim.can_walk(wx, wy):
+			continue
+		var res = sim._bfs(start.x, start.y, 0, wx, wy)
+		if res.is_empty():
+			continue
+		site.owner_id = p.id
+		p.site_id = site.id
+		p.state = "goBuild"
+		p.path = sim._copy_path(res["path"])
+		p.food_target = Vector2i(-1, -1)
+		p.wood_target = Vector2i(-1, -1)
+		p.target_house_id = -1
+		p.chop_timer = 0.0
+		sim._log(p.name + " 接下了%s蓝图。" % sim._kind_name(site.kind), "build")
+		return true
+	return false
+
+
+static func _arrive_at_site(sim, p: Person, site: Site) -> void:
+	if site == null or site.owner_id != p.id or p.site_id != site.id:
+		p.site_id = -1
+		sim.reset_to_idle(p, 0.03)
+		return
+	var t = sim.person_tile(p)
+	if t.x != site.hx + 1 or t.y != site.hy + 3:
+		sim.reset_to_idle(p, 0.03)
+		return
+	if site.wood_paid:
+		sim._start_build_state(p, site)
+		return
+	if p.held_wood + sim.wood >= site.wood_required:
+		var need = site.wood_required
+		var from_held = mini(p.held_wood, need)
+		p.held_wood -= from_held
+		need -= from_held
+		sim.wood -= need
+		site.wood_paid = true
+		site.progress = 0.0
+		var build_label = sim._kind_name(site.kind)
+		sim._log("木材备齐，" + p.name + " 开始施工（" + build_label + "）。", "build")
+		sim._start_build_state(p, site)
+	else:
+		sim._begin_gather_wood(p, site)
+
+
+static func _begin_gather_wood(sim, p: Person, site: Site) -> void:
+	if site == null or site.owner_id != p.id or p.site_id != site.id:
+		sim.reset_to_idle(p, 0.03)
+		return
+	if p.held_wood + sim.wood >= site.wood_required:
+		if not sim._send_to_site(p, site):
+			sim._delete_site(site)
+		return
+	if not site.wood_announced:
+		site.wood_announced = true
+		sim._log(p.name + " 去森林收集木材。", "build")
+	sim._seek_next_wood(p, site)
+
+
+static func _seek_next_wood(sim, p: Person, site: Site) -> void:
+	var res = sim._find_wood_path_for(p)
+	if res.is_empty():
+		p.state = "waitWood"
+		p.path.clear()
+		p.wood_target = Vector2i(-1, -1)
+		p.idle_timer = 1.5
+		if not site.no_wood_logged:
+			site.no_wood_logged = true
+			sim._log("附近没有可砍伐的树木，" + p.name + " 只能先等着。", "danger")
+		return
+	var tx = int(res["x"])
+	var ty = int(res["y"])
+	p.wood_target = Vector2i(tx, ty)
+	var new_path = sim._copy_path(res["path"])
+	if new_path.is_empty():
+		p.state = "chopWood"
+		p.path.clear()
+		p.chop_timer = sim.chop_time()
+	else:
+		p.state = "seekWood"
+		p.path = new_path
+
+
+static func _continue_gather_wood(sim, p: Person, site: Site) -> void:
+	if site == null or site.owner_id != p.id or p.site_id != site.id:
+		sim.reset_to_idle(p, 0.03)
+		return
+	if p.held_wood + sim.wood >= site.wood_required:
+		if not sim._send_to_site(p, site):
+			sim._delete_site(site)
+		return
+	sim._seek_next_wood(p, site)
+
+
+static func _start_go_home(sim, p: Person, house: House) -> bool:
+	if house == null or house.owner_id != p.id:
+		return false
+	var start = sim.person_tile(p)
+	var px = house.hx + 1
+	var py = house.hy + 3
+	if not sim.can_walk(px, py):
+		return false
+	var res = sim._bfs(start.x, start.y, 0, px, py)
+	if res.is_empty():
+		return false
+	p.state = "goHome"
+	p.target_house_id = house.id
+	p.path = sim._copy_path(res["path"])
+	p.food_target = Vector2i(-1, -1)
+	return true
+
+
+static func _enter_home(sim, p: Person, house: House, quiet: bool = false) -> void:
+	if house == null or house.owner_id != p.id:
+		sim.reset_to_idle(p, 0.05)
+		return
+	var px = clampi(house.hx + 1, 0, Cfg.COLS - 1)
+	var py = clampi(house.hy + 3, 0, Cfg.ROWS - 1)
+	p.px = float(px) * Cfg.TILE + Cfg.TILE * 0.5
+	p.py = float(py) * Cfg.TILE + Cfg.TILE * 0.5
+	p.inside = true
+	p.state = "inside"
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.think_timer = 0.45
+	p.idle_timer = 0.0
+	p.walk_phase = 0.0
+	if not quiet:
+		sim._log(p.name + " 回屋睡觉了。", "sleep")
+
+
+static func _wake_up(sim, p: Person) -> void:
+	if not p.inside:
+		return
+	p.inside = false
+	p.state = "idle"
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.idle_timer = 0.02
+	p.think_timer = 0.0
+	p.bite_timer = 0.0
+	sim._log(p.name + " 睡醒了，走出家门。", "sleep")
+
+
+static func _start_wander(sim, p: Person) -> void:
+	var start = sim.person_tile(p)
+	var home = sim._get_owned_house(p)
+	var center = Vector2i(home.hx + 1, home.hy + 3) if home != null else start
+
+	for attempt in range(8):
+		var radius = 2 + int(floor(sim.rng.randf() * 6.0))
+		var angle = sim.rng.randf() * TAU
+		var tx = clampi(int(round(float(center.x) + cos(angle) * float(radius))), 0, Cfg.COLS - 1)
+		var ty = clampi(int(round(float(center.y) + sin(angle) * float(radius) * 0.8)), 0, Cfg.ROWS - 1)
+		if tx == start.x and ty == start.y:
+			continue
+		if not sim.can_walk(tx, ty):
+			continue
+		if sim.world[ty][tx].terrain == "mountain":
+			continue
+		var res = sim._bfs(start.x, start.y, 0, tx, ty)
+		if res.is_empty():
+			continue
+		var new_path = sim._copy_path(res["path"])
+		p.state = "wander" if not new_path.is_empty() else "idle"
+		p.path = new_path
+		p.food_target = Vector2i(-1, -1)
+		p.target_house_id = -1
+		p.idle_timer = 1.0 + sim.rng.randf() * 2.0
+		return
+
+	p.state = "idle"
+	p.path.clear()
+	p.idle_timer = 0.7 + sim.rng.randf() * 0.8
+
+
+static func _try_start_reserve_gather(sim, p: Person) -> bool:
+	if p.site_id != -1:
+		return false
+	if p.held_wood >= sim.personal_cap() or sim.total_wood() >= sim.wood_reserve_target():
+		return false
+	var res = sim._find_wood_path_for(p)
+	if res.is_empty():
+		return false
+	if sim.sim_time - p.last_reserve_log > 10.0:
+		p.last_reserve_log = sim.sim_time
+		sim._log(p.name + " 去森林收集储备木材。", "build")
+	p.food_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	sim._reserve_gather_step(p)
+	return p.state == "seekReserveWood" or p.state == "chopReserveWood" or p.state == "waitReserveWood"
+
+
+static func _reserve_gather_step(sim, p: Person) -> void:
+	if p.held_wood >= sim.personal_cap() or sim.total_wood() >= sim.wood_reserve_target():
+		sim.reset_to_idle(p, 0.03)
+		sim._decide(p)
+		return
+	var res = sim._find_wood_path_for(p)
+	if res.is_empty():
+		p.state = "waitReserveWood"
+		p.path.clear()
+		p.wood_target = Vector2i(-1, -1)
+		p.idle_timer = 1.5
+		return
+	p.wood_target = Vector2i(int(res["x"]), int(res["y"]))
+	var new_path = sim._copy_path(res["path"])
+	if new_path.is_empty():
+		p.state = "chopReserveWood"
+		p.path.clear()
+		p.chop_timer = sim.chop_time()
+	else:
+		p.state = "seekReserveWood"
+		p.path = new_path
+
+
+static func _decide(sim, p: Person) -> void:
+	if not p.alive or p.inside:
+		return
+	p.idle_timer = 0.0
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	if p.held_wood > 0:
+		sim._deposit_held_wood(p)
+	if p.held_stone > 0:
+		sim.stone += p.held_stone
+		p.held_stone = 0
+	if p.held_iron > 0:
+		sim.iron += p.held_iron
+		p.held_iron = 0
+	var night = sim.is_night()
+
+	# 1. 饥饿优先
+	if p.hunger >= Cfg.HUNGER_SEEK:
+		if sim._try_start_seek_food(p):
+			return
+
+	var home = sim._get_owned_house(p)
+
+	# 2. 夜晚：有房回家；没有家就继续工地/认领空屋和蓝图/自己盖房
+	if night:
+		if home != null:
+			# 未完成的工地/蓝图留在原地，天亮后再继续。
+			if sim._start_go_home(p, home):
+				return
+			p.state = "sleepOutside"
+			p.idle_timer = 1.2
+			return
+		if p.site_id != -1:
+			if sim._resume_site(p):
+				return
+		if sim._try_claim_empty_house(p):
+			return
+		if sim._try_claim_blueprint(p, ["house"]):
+			return
+		if sim._try_start_new_site(p):
+			return
+		if sim._try_claim_blueprint(p, ["storehouse", "tower", "mine"]):
+			return
+		p.state = "sleepOutside"
+		p.path.clear()
+		p.idle_timer = 1.2
+		return
+
+	# 3. 白天：手上有工地就先回去干完
+	if p.site_id != -1:
+		if sim._resume_site(p):
+			return
+
+	if home == null:
+		# 无家可归：空屋 → 房屋蓝图 → 自己选址盖房 → 社区蓝图
+		if p.site_id == -1:
+			if sim._try_claim_empty_house(p):
+				return
+			if sim._try_claim_blueprint(p, ["house"]):
+				return
+			if sim._try_start_new_site(p):
+				return
+			if sim._try_claim_blueprint(p, ["storehouse", "tower", "mine"]):
+				return
+	else:
+		# 有房的居民白天可以接下任意蓝图：为村庄添置空屋、仓库或知识塔。
+		if p.site_id == -1:
+			if sim._try_claim_blueprint(p):
+				return
+
+	# 4. 白天没有其他工作时：木材多得放不下 → 建仓库；否则去砍储备木材。
+	if p.site_id == -1:
+		if sim._try_start_storehouse(p):
+			return
+		if sim._try_start_mining(p):
+			return
+		if sim._try_start_reserve_gather(p):
+			return
+		if p.hunger >= Cfg.HUNGER_SEEK:
+			p.state = "hungry"
+			p.path.clear()
+			p.idle_timer = 1.2
+		else:
+			sim._start_wander(p)
+
+
+static func _complete_site(sim, site: Site, p: Person) -> void:
+	var had_home: bool = sim._get_owned_house(p) != null
+	sim.sites.erase(site)
+	sim.site_by_id.erase(site.id)
+	p.site_id = -1
+
+	for yy in range(site.hy, site.hy + 3):
+		for xx in range(site.hx, site.hx + 3):
+			var t: Tile = sim.world[yy][xx]
+			if t.berries > 0:
+				sim.total_berries -= t.berries
+			t.terrain = "grass"
+			t.berries = 0
+			t.berry_cap = 0
+			t.bush = false
+			t.regrow = 0.0
+			t.wood_left = 0
+			t.wood_cap = 0
+			t.wood_regrow = 0.0
+
+	if site.kind == "storehouse" or site.kind == "tower" or site.kind == "mine":
+		var structure = Structure.new()
+		structure.id = sim.next_structure_id
+		sim.next_structure_id += 1
+		structure.hx = site.hx
+		structure.hy = site.hy
+		structure.kind = site.kind
+		sim.structures.append(structure)
+		sim.structure_by_id[structure.id] = structure
+		p.state = "idle"
+		p.path.clear()
+		p.food_target = Vector2i(-1, -1)
+		p.wood_target = Vector2i(-1, -1)
+		p.target_house_id = -1
+		p.chop_timer = 0.0
+		p.idle_timer = 0.02
+		sim.rebuild_occupancy()
+		if site.kind == "storehouse":
+			var new_cap = sim.wood_capacity()
+			sim._log(p.name + " 建好了一座仓库，木材存储上限提升至 %d。" % new_cap, "build")
+			sim.pending_toasts.append({"text": "仓库建成！木材存储上限提升至 %d。" % new_cap, "tone": "good"})
+		elif site.kind == "tower":
+			var rate = sim.knowledge_rate()
+			sim._log(p.name + " 建好了一座知识塔，知识产出提升至 %.2f/秒。" % rate, "build")
+			sim.pending_toasts.append({"text": "知识塔建成！知识产出提升至 %.2f/秒。" % rate, "tone": "good"})
+		else:
+			sim._log(p.name + " 建好了一座矿场，居民可以去开采石料与铁矿了。", "build")
+			sim.pending_toasts.append({"text": "矿场建成！居民会去开采石料与铁矿。", "tone": "good"})
+		sim._decide(p)
+		return
+
+	var house = House.new()
+	house.id = sim.next_house_id
+	sim.next_house_id += 1
+	house.hx = site.hx
+	house.hy = site.hy
+	# 无家可归的建造者会住进自己的新家；已经有房的建造者只是为村庄添一座空屋。
+	house.owner_id = -1 if had_home else p.id
+	sim.houses.append(house)
+	sim.house_by_id[house.id] = house
+
+	if not had_home:
+		p.home_id = house.id
+	p.state = "idle"
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.wood_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.chop_timer = 0.0
+	p.idle_timer = 0.02
+	sim.rebuild_occupancy()
+	if had_home:
+		sim._log(p.name + " 建好了一座新房，等待新居民入住。", "build")
+	else:
+		sim._log(p.name + " 建好了新家！", "build")
+	sim._decide(p)
+
+
+static func _update_person(sim, p: Person, dt: float) -> void:
+	if not p.alive:
+		return
+	var night_now = sim.is_night()
+
+	# --- 室内睡眠 -------------------------------------------------
+	if p.inside:
+		if not night_now:
+			sim._wake_up(p)
+			return
+		p.energy = minf(100.0, p.energy + Cfg.ENERGY_SLEEP_RATE * dt)
+		p.hunger = minf(100.0, p.hunger + Cfg.HUNGER_SLEEP_RATE * dt)
+		p.think_timer -= dt
+		if p.think_timer <= 0.0:
+			p.think_timer = 0.7
+			if p.hunger >= Cfg.HUNGER_WAKE and sim.total_berries > 0:
+				var res = sim._find_food_path_for(p)
+				if not res.is_empty():
+					p.inside = false
+					p.food_target = Vector2i(int(res["x"]), int(res["y"]))
+					p.target_house_id = -1
+					var new_path = sim._copy_path(res["path"])
+					if new_path.is_empty():
+						sim._start_eating(p)
+					else:
+						p.state = "seekFood"
+						p.path = new_path
+					sim._log(p.name + " 饿醒了，摸黑起来找吃的。", "food")
+					return
+				p.think_timer = 1.4
+		return
+
+	# --- 清醒时的饥饿与精力 --------------------------------------
+	var sleeping_outside = p.state == "sleepOutside"
+	var hunger_rate = Cfg.HUNGER_OUTSIDE_SLEEP_RATE if sleeping_outside else Cfg.HUNGER_RATE
+	p.hunger = minf(100.0, p.hunger + hunger_rate * dt)
+
+	if sleeping_outside:
+		p.energy = minf(100.0, p.energy + Cfg.ENERGY_OUTSIDE_SLEEP_RATE * dt)
+		p.starve_timer = 0.0
+	else:
+		p.energy = maxf(0.0, p.energy - Cfg.ENERGY_RATE * dt)
+		if p.hunger >= 100.0:
+			p.starve_timer += dt
+			if not p.warned100:
+				p.warned100 = true
+				p.warned85 = true
+				sim._log(p.name + " 饿得眼前发黑，快撑不住了！", "danger")
+			if p.starve_timer >= Cfg.STARVE_LIMIT:
+				sim._kill_person(p, "starve")
+				return
+		else:
+			p.starve_timer = 0.0
+			if p.hunger < 82.0:
+				p.warned85 = false
+			if p.hunger < 72.0:
+				p.warned100 = false
+			if p.hunger >= 85.0 and not p.warned85:
+				p.warned85 = true
+				sim._log(p.name + " 饿得发慌，得赶紧找吃的。", "danger")
+
+	# --- 黄昏 / 黎明造成的状态修正 --------------------------------
+	if night_now:
+		if p.state in ["seekReserveWood", "chopReserveWood", "waitReserveWood", "seekOre", "mineOre"]:
+			# 储备采集与采矿只在白天进行；晚上收工（随身物资保留到第二天）。
+			sim.reset_to_idle(p, 0.01)
+		elif p.state in ["wander", "goBuild", "build", "seekWood", "chopWood", "waitWood"]:
+			var home = sim._get_owned_house(p)
+			if home != null:
+				# 有房的居民晚上收工回家；未完成的工地/蓝图保留，第二天继续。
+				sim.reset_to_idle(p, 0.01)
+	if not night_now:
+		if p.state == "goHome":
+			sim.reset_to_idle(p, 0.02)
+		elif p.state == "sleepOutside":
+			sim.reset_to_idle(p, 0.02)
+
+	# --- 饥饿打断闲逛 / 建造 / 回家 -------------------------------
+	p.food_cooldown = maxf(0.0, p.food_cooldown - dt)
+	if p.hunger >= Cfg.HUNGER_SEEK and sim.total_berries > 0 and p.food_cooldown <= 0.0 and p.state != "seekFood" and p.state != "eat" and p.state != "hungry" and p.state != "sleepOutside":
+		p.food_cooldown = 0.55
+		if sim._try_start_seek_food(p):
+			return
+
+	# --- 状态机 ---------------------------------------------------
+	match p.state:
+		"idle", "hungry":
+			p.idle_timer -= dt
+			if p.idle_timer <= 0.0:
+				sim._decide(p)
+
+		"sleepOutside":
+			p.idle_timer -= dt
+			if p.idle_timer <= 0.0:
+				sim._decide(p)
+
+		"wander":
+			var r = sim.advance_path(p, dt)
+			if r == "blocked":
+				sim.reset_to_idle(p, 0.04)
+			elif r == "arrived":
+				p.state = "idle"
+				p.idle_timer = 1.0 + sim.rng.randf() * 2.0
+
+		"seekFood":
+			if p.food_target.x < 0:
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var ft: Tile = sim.world[p.food_target.y][p.food_target.x]
+				if ft == null or ft.berries <= 0:
+					sim.reset_to_idle(p, 0.03)
+				else:
+					var r2 = sim.advance_path(p, dt)
+					if r2 == "blocked":
+						sim.reset_to_idle(p, 0.04)
+					elif r2 == "arrived":
+						if ft.berries > 0:
+							sim._start_eating(p)
+						else:
+							sim.reset_to_idle(p, 0.03)
+
+		"eat":
+			sim._update_eating(p, dt)
+
+		"goBuild":
+			var site: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+			if site == null or site.owner_id != p.id:
+				p.site_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var r3 = sim.advance_path(p, dt)
+				if r3 == "blocked":
+					sim.reset_to_idle(p, 0.04)
+				elif r3 == "arrived":
+					var t = sim.person_tile(p)
+					if t.x == site.hx + 1 and t.y == site.hy + 3:
+						sim._arrive_at_site(p, site)
+					else:
+						sim.reset_to_idle(p, 0.03)
+
+		"seekWood":
+			var site_w: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+			if site_w == null or site_w.owner_id != p.id:
+				p.site_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var rw = sim.advance_path(p, dt)
+				if rw == "blocked":
+					sim.reset_to_idle(p, 0.04)
+				elif rw == "arrived":
+					sim._begin_gather_wood(p, site_w)
+
+		"chopWood":
+			var site_c: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+			if site_c == null or site_c.owner_id != p.id:
+				p.site_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				p.chop_timer -= dt
+				if p.chop_timer <= 0.0:
+					var pt = sim.person_tile(p)
+					var tree: Tile = sim.world[pt.y][pt.x]
+					if tree.terrain == "forest" and tree.wood_left > 0:
+						tree.wood_left -= 1
+						p.held_wood = mini(sim.personal_cap(), p.held_wood + 1)
+						sim._continue_gather_wood(p, site_c)
+					else:
+						# 目标树被神之手移走，或被别的人砍完了：重新找一棵。
+						sim._begin_gather_wood(p, site_c)
+
+		"waitWood":
+			var site_wait: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+			if site_wait == null or site_wait.owner_id != p.id:
+				p.site_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				p.idle_timer -= dt
+				if p.idle_timer <= 0.0:
+					sim._begin_gather_wood(p, site_wait)
+
+		"seekReserveWood":
+			var rr = sim.advance_path(p, dt)
+			if rr == "blocked":
+				sim.reset_to_idle(p, 0.04)
+			elif rr == "arrived":
+				sim._reserve_gather_step(p)
+
+		"chopReserveWood":
+			p.chop_timer -= dt
+			if p.chop_timer <= 0.0:
+				var rpt = sim.person_tile(p)
+				var rtree: Tile = sim.world[rpt.y][rpt.x]
+				if rtree.terrain == "forest" and rtree.wood_left > 0:
+					rtree.wood_left -= 1
+					p.held_wood = mini(sim.personal_cap(), p.held_wood + 1)
+				sim._reserve_gather_step(p)
+
+		"waitReserveWood":
+			p.idle_timer -= dt
+			if p.idle_timer <= 0.0:
+				sim._reserve_gather_step(p)
+
+		"seekOre":
+			var ore_mine: Structure = sim.structure_by_id.get(p.mine_id) if p.mine_id != -1 else null
+			var ore_ok = false
+			if ore_mine != null and ore_mine.kind == "mine" and sim._in_bounds(p.ore_target.x, p.ore_target.y):
+				var ot: Tile = sim.world[p.ore_target.y][p.ore_target.x]
+				ore_ok = ot.terrain == "mountain" and ot.ore > 0 and ot.ore_kind == p.ore_kind
+			if not ore_ok:
+				sim.reset_to_idle(p, 0.05)
+			elif sim.ore_stock(p.ore_kind) + sim._ore_held(p, p.ore_kind) >= sim.ore_target_for(p.ore_kind):
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var ro = sim.advance_path(p, dt)
+				if ro == "blocked":
+					sim.reset_to_idle(p, 0.04)
+				elif ro == "arrived":
+					var pot = sim.person_tile(p)
+					if pot.x == p.ore_target.x and pot.y == p.ore_target.y:
+						sim._start_mine_ore(p)
+					else:
+						sim.reset_to_idle(p, 0.04)
+
+		"mineOre":
+			var mine_work: Structure = sim.structure_by_id.get(p.mine_id) if p.mine_id != -1 else null
+			var ore_good = false
+			if mine_work != null and mine_work.kind == "mine" and sim._in_bounds(p.ore_target.x, p.ore_target.y):
+				var ot2: Tile = sim.world[p.ore_target.y][p.ore_target.x]
+				ore_good = ot2.terrain == "mountain" and ot2.ore > 0 and ot2.ore_kind == p.ore_kind
+			if not ore_good:
+				sim.reset_to_idle(p, 0.04)
+			elif sim.ore_stock(p.ore_kind) + sim._ore_held(p, p.ore_kind) >= sim.ore_target_for(p.ore_kind):
+				sim.reset_to_idle(p, 0.02)
+			else:
+				p.mine_timer -= dt
+				if p.mine_timer <= 0.0:
+					var target_t: Tile = sim.world[p.ore_target.y][p.ore_target.x]
+					var target_kind = p.ore_kind
+					var cap = Cfg.ORE_CARRY_CAP
+					var target_n = sim.ore_target_for(target_kind)
+					if target_t.ore > 0 and sim.ore_stock(target_kind) + sim._ore_held(p, target_kind) < target_n:
+						target_t.ore -= 1
+						if target_kind == "iron":
+							p.held_iron = mini(cap, p.held_iron + 1)
+						else:
+							p.held_stone = mini(cap, p.held_stone + 1)
+					var carried = sim._ore_held(p, target_kind)
+					if target_t.ore <= 0 or carried >= cap or sim.ore_stock(target_kind) + carried >= target_n:
+						sim.reset_to_idle(p, 0.04)
+					else:
+						p.mine_timer = Cfg.ORE_MINE_TIME
+
+		"build":
+			var site2: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
+			if site2 == null or site2.owner_id != p.id:
+				p.site_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var t2 = sim.person_tile(p)
+				if t2.x != site2.hx + 1 or t2.y != site2.hy + 3:
+					sim.reset_to_idle(p, 0.03)
+				else:
+					site2.progress = minf(1.0, site2.progress + dt / sim.build_time())
+					if site2.progress >= 1.0:
+						sim._complete_site(site2, p)
+
+		"goHome":
+			var house: House = sim.house_by_id.get(p.target_house_id) if p.target_house_id != -1 else null
+			if house == null or house.owner_id != p.id:
+				p.target_house_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var r4 = sim.advance_path(p, dt)
+				if r4 == "blocked":
+					sim.reset_to_idle(p, 0.04)
+				elif r4 == "arrived":
+					if not sim.is_night():
+						sim.reset_to_idle(p, 0.03)
+					else:
+						var t3 = sim.person_tile(p)
+						if t3.x == house.hx + 1 and t3.y == house.hy + 3:
+							sim._enter_home(p, house)
+						else:
+							sim.reset_to_idle(p, 0.03)
+
+		"claimHouse":
+			var house2: House = sim.house_by_id.get(p.target_house_id) if p.target_house_id != -1 else null
+			if house2 == null or (house2.owner_id != -1 and house2.owner_id != p.id):
+				p.target_house_id = -1
+				sim.reset_to_idle(p, 0.03)
+			else:
+				var r5 = sim.advance_path(p, dt)
+				if r5 == "blocked":
+					sim.reset_to_idle(p, 0.04)
+				elif r5 == "arrived":
+					if house2.owner_id == -1:
+						house2.owner_id = p.id
+						p.home_id = house2.id
+						p.target_house_id = -1
+						p.path.clear()
+						p.idle_timer = 0.02
+						if sim.is_night():
+							p.state = "idle"
+							sim._enter_home(p, house2, true)
+							sim._log(p.name + " 搬进空屋，终于有地方睡觉了。", "sleep")
+						else:
+							p.state = "idle"
+							sim._log(p.name + " 搬进了一座空屋。", "build")
+					elif house2.owner_id == p.id:
+						if sim.is_night():
+							sim._enter_home(p, house2)
+						else:
+							sim.reset_to_idle(p, 0.03)
+					else:
+						p.target_house_id = -1
+						sim.reset_to_idle(p, 0.03)
+
+		_:
+			sim.reset_to_idle(p, 0.05)
+
+
+static func _try_natural_migration(sim) -> int:
+	var moved = 0
+	var limit = sim.migration_per_dawn()
+	for i in range(limit):
+		if sim.persons.is_empty():
+			break
+		if sim.persons.size() >= sim.population_cap():
+			break
+		if sim.homeless_count() > 0:
+			break
+		if sim.total_berries < Cfg.MIGRATION_MIN_BERRIES:
+			break
+		if sim.avg_hunger() > sim.migration_hunger_limit() + 0.0001:
+			break
+		var empty: House = null
+		for h in sim.houses:
+			if h.owner_id == -1:
+				empty = h
+				break
+		if empty == null:
+			break
+		var spot = sim._find_nearest_open_tile(empty.hx + 1, empty.hy + 3)
+		if spot.x < 0:
+			break
+		var newcomer = sim._add_person({
+			"tx": spot.x,
+			"ty": spot.y,
+			"home_id": empty.id,
+			"hunger": sim.rng.randf_range(40.0, 56.0),
+			"energy": 84.0,
+			"idle_timer": 0.15
+		})
+		empty.owner_id = newcomer.id
+		sim._log("新的居民 %s 迁入了聚落，住进了空屋。" % newcomer.name, "nature")
+		sim.pending_toasts.append({"text": "新居民 %s 迁入了聚落。" % newcomer.name, "tone": "info"})
+		moved += 1
+	return moved
+
+
+static func _kill_person(sim, p: Person, reason: String) -> void:
+	if not p.alive:
+		return
+	p.alive = false
+	if p.inside:
+		p.inside = false
+
+	if p.site_id != -1:
+		var site: Site = sim.site_by_id.get(p.site_id)
+		p.site_id = -1
+		if site != null:
+			sim._delete_site(site, {"reset_owner": false})
+	if p.home_id != -1:
+		var house: House = sim.house_by_id.get(p.home_id)
+		if house != null and house.owner_id == p.id:
+			house.owner_id = -1
+		p.home_id = -1
+
+	sim.person_by_id.erase(p.id)
+	sim.persons.erase(p)
+
+	if reason == "starve":
+		sim._log(p.name + " 没能等到食物，永远倒下了。", "danger")
+	else:
+		sim._log(p.name + " 被水冲走了。", "danger")
+
+	var none_left = sim.persons.is_empty()
+	sim.rebuild_occupancy()
+	if none_left:
+		sim.pending_toasts.append({"text": "世界安静了——用「居民」之手重新创造生命吧。", "tone": "warn"})
+
+
+static func spawn_person_at_tile(sim, cx: int, cy: int) -> Dictionary:
+	if not sim._in_bounds(cx, cy):
+		return {"ok": false, "reason": "这里超出了世界边界。"}
+	if sim.world[cy][cx].terrain == "water":
+		return {"ok": false, "reason": "居民没法站在水里，换一块陆地吧。"}
+	var idx = cy * Cfg.COLS + cx
+	if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
+		return {"ok": false, "reason": "这里被房屋、仓库、知识塔、矿场或工地占着，换一块空地吧。"}
+	var spot = sim._find_nearest_free_tile(cx, cy)
+	if spot.x < 0:
+		return {"ok": false, "reason": "附近没有可以站的地方了。"}
+	var p = sim._add_person({
+		"tx": spot.x,
+		"ty": spot.y,
+		"hunger": 48.0 + sim.rng.randf() * 14.0,
+		"energy": 72.0 + sim.rng.randf() * 18.0,
+		"idle_timer": 0.25 + sim.rng.randf() * 0.35
+	})
+	sim._log("神创造了一位新居民：" + p.name + "。", "god")
+	return {"ok": true, "person": p, "tile": spot, "reason": ""}

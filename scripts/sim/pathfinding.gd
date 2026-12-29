@@ -1,0 +1,195 @@
+extends RefCounted
+## 寻路模块：加权 A*/Dijkstra（草地/森林 1.0、山地 2.0）与路径推进。
+##
+## 由 Sim 门面调用；地图查询通过 sim.* 门面，不直接访问 Node/渲染。
+## 后续 A6（空间索引/分层寻路）可在本模块之上扩展，不改变当前 API 语义。
+
+const Cfg = preload("res://scripts/sim/constants.gd")
+const Entities = preload("res://scripts/sim/entities.gd")
+
+const Tile = Entities.Tile
+const Person = Entities.Person
+const House = Entities.House
+const Structure = Entities.Structure
+const Site = Entities.Site
+
+
+static func _copy_path(sim, src: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	out.assign(src)
+	return out
+
+
+static func _reconstruct_path(sim, prev: PackedInt32Array, start_idx: int, end_idx: int) -> Array[Vector2i]:
+	var path: Array[Vector2i] = []
+	var cur = end_idx
+	var guard = 0
+	while cur != start_idx and cur >= 0 and guard < 5000:
+		path.append(Vector2i(cur % Cfg.COLS, int(cur / Cfg.COLS)))
+		cur = prev[cur]
+		guard += 1
+	path.reverse()
+	return path
+
+
+static func _heap_push(sim, nodes: Array, costs: Array, node: int, cost: int) -> void:
+	nodes.append(node)
+	costs.append(cost)
+	var i = nodes.size() - 1
+	while i > 0:
+		var parent = (i - 1) / 2
+		if int(costs[parent]) <= cost:
+			break
+		nodes[i] = nodes[parent]
+		costs[i] = costs[parent]
+		i = parent
+	nodes[i] = node
+	costs[i] = cost
+
+
+static func _heap_pop(sim, nodes: Array, costs: Array) -> int:
+	var n = nodes.size()
+	var top: int = int(nodes[0])
+	var last_node: int = int(nodes[n - 1])
+	var last_cost: int = int(costs[n - 1])
+	nodes.pop_back()
+	costs.pop_back()
+	if n > 1:
+		var i = 0
+		var size = nodes.size()
+		while true:
+			var left = i * 2 + 1
+			if left >= size:
+				break
+			var right = left + 1
+			var child = left
+			if right < size and int(costs[right]) < int(costs[left]):
+				child = right
+			if int(costs[child]) >= last_cost:
+				break
+			nodes[i] = nodes[child]
+			costs[i] = costs[child]
+			i = child
+		nodes[i] = last_node
+		costs[i] = last_cost
+	return top
+
+
+static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -> Dictionary:
+	if not sim._in_bounds(sx, sy):
+		return {}
+	if mode == 0:
+		if sx == gx and sy == gy:
+			return {"x": gx, "y": gy, "path": []}
+	elif mode == 1:
+		if sim.is_food_tile(sx, sy):
+			return {"x": sx, "y": sy, "path": []}
+	else:
+		if sim.is_wood_tile(sx, sy):
+			return {"x": sx, "y": sy, "path": []}
+
+	var total = Cfg.COLS * Cfg.ROWS
+	var start_idx = sy * Cfg.COLS + sx
+	var dist = PackedInt32Array()
+	dist.resize(total)
+	dist.fill(0x3fffffff)
+	var prev = PackedInt32Array()
+	prev.resize(total)
+	prev.fill(-1)
+	var closed = PackedByteArray()
+	closed.resize(total)
+	closed.fill(0)
+	var heap_nodes: Array = []
+	var heap_costs: Array = []
+	dist[start_idx] = 0
+	var start_pri = 0
+	if mode == 0:
+		start_pri = (absi(sx - gx) + absi(sy - gy)) * 10
+	sim._heap_push(heap_nodes, heap_costs, start_idx, start_pri)
+
+	while not heap_nodes.is_empty():
+		var cur: int = sim._heap_pop(heap_nodes, heap_costs)
+		if closed[cur] != 0:
+			continue
+		closed[cur] = 1
+		var cx = cur % Cfg.COLS
+		var cy = int(cur / Cfg.COLS)
+		var g = dist[cur]
+		if mode == 0:
+			if cx == gx and cy == gy:
+				return {"x": cx, "y": cy, "path": sim._reconstruct_path(prev, start_idx, cur)}
+		elif mode == 1:
+			if sim.is_food_tile(cx, cy):
+				return {"x": cx, "y": cy, "path": sim._reconstruct_path(prev, start_idx, cur)}
+		else:
+			if sim.is_wood_tile(cx, cy):
+				return {"x": cx, "y": cy, "path": sim._reconstruct_path(prev, start_idx, cur)}
+		for d in Cfg.DIRS:
+			var nx: int = cx + int(d[0])
+			var ny: int = cy + int(d[1])
+			if not sim._in_bounds(nx, ny):
+				continue
+			var ni = ny * Cfg.COLS + nx
+			if closed[ni] != 0:
+				continue
+			if not sim.can_walk(nx, ny):
+				continue
+			var step = 20 if sim.world[ny][nx].terrain == "mountain" else 10
+			var ng = g + step
+			if ng >= dist[ni]:
+				continue
+			dist[ni] = ng
+			prev[ni] = cur
+			var pri = ng
+			if mode == 0:
+				pri += (absi(nx - gx) + absi(ny - gy)) * 10
+			sim._heap_push(heap_nodes, heap_costs, ni, pri)
+	return {}
+
+
+static func _find_food_path_for(sim, p: Person) -> Dictionary:
+	var start = sim.person_tile(p)
+	return sim._bfs(start.x, start.y, 1)
+
+
+static func _find_wood_path_for(sim, p: Person) -> Dictionary:
+	var start = sim.person_tile(p)
+	return sim._bfs(start.x, start.y, 2)
+
+
+static func advance_path(sim, p: Person, dt: float) -> String:
+	var budget = Cfg.WALK_SPEED * dt
+	var moved = 0.0
+
+	while p.path.size() > 0:
+		var nxt: Vector2i = p.path[0]
+		if not sim.can_walk(nxt.x, nxt.y):
+			p.path.clear()
+			return "blocked"
+		var tx = float(nxt.x) * Cfg.TILE + Cfg.TILE * 0.5
+		var ty = float(nxt.y) * Cfg.TILE + Cfg.TILE * 0.5
+		var dx = tx - p.px
+		var dy = ty - p.py
+		var dist = sqrt(dx * dx + dy * dy)
+		# 山地：走 1 像素消耗 2 倍移动预算，实际速度约减半。
+		var step_cost = sim.walk_cost_at(nxt.x, nxt.y)
+		var eff = dist * step_cost
+		if eff <= budget:
+			p.px = tx
+			p.py = ty
+			budget -= eff
+			moved += dist
+			p.path.pop_front()
+		else:
+			var k = budget / maxf(0.001, eff)
+			p.px += dx * k
+			p.py += dy * k
+			moved += dist * k
+			budget = 0.0
+			break
+
+	if moved > 0.0:
+		p.walk_phase += moved
+	if p.path.size() > 0:
+		return "moving"
+	return "arrived"
