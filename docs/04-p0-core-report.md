@@ -1,9 +1,9 @@
 # P0-Core 交接报告 v1.0
 
-> 日期：2026-12-29 ｜ 状态：**完成，待 Lead/集成评审验收**  
+> 日期：2026-12-29 ｜ 状态：**完成并已通过 Lead/集成评审验收（2026-12-29）**  
 > 任务 ID：**A0、A1、A2、A3、A4、I1** ｜ 分支：`p0/core` ｜ 基线 tag：`v1-baseline`（`e9dde08b6732c4320433c840d49a6996352b9af2`）  
 > 依据：[P0-Core 任务文档](02-p0-core-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md)  
-> 交付 tag：`p0-core`（待 Lead 验收；检查点 tag 见第 3 节）
+> 交付 tag：`p0-core`（已通过 Lead 验收；检查点 tag 见第 3 节）
 
 ## 1. 结论摘要
 
@@ -15,7 +15,7 @@
 | 4 | 多速率时钟与调度器（A3） | 完成 | `scripts/sim/scheduler.gd`（hz=0 兼容 + hz>0 定频、order 确定性、pause/speed/step、状态导出恢复）；6 个 core 系统兼容注册 |
 | 5 | 存档/读档 + 确定性 RNG（A4） | 完成 | `save.gd`（version 1、精度安全 JSON、完整状态 round-trip、错误路径）；`rng_streams.gd`（main + 命名流、set_seed、seed/state 存取） |
 | 6 | 测试体系升级（I1） | 完成 | 新增 `tests/test_core.gd` 131 项；v1 206/126 保持；黄金轨迹逐字节一致；性质/长跑基础 |
-| 7 | 接口契约 | 完成（待评审） | [docs/03](03-p0-core-interface-contract.md) 已按模板填写（模块图/API/schema/tick/RNG/存档/扩展点/兼容规则） |
+| 7 | 接口契约 | 完成（已通过评审） | [docs/03](03-p0-core-interface-contract.md) 已按模板填写（模块图/API/schema/tick/RNG/存档/扩展点/兼容规则）；P0-World 补充见 §13 |
 | 8 | 交接报告 | 完成 | 本文件 |
 
 **范围声明**：P0-Core **未实现**任何 P1/P2 玩法（生态、季节、动物、个体生命周期/职业、三族差异行为、势力/外交、区域/大世界/500 人压测、UI 新功能、内容新增、发布打包）；只提供接口/扩展点与验证。
@@ -209,10 +209,10 @@ UI 测试（窗口模式，不加 `--headless`）：
 - [x] A3：多速率调度/暂停/加速/单步；确定性顺序测试；当前行为保持；P1 分频入口明确。
 - [x] A4：存档/读档 round-trip；继续模拟一致；独立 RNG 流/同种子复现；版本/迁移策略写入契约。
 - [x] I1：新增测试全部通过；命令可复现；记录数量/耗时/种子；长跑/性质基础可用。
-- [x] 接口契约：`docs/03` 完整；**待 Lead 评审**。
+- [x] 接口契约：`docs/03` 完整；**已通过 Lead 评审（2026-12-29）**；P0-World 补充见 §13。
 - [x] 交接报告：`docs/04` 记录每检查点、决策、风险、接入步骤。
 - [x] 范围守门：`git diff` 未混入 P1/P2 玩法/UI/资产/预览改动；未改素材；未留下 Godot 进程/临时文件。
-- [ ] Lead 验收：合并到 `main`/确认 `p0-core` tag；随后启动 P0-World/P0-Data。
+- [x] Lead 验收：已通过评审并确认 `p0-core` tag（2026-12-29）；P0-World 随后完成并通过验收；P0-Data/P1 可启动（合并 `main` 由 Lead 执行）。
 
 ## 12. 决策摘要
 
@@ -225,4 +225,4 @@ UI 测试（窗口模式，不加 `--headless`）：
 | 2026-12-29 | RNG main 复用 `sim.rng`，其他流命名派生；`set_seed` 重播全部流 | v1 随机序列不变；实验可复现；存档保存各流 seed/state |
 | 2026-12-29 | 性能优化：同模块/下游直接调用 + 热循环缓存 | 把 900s 基准回归从 ~25% 降到 ~2–5% |
 
-> 完整决策/开放问题表见 [接口契约 第 11 节](03-p0-core-interface-contract.md)。待 Lead 确认的自检项与未决问题已列于第 9、11 节；评审通过前不宣布契约冻结。
+> 完整决策/开放问题表见 [接口契约 第 11 节](03-p0-core-interface-contract.md)。待 Lead 确认的自检项与未决问题已列于第 9、11 节；评审已通过（2026-12-29），P0-World 接口补充见 [接口契约 §13](03-p0-core-interface-contract.md)。

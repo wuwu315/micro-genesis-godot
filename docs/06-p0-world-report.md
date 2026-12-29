@@ -1,6 +1,6 @@
-# P0-World 交接报告与接口补充 v1.0
+# P0-World 交接报告与接口补充 v1.1
 
-> 日期：2026-12-29 ｜ 状态：**完成（待 Lead 评审/验收；§9 接口补充待批准）**  
+> 日期：2026-12-29 ｜ 状态：**已完成并通过 Lead 评审/验收（2026-12-29；§9 I-01～I-10 已批准）**  
 > 依据：[P0-World 任务文档](05-p0-world-brief.md) ｜ [P0-Core 接口契约 v0.2](03-p0-core-interface-contract.md) ｜ [P0-Core 报告 v1.0](04-p0-core-report.md)
 
 > 填写要求：每个检查点更新；数字必须可复现；结论必须带证据/命令/种子/硬件。  
@@ -10,14 +10,14 @@
 
 - **分支/tag/提交范围**：`p0/world`，起始 `p0/core` HEAD `7904115`（评审行提交 `61a3389`）；实现提交 `afc38b8`（含 A5/A6/B1/B3/I2 代码、数据、测试、基准）；随后补充 `data/biomes.json` 湖泊范围与 `tests/bench_world.gd` 统计输出。检查点 tag（实现集中在同一提交，为诚实起见四个 tag 指向同一 commit）：`p0w-m1-worldgen`、`p0w-m2-regions`、`p0w-m3-spatial`、`p0w-m4-perf`；收尾 tag `p0w-m5-handoff` / `p0-world` 见 §12。
 - **完成日期**：2026-12-29
-- **完成状态**：**完成（待 Lead 评审/验收）**。核心交付可运行、测试通过；§9 的门面/存档/大世界 AI 范围变更请求待 Lead 批准，`docs/03` 尚未合并这些补充。
+- **完成状态**：**完成并通过 Lead 验收（2026-12-29）**。核心交付可运行、测试通过；§9 I-01～I-10 已由 Lead 批准，接口补充已作为 [docs/03 §13](03-p0-core-interface-contract.md) addendum 合并。
 - **一句话结果**：在保留 legacy 48×30 默认世界的前提下，新增显式 6 区 144×60 大世界、500 个真实个体分区持续模拟、群系/资源数据驱动生成、空间索引与区域图层级寻路、version=2 存档扩展，以及可复现的 500 人性能基准；v1 206/131/126 回归全部通过。
-- **与 P0-Core 契约符合度/缺口**：模块/调度器/RNG/存档/内容注册表接入方式符合契约；为实例化 144×60 尺寸，`world/pathfinding/population/economy/save` 中硬编码 `Cfg.COLS/ROWS` 改为 `sim.cols/sim.rows`，`scripts/sim.gd` 新增字段/方法，`save.gd` 支持 version 1/2。以上均为大世界新增能力且 legacy 默认路径保持，待 Lead 批准并入 `docs/03`（§9）。
+- **与 P0-Core 契约符合度/缺口**：模块/调度器/RNG/存档/内容注册表接入方式符合契约；为实例化 144×60 尺寸，`world/pathfinding/population/economy/save` 中硬编码 `Cfg.COLS/ROWS` 改为 `sim.cols/sim.rows`，`scripts/sim.gd` 新增字段/方法，`save.gd` 支持 version 1/2。以上均为大世界新增能力且 legacy 默认路径保持，已由 Lead 批准并入 `docs/03` §13（§9）。
 
 ## 2. 启动检查与前置核对
 
 - **M0 启动记录（2026-12-29）**
-- Lead 评审记录：`docs/03` §12 已写入“已通过评审，可进行下一步任务。”；工作分支 `p0/world` 由此建立（`61a3389` 记录评审行）。`docs/04` 与 `docs/03` 头部状态文字仍为“待评审”，未由 P0-World 静默改写，提请 Lead/集成统一更新。
+- Lead 评审记录：`docs/03` §12 已写入“已通过评审，可进行下一步任务。”；工作分支 `p0/world` 由此建立（`61a3389` 记录评审行）。M0 时 `docs/04` 与 `docs/03` 头部状态文字仍为“待评审”，未由 P0-World 静默改写；收尾时 Lead 已验收 P0-World 并同步更新 `docs/03`/`docs/04` 状态与 addendum。
 - `p0-core` tag = `bee3c52`；`p0/core` HEAD = `7904115`（含 05/06 文档）；起始 commit 包含 05/06。分支：`p0/world`（从 `p0/core` 建）。
 - M0 基线测试：`test_sim` **206/0**（44.7s）、`test_core` **131/0**（12.0s）、`test_ui` **126/0**（20.6s）。黄金轨迹 hash 未复跑（见 §7）。
 - 环境注意：DSH 文件沙箱下 Godot 默认 `user://`（`%APPDATA%`）不可写，文件存档测试会因 `Can't open file` 失败；通过将 `APPDATA` 指向工作区 `D:\creative\tmp\godot_appdata` 运行，另用 `--log-file` 将日志写入 `captures/`。这是环境限制，不是代码回归；测试命令需带该环境设置。
@@ -170,7 +170,7 @@
   基准默认 warmup=1s、cooldown=0.5s、统计剔除末尾 10 步；可在命令中加 `--warmup=0 --cooldown=0` 观察原始末尾行为。
 - **失败/跳过/修改的测试及原因**：现有 `test_sim.gd`/`test_ui.gd`/`test_core.gd` **未修改、未删减、未跳过**；只新增 `test_world.gd` 与 `bench_world.gd`。未调整任何 v1 断言。
 - **Godot 错误/警告**：最终测试仅见环境性 `ERROR: Failed to read the root certificate store`（Windows 证书读取，与模拟无关）；无 SCRIPT ERROR；`captures/p0w-m0/` 中保留原始输出（忽略）。
-- **遗留风险**：黄金轨迹未复现；`docs/03` 接口补充待 Lead 审批；大世界局部选址/AI 范围变更待批准；storehouse 选址最坏 161ms（30Hz）需 P1 优化；500 人一人一房夹具不是长期人口模型；高 hz 读档相位一致性未测试。
+- **遗留风险**：黄金轨迹未复现（建议 P0-Core 复核）；大世界局部选址/AI 范围变更已获 Lead 批准但需 P1 关注；storehouse 选址/长跑寻路最坏 282ms（5Hz 900s）或 161ms（30Hz 60s）需 P1 优化；500 人一人一房夹具不是长期人口模型；高 hz 读档相位一致性未测试。
 
 ## 8. 范围与 Git 审查
 
@@ -181,22 +181,22 @@
 - **遗留临时文件/日志/进程检查**：无残留 Godot 进程；日志/基准输出在 `captures/p0w-m0/`（`.gitignore` 新增 `captures/p0w-*/`，不入库）；工作树干净（提交后确认）。
 - **未纳入提交的生成物/原因**：`captures/p0w-m0/` 日志（被忽略）；无其它生成物。
 
-## 9. 接口补充/变更请求（待 Lead 评审）
+## 9. 接口补充/变更请求（已批准 2026-12-29）
 
 | 项 | 变更/补充内容 | 原因 | 影响 P0-Data/P1 | 评审结论 |
 | --- | --- | --- | --- | --- |
-| I-01 | `Sim` 门面新增实例尺寸 `cols`/`rows`（legacy 48/30，大世界 144/60）、`world_mode`、`world_seed`、`world_config`、`regions`、`region_of_tile`、`biome_map`；`Sim.COLS/ROWS` 常量保持 48/30 | 现有模块硬编码 `Cfg.COLS/ROWS`，144×60 必须实例化尺寸 | P1 可直接扩展；v1 默认不变 | **已实现，待 Lead 批准** |
-| I-02 | 新增 `configure_world_mode(mode, options)`、`configure_big_world(options)`、`is_big_world()`；未新增 `reset_world()`（`reset()` 按模式重建） | 显式创建大世界且不改变 legacy 默认；读档/测试切换模式 | P0-Data/P1 可按模式接入 | **已实现，待 Lead 批准** |
-| I-03 | 区域/空间门面：`get_region`、`region_count`、`region_key`、`region_at_tile`、`region_at_point`、`region_adjacency`、`region_path`、`persons_in_region`、`person_region`、`biome_at`、`world_generation_summary`、`spatial_*` | A5 区域/全图遍历/空间查询稳定入口 | P1 镜头/观察台、P0-Data 区域归属可直接读 | **已实现，待 Lead 批准** |
-| I-04 | 大世界存档 `version=2`（legacy 仍 1；接受 1/2）；新增 `mode/world_seed/world_config/biomes`、world cols/rows；不实现 I3 迁移；`Save.VERSION=2` | 保持 `test_core` 的 v1 版本断言与 legacy 兼容，同时大世界 round-trip | I3 再迁移；P0-Data 新状态按同模式扩展 | **已实现，待 Lead 批准** |
-| I-05 | 大世界用 `region.<key>.population`（order 210+i）+ `region.dispatch`（order 300）替换 `core.population`；默认 `population_hz=5`、`ecology_hz=1`（浆果/木材再生降频）；hz>0 区域错峰 6 帧；legacy 仍 30Hz `core.population` | A5 全图个体调度与 500 人性能；legacy 默认不变 | P1 个体系统需感知区域分区与默认频率 | **已实现，待 Lead 批准** |
-| I-06 | 新增 `data/biomes.json`/`data/regions.json` 接入注册表（`BIOME_DEFS/REGION_DEFS`、biome 访问器）；仅静态约束/P1 预留，不实现生态行为 | B3 数据驱动、可解释、可扩展 | P1 C1–C4/B2 直接使用 | **已实现，待 Lead 批准** |
-| I-07 | 500 个体验收/基准夹具：每个体配一座房（6 区 84/84/83/83/83/83），房网格避开资源区，门廊行灌木 + 每区东侧森林带；仅大世界夹具，legacy 3 人 1 房不变 | 500 无房个体按 v1 AI 每决策全图选址，成本不代表世界层；夹具不聚合/不跳过个体 | P1 用家庭/聚落模型替换 | **已实现，待 Lead 批准** |
-| I-08 | 空间索引 `spatial_index.gd`（`spatial_query_rect/radius/nearest_person/spatial_rebuild`）；扩展 `pathfinding._bfs` 为大世界区域图约束 A*，保留 `_bfs`/`advance_path` 签名；legacy 原路径 | A6 需求 | P1 直接复用 | **已实现，待 Lead 批准** |
-| I-09 | 大世界 AI 范围收敛：`population._try_start_new_site` 只在个体当前区域内选址；大世界 `person_at_tile` 使用 dispatch 刷新的空间索引；legacy 均保持原行为 | 500 人 30Hz/5Hz 下避免全图 144×60 扫描与 O(n) 个体查重峰值（storehouse 最坏从 ~1.5s 降到 68–161ms） | P1 可保留或替换为聚落/势力选址；需 Lead 明确接受此行为差异 | **已实现，待 Lead 批准** |
-| I-10 | 历史/兼容：大世界默认 5Hz，legacy 默认 30Hz；如未来要求大世界默认 30Hz，需复测最坏峰值 | 性能与“当前 v1 AI”解释权在 Lead | P1 频率策略 | **待 Lead 决策** |
+| I-01 | `Sim` 门面新增实例尺寸 `cols`/`rows`（legacy 48/30，大世界 144/60）、`world_mode`、`world_seed`、`world_config`、`regions`、`region_of_tile`、`biome_map`；`Sim.COLS/ROWS` 常量保持 48/30 | 现有模块硬编码 `Cfg.COLS/ROWS`，144×60 必须实例化尺寸 | P1 可直接扩展；v1 默认不变 | **已批准（2026-12-29）** |
+| I-02 | 新增 `configure_world_mode(mode, options)`、`configure_big_world(options)`、`is_big_world()`；未新增 `reset_world()`（`reset()` 按模式重建） | 显式创建大世界且不改变 legacy 默认；读档/测试切换模式 | P0-Data/P1 可按模式接入 | **已批准（2026-12-29）** |
+| I-03 | 区域/空间门面：`get_region`、`region_count`、`region_key`、`region_at_tile`、`region_at_point`、`region_adjacency`、`region_path`、`persons_in_region`、`person_region`、`biome_at`、`world_generation_summary`、`spatial_*` | A5 区域/全图遍历/空间查询稳定入口 | P1 镜头/观察台、P0-Data 区域归属可直接读 | **已批准（2026-12-29）** |
+| I-04 | 大世界存档 `version=2`（legacy 仍 1；接受 1/2）；新增 `mode/world_seed/world_config/biomes`、world cols/rows；不实现 I3 迁移；`Save.VERSION=2` | 保持 `test_core` 的 v1 版本断言与 legacy 兼容，同时大世界 round-trip | I3 再迁移；P0-Data 新状态按同模式扩展 | **已批准（2026-12-29）** |
+| I-05 | 大世界用 `region.<key>.population`（order 210+i）+ `region.dispatch`（order 300）替换 `core.population`；默认 `population_hz=5`、`ecology_hz=1`（浆果/木材再生降频）；hz>0 区域错峰 6 帧；legacy 仍 30Hz `core.population` | A5 全图个体调度与 500 人性能；legacy 默认不变 | P1 个体系统需感知区域分区与默认频率 | **已批准（2026-12-29）** |
+| I-06 | 新增 `data/biomes.json`/`data/regions.json` 接入注册表（`BIOME_DEFS/REGION_DEFS`、biome 访问器）；仅静态约束/P1 预留，不实现生态行为 | B3 数据驱动、可解释、可扩展 | P1 C1–C4/B2 直接使用 | **已批准（2026-12-29）** |
+| I-07 | 500 个体验收/基准夹具：每个体配一座房（6 区 84/84/83/83/83/83），房网格避开资源区，门廊行灌木 + 每区东侧森林带；仅大世界夹具，legacy 3 人 1 房不变 | 500 无房个体按 v1 AI 每决策全图选址，成本不代表世界层；夹具不聚合/不跳过个体 | P1 用家庭/聚落模型替换 | **已批准（2026-12-29）** |
+| I-08 | 空间索引 `spatial_index.gd`（`spatial_query_rect/radius/nearest_person/spatial_rebuild`）；扩展 `pathfinding._bfs` 为大世界区域图约束 A*，保留 `_bfs`/`advance_path` 签名；legacy 原路径 | A6 需求 | P1 直接复用 | **已批准（2026-12-29）** |
+| I-09 | 大世界 AI 范围收敛：`population._try_start_new_site` 只在个体当前区域内选址；大世界 `person_at_tile` 使用 dispatch 刷新的空间索引；legacy 均保持原行为 | 500 人 30Hz/5Hz 下避免全图 144×60 扫描与 O(n) 个体查重峰值（storehouse 最坏从 ~1.5s 降到 68–282ms） | P1 可保留或替换为聚落/势力选址；Lead 已接受此行为差异 | **已批准（2026-12-29）** |
+| I-10 | 历史/兼容：大世界默认 5Hz，legacy 默认 30Hz；如未来要求大世界默认 30Hz，需复测最坏峰值 | 性能与“当前 v1 AI”解释权在 Lead | P1 频率策略 | **已批准（2026-12-29）** |
 
-> 评审通过后：由 Lead/P0-World 合并进 `docs/03` 或附为 addendum；未通过项保留在报告/待办。P0-World 已按“先写入 docs/06”执行，未静默修改 docs/03 承诺。
+> 以上 I-01～I-10 已获 Lead 批准（2026-12-29），并合并为 [docs/03 §13 P0-World 接口补充 addendum](03-p0-core-interface-contract.md)。
 
 ## 10. 风险、开放问题与决策
 
@@ -206,8 +206,9 @@
 | 2026-12-29 | 风险 | storehouse 选址/长跑寻路最坏 68–282ms（60s/900s 5Hz）或 161ms（30Hz 60s），仍超 8ms 单步预算 | P1 缓存候选/路径、时间片；Faction 存储模型；复测 | P1 |
 | 2026-12-29 | 风险 | 黄金轨迹临时脚本已删除，未能复现 hash | 由 P0-Core 重跑或 Lead 接受 206+131 回归说明 | Lead / P0-Core |
 | 2026-12-29 | 风险 | 大世界存档 version=2 + I3 迁移未做；高 hz 读档相位一致性未断言 | P1 I3 实现迁移；补测试 | P1 |
-| 2026-12-29 | 决策（待批准） | legacy 保持默认；大世界显式配置；默认个体 5Hz、再生 1Hz；legacy 30Hz | 写入 docs/03 补充；README/索引由 Lead 统一更新 | Lead / P0-World |
-| 2026-12-29 | 问题 | `docs/03`/`docs/04` 头部状态仍“待评审”；docs/04 未改 | 需 Lead/集成统一更新状态文字 | Lead |
+| 2026-12-29 | 决策（已批准） | legacy 保持默认；大世界显式配置；默认个体 5Hz、再生 1Hz；legacy 30Hz | 已写入 docs/03 §13；docs/README 状态已同步 | Lead / P0-World |
+| 2026-12-29 | 决策（已验收） | Lead 批准 I-01～I-10 并验收 P0-World；一人一房夹具、局部选址、version 2 均通过 | P0-World 完成；P0-Data（F1/E1）与 P1 可启动 | Lead |
+| 2026-12-29 | 问题 | `docs/03`/`docs/04` 头部状态 M0 时仍“待评审” | 收尾时 Lead 验收并已同步更新 | Lead |
 | 2026-12-29 | 环境 | DSH 沙箱下 Godot `user://` 需 `APPDATA` 重定向 | 测试命令/CI 需带环境设置 | Lead/集成 |
 
 ## 11. 交接给 P1 / P0-Data / Lead
@@ -226,6 +227,6 @@
 ## 12. 评审与验收
 
 - **P0-World 填写完成日期**：2026-12-29
-- **Lead/集成评审日期与结论**：待评审（本次交付为自检完成；§9 接口请求待批准）
-- **`p0-world` tag 确认**：待 Lead 验收后确认（本报告提交后打 `p0w-m5-handoff`；`p0-world` 作为待验收交付 tag）
-- **对 P1/P0-Data 的启动通知**：待 Lead 验收/批准 §9 后放行；本会话不宣布 P1/P0-Data 已启动
+- **Lead/集成评审日期与结论**：**2026-12-29 Lead 已批准 §9 I-01～I-10 并验收 P0-World；“批准并验收”。**
+- **`p0-world` tag 确认**：`p0-world` 与 `p0w-m5-handoff` 已指向验收提交（含 docs/03 §13 与本报告 v1.1）；Lead 已确认验收。
+- **对 P1/P0-Data 的启动通知**：**Lead 已验收 P0-World，可启动 P0-Data（F1/E1）与 P1**；接口以 `docs/03` §13 为准。

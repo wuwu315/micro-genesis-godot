@@ -1,6 +1,6 @@
 # P0-World 任务文档（工作须知、必要文件、范围与目标）v0.1
 
-> 日期：2026-12-29 ｜ 状态：预备派发；**P0-Core 已自检完成（`p0/core`，tag `p0-core`），等 Lead 评审通过后开工**  
+> 日期：2026-12-29 ｜ 状态：**已执行并完成，P0-World 已通过 Lead 验收（2026-12-29）**；交付报告见 [docs/06](06-p0-world-report.md)  
 > 任务 ID：**A5、A6、B1、B3、I2**  
 > 前置：Lead 评审通过 [接口契约 v0.2](03-p0-core-interface-contract.md) 与 [P0-Core 报告 v1.0](04-p0-core-report.md)；`p0-core` tag 已验收。  
 > 依据：[设计纲要 v0.2](00-design-outline.md) ｜ [任务框架 v0.2](01-task-framework.md) ｜ [P0-Core 任务文档](02-p0-core-brief.md)  

@@ -1,6 +1,6 @@
-# P0-Core 接口契约 v0.2（已填写，待 Lead 评审）
+# P0-Core 接口契约 v0.2（已通过 Lead 评审；P0-World 补充见 §13）
 
-> 日期：2026-12-29 ｜ 状态：**P0-Core 已填写，待 Lead 评审**（评审通过前 P0-World/P0-Data 不按此接入）  
+> 日期：2026-12-29 ｜ 状态：**P0-Core 已通过 Lead 评审（2026-12-29）；P0-World 已于同日验收，接口补充作为 §13 addendum**  
 > 依据：[P0-Core 任务文档](02-p0-core-brief.md) ｜ [设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md)  
 > 实现与验证细节见 [P0-Core 交接报告](04-p0-core-report.md)。
 
@@ -13,7 +13,7 @@
 - **P0-Data（F1/E1）负责**：势力/聚落状态模型、三种族数据定义。P0-Core 未实现 `Faction/Settlement/Race` 行为或字段，仅约定接入方式。
 - **P1（C1–C4/B2/D1–D3/E2/H1–H3/A7/I3/J1）与 P2/P3 负责**：生态、季节/动物、个体生命周期/职业/生产链、种族差异生效、观察台/地图模式、存档迁移等；P0 不实现其行为。
 - **共享文件边界**：`scripts/sim.gd` 的公共 API/字段仅 P0-Core 可改；其他会话如需新增门面方法/字段，先提契约变更并由 Lead 协调。`data/*.json` 的 schema 变更需同步本契约；新增独立数据文件（如 `data/regions.json`）按第 4 节方式接入。`tests/test_sim.gd`（206）与 `tests/test_ui.gd`（126）是 v1 回归基线，P0-Core 未修改；后续会话如要调整预期需 Lead 同意并记录。
-- **Git**：`main` 保留 v1 可玩基线；`p0/core` 分支包含 P0-Core 提交；基线 tag `v1-baseline`（`e9dde08b6732c4320433c840d49a6996352b9af2`）；检查点 tag：`p0-m1-modules`、`p0-m2-modules`、`p0-m3-data`、`p0-m4-scheduler`、`p0-m5-save`、`p0-m6-final`；最终 `p0-core` tag 待 Lead 验收后合并。不要用 `git reset --hard` 丢弃他人改动。
+- **Git**：`main` 保留 v1 可玩基线；`p0/core` 分支包含 P0-Core 提交；基线 tag `v1-baseline`（`e9dde08b6732c4320433c840d49a6996352b9af2`）；检查点 tag：`p0-m1-modules`、`p0-m2-modules`、`p0-m3-data`、`p0-m4-scheduler`、`p0-m5-save`、`p0-m6-final`；最终 `p0-core` tag 已通过 Lead 评审。P0-World 在 `p0/world`（`p0-world` tag）上新增大世界接口，见 §13。不要用 `git reset --hard` 丢弃他人改动。
 
 ---
 
@@ -204,4 +204,44 @@ var ok := Content.validate_dataset("tech", some_data)["ok"]
 
 - **P0-Core 填写完成日期**：2026-12-29
 - **Lead/集成评审日期与结论**：已通过评审，可进行下一步任务。
-- **对 P0-World/P0-Data/P1 的接入通知**：待 Lead 评审通过后放行（见任务文档第 9 节启动条件）。评审前请以本契约的“已实现”部分为准，未实现项不要假定可用。
+- **对 P0-World/P0-Data/P1 的接入通知**：P0-Core 已放行；P0-World 已于 2026-12-29 通过 Lead 验收，接口补充见 §13；P0-Data（F1/E1）与 P1 可按 §13 接入。
+
+---
+
+## 13. P0-World 接口补充 addendum（已批准 2026-12-29）
+
+> 本节为 P0-World（A5/A6/B1/B3/I2）在验收后并入的接口补充；不改变 §1–§12 已承诺的 legacy 行为。完整交付与证据见 [docs/06](06-p0-world-report.md)。
+
+### 13.1 模式与实例尺寸
+
+- `Sim.new()` 仍为 legacy 48×30（默认，兼容 v1）；大世界显式创建：
+  ```gdscript
+  var sim = Sim.new()
+  sim.configure_big_world({"seed": 20261229, "population": 500, "population_hz": 5.0, "ecology_hz": 1.0, "housing": "grid"})
+  # 或 configure_world_mode("big", options) / configure_world_mode("legacy")
+  ```
+- 新增可读实例字段：`cols`、`rows`、`world_mode`（`legacy`/`big`）、`world_seed`、`world_config`、`regions`、`region_of_tile`、`biome_map`、`is_big_world()`。`Sim.COLS/ROWS` 常量保持 48/30。
+- 大世界固定 6 区、3×2、48×30/区、总 144×60；区域元数据来自 `data/regions.json`，群系约束来自 `data/biomes.json`（经 `Content.BIOME_DEFS/REGION_DEFS` 加载、校验）。
+
+### 13.2 区域/空间/寻路 API
+
+- 区域：`get_region(i)`、`region_count()`、`region_key(i)`、`region_at_tile(x,y)`、`region_at_point(px,py)`、`region_adjacency()`、`region_path(from,to)`、`persons_in_region(i)`、`person_region(p)`、`biome_at(x,y)`、`world_generation_summary()`。
+- 空间索引：`spatial_rebuild()`、`spatial_query_rect(...)`、`spatial_query_radius(...)`、`spatial_nearest_person(...)`、`spatial_stats()`；大世界 `person_at_tile` 使用派生索引，legacy 保持原逐个扫描。
+- 路径：`find_path/find_food_path/find_wood_path`；大世界使用区域图约束 A*（同区/区域序列，失败回退全图），成本由 biome `walk_cost` 决定（水域不可走、山地 2×、湿地/丘陵 1.5×）；legacy 保持原全图 A* 与 `advance_path` 语义。
+
+### 13.3 多速率与 500 人调度
+
+- 大世界默认：`population_hz=5`（`region.r0…r5.population`，order 210–215）+ `region.dispatch`（order 300，在区域 tick 后刷新下一步分区）；`ecology_hz=1`（`core.berries`/`core.wood` 降频，不停止生态）；hz>0 时 6 个区域首 tick 错开到 6 个 30Hz 帧。`population_hz=0` 回到每步连续；legacy 仍 30Hz `core.population`。
+- 500 个体验收/基准夹具：6 区 84/84/83/83/83/83 人、每个体配一座房（仅夹具，非 P1 家庭模型）；个体仍真实存储在 `persons`，逐个更新、不聚合、不按渲染状态跳过。
+- 大世界 AI 范围收敛（已批准）：`_try_start_new_site` 只在个体当前区域选址；`person_at_tile` 使用 dispatch 刷新的空间索引。legacy 保持原行为。
+
+### 13.4 存档
+
+- legacy 存档仍 `version=1`、48×30，字段与原契约兼容；大世界 `version=2`，额外含 top-level `mode:"big"`、`world_seed`、`world_config`、`biomes`，`world.cols/rows=144/60`；区域矩形/邻接由 `regions.json` 重建。
+- `Save.VERSION=2`、`LEGACY_VERSION=1`；`apply_document` 接受 1/2，拒绝未知/过高版本；I3 迁移未实现。大世界存档 round-trip、读档后继续模拟一致已由 `tests/test_world.gd` 验证；`hz>0` 读档区域快照按当前站位重建，跨读档相位一致性未做逐字节断言。
+
+### 13.5 测试与基准入口
+
+- 新增 `tests/test_world.gd`（B1/B3/A5/A6/存档）、`tests/bench_world.gd`（I2）；v1 回归 `test_sim 206`、`test_core 131`、`test_ui 126` 保持通过。
+- 500 人基准（Godot 4.7.2、seed 20261229、60s/900s、6 区、144×60）：5Hz 默认 60s 均值 1.43ms、p95 5.44ms；900s 均值 2.54ms、p95 6.08ms（500 全部存活）；30Hz 60s 均值 4.20ms、p95 7.53ms；最坏 storehouse 选址/长跑寻路 68–282ms，需 P1 优化。详见 docs/06 §3 I2。
+- 测试环境注意：DSH 沙箱下需将 `APPDATA` 指向工作区可写目录，文件存档测试才能访问 `user://`。
