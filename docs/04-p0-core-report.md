@@ -1,19 +1,41 @@
-# P0-Core 交接报告 v0.1
+# P0-Core 交接报告 v1.0
 
-> 日期：2026-12-29 ｜ 状态：进行中（每个检查点更新）  
-> 任务 ID：**A0、A1、A2、A3、A4、I1**  
-> 依据：[P0-Core 任务文档](02-p0-core-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md)
+> 日期：2026-12-29 ｜ 状态：**完成，待 Lead/集成评审验收**  
+> 任务 ID：**A0、A1、A2、A3、A4、I1** ｜ 分支：`p0/core` ｜ 基线 tag：`v1-baseline`（`e9dde08b6732c4320433c840d49a6996352b9af2`）  
+> 依据：[P0-Core 任务文档](02-p0-core-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md)  
+> 交付 tag：`p0-core`（待 Lead 验收；检查点 tag 见第 3 节）
 
-## 1. 基线与 A0（M0）
+## 1. 结论摘要
 
-### 1.1 环境
+| # | 交付物 | 状态 | 证据 |
+| --- | --- | --- | --- |
+| 1 | Git 基线与回滚点（A0） | 完成 | `v1-baseline` + 基线提交 `e9dde08` + 分支 `p0/core` + `.gitignore`；工作树干净 |
+| 2 | 模块化模拟内核（A1） | 完成 | `scripts/sim.gd` 3187→1066 行（门面/状态），领域拆到 14 个模块文件；`main.gd` 零改动；206+126 绿 |
+| 3 | 数据驱动内容注册表（A2） | 完成 | `data/*.json` + `scripts/sim/content_registry.gd`（加载/校验/访问器）；科技/时代/工具/地形/建筑/名字均数据驱动且 ID 不变 |
+| 4 | 多速率时钟与调度器（A3） | 完成 | `scripts/sim/scheduler.gd`（hz=0 兼容 + hz>0 定频、order 确定性、pause/speed/step、状态导出恢复）；6 个 core 系统兼容注册 |
+| 5 | 存档/读档 + 确定性 RNG（A4） | 完成 | `save.gd`（version 1、精度安全 JSON、完整状态 round-trip、错误路径）；`rng_streams.gd`（main + 命名流、set_seed、seed/state 存取） |
+| 6 | 测试体系升级（I1） | 完成 | 新增 `tests/test_core.gd` 131 项；v1 206/126 保持；黄金轨迹逐字节一致；性质/长跑基础 |
+| 7 | 接口契约 | 完成（待评审） | [docs/03](03-p0-core-interface-contract.md) 已按模板填写（模块图/API/schema/tick/RNG/存档/扩展点/兼容规则） |
+| 8 | 交接报告 | 完成 | 本文件 |
 
-- 项目目录：`D:\creative\micro-genesis-godot`
-- Godot：`D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe`（4.7.2-stable，不升级）
-- OS：Windows / PowerShell；git 2.49.0
-- 日期：2026-12-29
+**范围声明**：P0-Core **未实现**任何 P1/P2 玩法（生态、季节、动物、个体生命周期/职业、三族差异行为、势力/外交、区域/大世界/500 人压测、UI 新功能、内容新增、发布打包）；只提供接口/扩展点与验证。
 
-### 1.2 v1 基线测试（2026-12-29）
+**最终验证（2026-12-29）**：
+
+- v1 模拟测试：**206 / 0 失败**（约 43.0 s，headless）。
+- v1 UI 测试：**126 / 0 失败**（窗口模式；耗时受环境帧率影响，见第 7 节）。
+- P0-Core 新增测试：**131 / 0 失败**（约 12–16 s，headless）。
+- 黄金行为轨迹：固定种子 `424242` + 固定操作序列 3600 步（120 游戏秒）状态快照，重构前后 SHA-256 均为 `87123483FD58EF074F36B80459728F151D32BA695B90CD4EC991FF35CE378CF2`（**逐字节一致**）。
+
+## 2. 基线（M0）
+
+### 2.1 环境
+
+- 项目：`D:\creative\micro-genesis-godot`；Windows / PowerShell；git 2.49.0。
+- Godot：`D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe`（4.7.2-stable，未升级，未引入外部依赖）。
+- 日期：2026-12-29。
+
+### 2.2 重构前 v1 基线测试
 
 模拟测试（headless）：
 
@@ -21,7 +43,7 @@
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_sim.gd'
 ```
 
-结果：**206 项通过 / 0 失败**，输出尾部 `SIM_SELFTEST passed=206 failed=0`，退出码 0，耗时约 **43.5 s**。
+结果：**206 通过 / 0 失败**，尾部 `SIM_SELFTEST passed=206 failed=0`，退出码 0，耗时约 **43.5 s**。
 
 UI 测试（窗口模式，不加 `--headless`）：
 
@@ -29,145 +51,178 @@ UI 测试（窗口模式，不加 `--headless`）：
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --quit-after 6000 --script 'res://tests/test_ui.gd'
 ```
 
-结果：**126 项通过 / 0 失败**，输出尾部 `UI_SELFTEST passed=126 failed=0`，退出码 0，耗时约 **19.5 s**。
+结果：**126 通过 / 0 失败**，尾部 `UI_SELFTEST passed=126 failed=0`，退出码 0，耗时约 **19.5 s**（环境性能波动见第 7 节）。与任务书 206/126 记录一致。
 
-> 说明：UI 测试会在被 `.gitignore` 忽略的 `captures/` 下生成截图；根目录 `preview-*.png` 未被本次测试修改。
+### 2.3 A0 版本控制
 
-### 1.3 A0 版本控制
+- `git init -b main`；基线提交 `e9dde08b6732c4320433c840d49a6996352b9af2`（`[A0] import v1 playable baseline (206 sim + 126 UI tests green)`）；annotated tag `v1-baseline`；分支 `p0/core`。
+- `.gitignore`：忽略 `.godot/`、`*.import`、`out/`、`*.tmp`、`*.bak`、`captures/*.png`；提交 `captures/.gdignore`、`assets/**`、根 `preview-*.png`、`docs/**`。
+- `.uid`/`.import` 策略：**提交** Godot 4.4+ 的 `.uid`（脚本/资源稳定身份，新增脚本的 `.uid` 由 `--editor --quit` 生成后一并提交）；**忽略** `*.import`（导入缓存元数据；图集/PNG 由运行时直接读取，可从源码重建）。
+- 基线工作树干净，无生成物/临时文件/秘密入库。
 
-- `git init -b main`；基线提交 `e9dde08b6732c4320433c840d49a6996352b9af2`（`[A0] import v1 playable baseline (206 sim + 126 UI tests green)`）。
-- 基线 tag：`v1-baseline`（annotated）；改造分支：`p0/core`（从基线创建）。
-- `.gitignore`：忽略 `.godot/`、`*.import`、`out/`、`*.tmp`、`*.bak`、`captures/*.png`；保留并提交 `captures/.gdignore`、`assets/**`、根目录 `preview-*.png`、`docs/**`。
-- `.uid` / `.import` 策略：**提交** Godot 4.4+ 生成的脚本/资源 `.uid`（稳定身份、避免重新生成导致引用漂移）；**忽略** `*.import`（导入缓存元数据，本项目的图集/PNG 由运行时直接读取，可从源码重新生成）。`icon.svg.import`、`assets/**/*.import`、`preview-*.png.import` 不在仓库内。
-- 提交工作树检查：`git status --short` 干净；无生成物、临时文件、个人配置、秘密入库。
+## 3. 检查点与提交
 
-### 1.4 基线阶段结论
+| 检查点 | 内容 | commit | 建议 tag | 验证 |
+| --- | --- | --- | --- | --- |
+| M0 | 基线、git、报告 | `e9dde08` / `ecb895d` | `v1-baseline` | 206/126 绿 |
+| M1 | A1 第一刀：常量/实体/时间/事件/哈希 | `552e16d` | `p0-m1-modules` | 206/126 绿 + 黄金轨迹一致 |
+| M2 | A1 主体：world/pathfinding/technology/economy/population + 门面 | `aac09ae` | `p0-m2-modules` | 206/126 绿 + 黄金轨迹一致 |
+| M3 | A2 内容注册表 + 6 个数据文件 | `425f397` | `p0-m3-data` | 206/126 绿 + 黄金轨迹一致 |
+| M4 | A3 调度器 + Sim 集成 | `d2d2a65` | `p0-m4-scheduler` | v1 绿 + test_core 调度断言 + 黄金轨迹一致 |
+| M5 | A4 RNG 流 + 存档/读档 + test_core | `d2d2a65` | `p0-m5-save` | test_core 131/0；v1 绿；黄金轨迹一致 |
+| M6（代码） | 性能优化（模块内直调/热循环缓存）+ `.uid` | `ff418c6` | — | 206/126/131 绿；黄金轨迹一致 |
+| M6（文档） | docs/03 契约、docs/04 报告、README 索引/测试说明、清理临时物 | 本次文档提交 | `p0-m6-final` / `p0-core`（待验收） | 全套测试复跑 |
 
-- 与任务文档记录的 206 / 126 一致，无需停下报告 Lead 的基线不符。
-- 下一步：按 M1（无行为变化的模块提取）开始 A1。
+> 说明：A3 与 A4 的实现落在同一提交（`d2d2a65`），故 M4/M5 共用该提交；tag 按检查点标注在该提交上。所有 commit 标题含任务 ID。
 
-## 2. M1：无行为变化的模块提取（A1 第一刀）
+## 4. 架构与改动
 
-新增 `scripts/sim/`：
+### 4.1 模块（详见 docs/03 第 2 节）
 
-| 文件 | 职责 |
-| --- | --- |
-| `constants.gd` | 规则数值常量（世界尺寸/节奏/居民/木材/矿石/知识/迁入）；`Sim` 以 `const X := Cfg.X` 全部兼容导出 |
-| `entities.gd` | `Tile` / `Person` / `House` / `Structure` / `Site` 数据类；`Sim.Tile` 等为兼容别名 |
-| `time.gd` | 时间/昼夜纯函数（`hour_at` / `format_clock` / `is_night` / `get_phase` / `darkness_at`）与时钟推进 `advance` / `jump` |
-| `events.gd` | `logs` / `pending_toasts` 的写入（保持 v1 数据结构与 30 条上限） |
-| `hash.gd` | 确定性 32 位哈希（`hash01` 逐位保持 v1）与稳定字符串哈希（供 RNG 流派生种子） |
-
-`sim.gd` 保留 `Sim` 门面：字段、常量、方法签名不变，被提取方法改为转发；`main.gd` 未改动。
-
-验证（2026-12-29）：
-
-- v1 模拟测试 **206 / 0 失败**（约 41.4 s）；UI 测试 **126 / 0 失败**（约 18.0 s）。
-- 额外行为黄金轨迹：固定种子 `424242` + 固定操作序列模拟 3600 步（120 游戏秒），逐步快照世界/实体/库存/科技/时间/RNG 状态；重构前后输出 **逐字节一致**（SHA-256 `87123483FD58EF074F36B80459728F151D32BA695B90CD4EC991FF35CE378CF2`）。该轨迹脚本为临时验证物，不进入交付。
-
-下一步：M2（World/Pathfinding/Population/Technology/Economy 模块与门面）。
-
-## 3. M2：A1 主体——领域模块与门面
-
-`sim.gd` 从 3187 行降到约 906 行（保留状态字段、`reset`/`simulate` 编排、`compute_stats` 与全部兼容转发）；新增模块：
-
-| 模块 | 行数 | 职责 | 主要依赖 |
-| --- | --- | --- | --- |
-| `scripts/sim/world.gd` | ~717 | v1 默认地图生成、网格/占位查询、资源再生、地形/矿点绘制、蓝图放置合法性、寻路成本 | `Cfg`、`Entities`、`Hashing`；经 `sim.*` 门面调用其他领域 |
-| `scripts/sim/pathfinding.gd` | ~195 | 加权 A*/Dijkstra、最近食物/木材搜索、路径推进 | `Cfg`、`Entities`；`sim.*` |
-| `scripts/sim/technology.gd` | ~155 | 科技状态/研究、知识产出、时代条件与推进 | `Cfg`、`sim.TECH_DEFS`/`sim.ERA_NAMES`（A2 后来自注册表） |
-| `scripts/sim/economy.gd` | ~185 | 木材/矿石库存与容量、仓库/建筑计数、建造/采集/迁入修正、建筑名称/成本 | `Cfg`、`sim.has_tech()` |
-| `scripts/sim/population.gd` | ~1448 | 居民记录/命名、完整 AI 状态机（采集/建造/采矿/进食/睡眠/闲逛）、迁入、死亡、造人、蓝图认领 | `Cfg`、`Entities`、`Hashing`；`sim.*` |
-
-依赖方向：`sim.gd`（门面/状态）→ 领域模块；模块之间不互相 `preload`，统一经传入的 `sim` 门面互调，因此无循环 preload、无 Node/渲染/UI 依赖、无全局随机。模块内部保留与 v1 相同的函数名与逻辑，公开 API/字段/默认值不变；`main.gd` 零改动。
-
-验证（2026-12-29）：
-
-- v1 模拟测试 **206 / 0 失败**（约 52.8 s）；UI 测试 **126 / 0 失败**（约 19.1 s）。
-- 黄金轨迹仍在固定种子与操作序列下 **逐字节一致**（860+ 行状态快照；SHA-256 同基线）。
-- 说明：模拟测试耗时较基线 43.5 s 有波动（模块化增加一层静态转发调用）；待 M6 统一做性能对比记录。
-
-## 4. 已知实现说明（M1/M2）
-
-- 领域模块内的静态函数通过无类型 `sim` 参数访问门面；GDScript 无法从 `sim.*`（Variant）推断 `:=` 局部类型，因此模块内局部变量改为显式弱类型声明（行为与值类型不变；`_add_person` 的 `Person` 保留显式类型以满足 `Array[Vector2i]` 赋值）。未来如需恢复强推断，可在 `sim` 参数上引入接口类型。
-- 模块方法仍保留在 `Sim` 上转发，因此外部消费者与测试无需改动；`Sim.Tile` 等类名为 `entities.gd` 内部类的兼容别名。
-
-下一步：M3（A2 内容注册表 + 当前定义数据化）。
-
-## 5. M3：A2 数据驱动内容注册表
-
-新增 `data/`（JSON，均带 `"version": 1`）：
-
-| 文件 | 内容 | 稳定 ID |
+| 文件 | 行数 | 说明 |
 | --- | --- | --- |
-| `data/tech.json` | 科技顺序与 7 项定义（name/era/icon/cost/time/prereqs/effect） | `gathering`、`carpentry`、`storage`、`farming`、`writing`、`machinery`、`law` |
-| `data/eras.json` | 3 个时代名称与展示定义（kicker/image/tagline） | 时代 1/2/3 |
-| `data/tools.json` | 工具顺序 `ids` 与地形工具 `terrain_tools` | `inspect`/`grass`/`forest`/`water`/`house`/`food`/`person`/`mountain` |
-| `data/terrain.json` | 地形 name/verb/walk_cost/buildable | `grass`/`forest`/`water`/`mountain` |
-| `data/buildings.json` | 建筑 kinds 与 name/cost | `house`/`storehouse`/`tower`/`mine` |
-| `data/names.json` | 居民名字池 | — |
+| `scripts/sim.gd` | 1066 | 稳定门面：状态字段、兼容常量/静态变量、`reset`/`simulate`、调度/RNG/存档/内容门面、全部兼容转发 |
+| `scripts/sim/constants.gd` | 77 | 规则数值常量（v1 值） |
+| `scripts/sim/entities.gd` | 87 | `Tile`/`Person`/`House`/`Structure`/`Site` 数据类 |
+| `scripts/sim/time.gd` | 91 | 时间/昼夜纯函数与 `advance`/`jump` |
+| `scripts/sim/events.gd` | 23 | `log`/`toast` |
+| `scripts/sim/hash.gd` | 37 | `hash01`（逐位兼容）、`imul32`、稳定字符串哈希 |
+| `scripts/sim/content_registry.gd` | 623 | JSON 内容加载/校验/归一化/访问器 |
+| `scripts/sim/world.gd` | 716 | v1 地图生成、网格/占位、再生、神之手世界编辑 |
+| `scripts/sim/pathfinding.gd` | 197 | 加权 A*/Dijkstra、路径推进 |
+| `scripts/sim/technology.gd` | 156 | 科技/时代/知识 |
+| `scripts/sim/economy.gd` | 171 | 木材/矿石/容量/建筑成本与计数 |
+| `scripts/sim/population.gd` | 1455 | 居民记录与 v1 AI 状态机（原 `sim.gd` 最大块） |
+| `scripts/sim/scheduler.gd` | 232 | 多速率确定性调度器 |
+| `scripts/sim/rng_streams.gd` | 115 | 独立 RNG 流 |
+| `scripts/sim/save.gd` | 616 | 版本化存档/读档与精度安全编码 |
 
-新增 `scripts/sim/content_registry.gd`：
+数据：`data/tech.json`（69 行）、`data/eras.json`（28）、`data/tools.json`（5）、`data/terrain.json`（29）、`data/buildings.json`（22）、`data/names.json`（7）。测试：`tests/test_core.gd`（646 行）。
 
-- 静态加载入口 `ensure_loaded()` / `reload()`，返回 `{ok, errors}`；错误带文件与字段路径（如 `data/tech.json: tech.defs.gathering.time 必须是正数`）。
-- 校验：缺文件/空文件/JSON 语法错误、`version`、字段类型与必填项、id 重复、tech 前置引用未知/自引用/循环、order 与 defs 一致性、era 编号连续且 names/defs 对应、地形/工具/建筑必需 v1 id 存在、建筑 kinds/defs 一致、名字重复等。
-- 规范化：JSON 数字转回 v1 期望类型（科技 era/cost 为 int、time 为 float；时代键为 int 等），保证 `Sim.TECH_DEFS` / `Sim.ERA_NAMES` 与 v1 常量结构/类型一致。
-- `validate_dataset(kind, data)` 供测试/工具校验任意数据，不污染已加载内容。
-- 访问器：`building_name/cost/def`、`terrain_name/verb/walk_cost/def`、`tech_def`。
-- 新增内容（在 schema 内）只需改 JSON：科技/时代/地形/工具/建筑/名字均可扩；行为仍由既有规则解释，新增**行为**需要代码扩展（P1 再设计）。
+### 4.2 兼容策略
 
-`Sim` 兼容导出改为加载注册表：`static var TECH_DEFS/TECH_ORDER/ERA_NAMES/ERA_DEFS/TOOL_IDS/TERRAIN_TOOLS/NAMES` 以及 `WOOD_COST/STOREHOUSE_COST/TOWER_COST/MINE_COST`（由 `buildings.json` 计算）；`_static_init()` 负责加载并镜像。`technology.gd`、`economy.gd`、`population.gd`、`world.gd`、`pathfinding.gd` 改为读注册表：
+- `Sim` 的公共字段、方法签名、常量名、内部类别名全部保留；`main.gd` **零改动**（`git diff v1-baseline -- scripts/main.gd` 为空）。
+- 旧方法保留在 `Sim` 上转发到新模块（`Population`/`World`/…）。模块内部对同模块或 DAG 下游模块直接调用以减少转发开销；存在循环风险的跨模块调用仍经 `sim` 门面。
+- 内容常量从 `const` 变为由 `data/*.json` 驱动的静态变量：`Sim.TECH_DEFS/TECH_ORDER/ERA_NAMES/ERA_DEFS/TOOL_IDS/TERRAIN_TOOLS/NAMES` 与建筑成本（`WOOD_COST/STOREHOUSE_COST/TOWER_COST/MINE_COST`）；访问写法不变，值/类型/顺序与 v1 一致。
+- 规则数值仍在 `constants.gd`；v1 地图布局常量仍在 `Sim`（由 B1 替换）；无新增游戏行为、无 UI 改动、无 assets/tools/scenes 改动。
 
-- 建筑名称/木材成本 ← `buildings.json`；蓝图合法类型 ← `BUILDING_KINDS`；
-- 地形显示名/动词/移动成本 ← `terrain.json`（寻路步长由 `walk_cost × 10` 得出，值仍为山地 20 / 其他 10）；
-- 地形工具集合 ← `tools.json`；居民名字池 ← `names.json`；科技/时代 ← `tech.json`/`eras.json`。
+## 5. 实现要点（摘要）
 
-未迁移/保留：地图布局（`WATER_BODIES/FOREST_BLOBS/MEADOW/INITIAL_HOUSE/INITIAL_BUSHES/MOUNTAIN_RIDGES`）仍是 `Sim` 中的 v1 默认地图常量，由 P0-World B1 替换；规则数值（饥饿/速度/容量/目标等）留在 `constants.gd`；科技效果、建筑行为等规则仍由代码实现（P0 不新增行为）。
+- **A2**：JSON + 纯 GDScript 校验；错误带文件/字段路径；`version:1`；`validate_dataset(kind,data)` 可测任意数据；加载后数值归一化（int/float）；科技前置环检测；时代键 int；建筑 cost/name、地形 name/verb/walk_cost/buildable、工具集合、名字池、科技/时代定义均由数据读取。
+- **A3**：`Sim.simulate(dt)` → `scheduler.advance(dt)`；6 个 `core.*` 系统以 `hz=0` 按原顺序注册（time→berries→wood→knowledge→research→population），默认 `paused=false`/`speed=1.0`，行为逐字节不变；P1/区域可按 `hz` 注册新系统（`order` 越小越先）；`step_once` 可暂停单步；调度 `acc/ticks/paused/speed` 进存档（按系统 id）。
+- **A4**：`main` 流 = `sim.rng`；其他流命名派生独立；`set_seed` 重播所有流；存档 version 1 覆盖全部模拟状态（除派生占用索引，读档重建）；浮点用 8 字节 double 的 base64（`JSON.stringify` + `String.num(17)` 已实测会丢精度，弃用）；大整数用字符串；`Vector2i` 用 `[x,y]`；错误路径返回可读 `reason` 且不污染当前状态；写盘 `.tmp` + 重命名。
+- **性能**：模块拆分后，最初出现约 25% 的 900 秒基准回归；定位为热循环（浆果/木材再生）里对无类型 `sim` 的字段访问与模块间门面转发。通过①同模块/下游模块直接静态调用、②`_core_step_*` 直调模块、③再生循环缓存 `sim.world` 并在循环外取再生时间，将回归降到 **1.02–1.05×**（见第 7 节）。
 
-验证（2026-12-29）：v1 模拟测试 **206 / 0**（约 53.9 s）、UI 测试 **126 / 0**（约 20.1 s）；黄金轨迹逐字节一致。新增内容/校验测试在 I1 检查点加入 `tests/test_core.gd`。
+## 6. 测试与验证
 
-下一步：M4（A3 多速率时钟与调度器）。
+### 6.1 命令
 
-## 6. M4：A3 多速率时钟与调度器
+```powershell
+# v1 模拟回归（206）
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_sim.gd'
 
-新增 `scripts/sim/scheduler.gd`：
+# P0-Core 新增测试（131）
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_core.gd'
 
-- 系统条目 `{id, hz, order, callback, acc, ticks, seq}`。
-- `hz == 0` 为连续系统（每次 `advance`/`step_once` 直接 `callback(dt)`，v1 兼容路径）；`hz > 0` 为定频系统，累积 `dt`，每满 `1/hz` 调用 `callback(1/hz)`。
-- 确定性顺序：一次调用内按 `(order 升序, 注册序号升序)` 执行；每个系统先把本步应触发的 tick 连续执行完；同 order 先注册先执行；注销后重新注册排到同 order 末尾；回调内注册/注销从下一次调用生效（开始时快照系统列表）。
-- 暂停/加速/单步：`paused` 时 `advance` 不产生 tick；`speed` 只缩放 `advance` 的实时 dt（effective = dt × speed）；`step_once(base_dt)` 无视暂停与 speed 精确推进 base_dt（默认 `SIM_STEP`）；非法 speed（≤0/NaN/Inf）被拒绝。
-- 累积器：`acc + 1e-9 >= period` 触发、`acc -= period`、近 0 负值归零；单次调用每系统最多 `MAX_TICKS_PER_CALL=4096` 个 tick，剩余留到后续调用。
-- 存档接口：`export_state()` / `import_state()` 导出/恢复 `paused`、`speed` 与各系统 `acc`/`ticks`（按 id 匹配；未注册的系统项忽略）。回调是运行时代码，不入档。
+# v1 UI 回归（126，窗口模式）
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --quit-after 6000 --script 'res://tests/test_ui.gd'
+```
 
-`Sim` 集成：
+### 6.2 结果（2026-12-29，最终代码 `ff418c6` + 文档）
 
-- `_init` 创建调度器并注册 6 个 v1 兼容核心系统（全部 `hz=0`，顺序即原 `simulate` 顺序）：`core.time`(10) → `core.berries`(20) → `core.wood`(30) → `core.knowledge`(40) → `core.research`(50) → `core.population`(60)。
-- `simulate(dt)` 改为 `_scheduler.advance(dt)`；默认 `paused=false`、`speed=1.0`，行为与 v1 逐字节一致。
-- 新增门面：`register_system/unregister_system/has_system/system_count/get_systems/get_scheduler/set_paused/is_paused/set_speed/get_speed/step_once`；`reset()` 清零累积器但保留注册。
-- P1 接入示例（文档见 `docs/03` 第 5 节）：个体需求 `register_system("population.needs", 2.0, cb, 100)`；生产/搬运 `1.0 Hz`；生态按分钟/小时换算成很小的 hz 或由 P1 用更粗的游戏时间步长注册；季节/年仍由 `core.time` 的日历驱动（P1 再定义 100 天年/25 天季）。
+- `SIM_SELFTEST passed=206 failed=0`（约 43.0 s）。
+- `CORE_SELFTEST passed=131 failed=0`（约 12.1–15.8 s；多次运行）。
+- `UI_SELFTEST passed=126 failed=0`（耗时见第 7 节说明）。
+- 黄金轨迹：逐字节一致（SHA-256 见第 1 节）。
 
-验证（2026-12-29）：`tests/test_core.gd` 调度器部分全部通过（顺序/频率/累积器/暂停/单步/加速/状态导出恢复/Sim 集成/同种子确定性）；v1 模拟 **206/0**、UI **126/0**；黄金轨迹一致。
+### 6.3 `tests/test_core.gd` 覆盖内容
 
-## 7. M5：A4 存档/读档 + 确定性 RNG
+- **模块**：时间函数边界/阶段/明暗；哈希确定性与 v1 固定值；实体默认值；Sim 门面初始状态/方法/常量；模拟模块无 Node/全局随机静态检查。
+- **内容（A2）**：加载无错误；科技/时代/地形/工具/建筑/名字的值、类型、顺序与 v1 一致；`Sim` 镜像一致；新增科技/地形/建筑数据仅改 JSON 即被 schema 接受；缺字段/未知前置/循环前置/重复 order/版本错误/时代编号不连续/缺必需建筑/工具引用未知/字段类型错误/名字重复/顶层类型错误等错误可读；`reload_content()` 后镜像刷新。
+- **调度（A3）**：连续/定频频率与 dt；order 顺序与同 order 注册顺序、注销后重排；累积器跨步余量；同调用序列完全一致；暂停不执行；暂停中 `step_once` 精确推进；取消暂停恢复；加速 dt 缩放与非法 speed 拒绝；状态导出/导入；Sim 6 个 core 系统注册、暂停/单步/加速、自定义 2Hz 系统、注销、同种子同操作 Sim 状态完全一致。
+- **RNG（A4）**：`set_seed/get_seed`、main 流 seed 等于 base、命名流独立与派生种子、同名流同对象、流间互不影响、同基种子序列一致、`set_seed` 重播已存在流、v1 `sim.rng.seed` 兼容结果一致。
+- **存档（A4）**：文档格式/版本/完整性；内存 round-trip 规范签名一致；`sim.rng` 对象身份保持；数值/实体/占用索引重建一致；继续 10s 结果一致；文件存档/读档/继续 8s 一致；同状态二次写盘逐字节一致；浮点精度安全往返；16 类错误路径（不存在/损坏 JSON/高版本/错误 format/内容版本/缺字段/尺寸/字段类型/未知科技/调度）均返回可读错误且不污染状态。
+- **性质/长跑（I1）**：2 个种子各 144 s 不变量检查（库存非负、居民/需求/位置范围、site/home 归属悬空、tile 资源上限、再生计时、浆果计数一致）；同种子 72 s 两局状态完全一致；长跑后仍可存档/读档。
 
-新增 `scripts/sim/rng_streams.gd`：
+### 6.4 确定性/复现记录
 
-- `main` 流复用 `sim.rng` 本体（v1 兼容，闲逛/迁入/造人仍走它）；其他系统通过 `sim.rng_stream("name")` 获取独立 `RandomNumberGenerator`。
-- 种子：`sim.set_seed(base)` 设置基种子并重播所有已存在流（main = base；其他 = `(base + stable_hash(name)) & 0x7FFFFFFF`）；`sim.get_seed()` 读取基种子。直接写 `sim.rng.seed = X`（v1 写法）只影响 main 流。
-- 存档：`to_dict()` 保存 `base_seed` 与每个流的 `seed/state`（字符串）；`from_dict()` 校验后恢复，未出现在存档中的现有流按基种子重新派生；保留 `sim.rng` 对象身份。
+- 黄金轨迹：`sim.rng.seed = 424242`；3600 × `SIM_STEP`；固定操作（造人/放食物/仓库蓝图/种 4 棵森林/研究采集术与仓储术/在 (13,16) 放铁矿/跳时/知识塔蓝图）；每 900 步快照世界+实体+库存+科技+时间+RNG 状态；重构前后哈希一致。
+- 确定性测试：`sim.set_seed(20261229)` 两局 20 s → `to_save_dict` 规范签名一致；`set_seed(303)` 两局 72 s 一致；长跑种子 `101/202`。
+- 存档测试用 `set_seed(555)`；金标/测试种子与结果见上。
 
-新增 `scripts/sim/save.gd`（版本化、精度安全）：
+## 7. 性能与耗时对比
 
-- 文档：`{format:"micro-genesis-sim-save", version:1, content_schema:1, world, time, resources, ids, houses, structures, sites, persons, logs, pending_toasts, rng, scheduler}`。
-- 状态覆盖：全部地形字段、所有实体（含 `Site` 的蓝图/备料标志、`Person` 的全部字段与路径）、库存/知识/科技/时代、时间、id 计数器、名字游标、日志、Toast、RNG（各流 seed/state）、调度器状态（paused/speed/acc/ticks）。派生索引 `house_map/structure_map/site_map` 读档后由 `rebuild_occupancy()` 重建。
-- 文件格式：UTF-8 JSON；浮点以 8 字节 IEEE754 double 的 base64（`{"$float": "..."}`）编码，超大整数用十进制字符串（`{"$int": "..."}`），`Vector2i` 用 `{"$vec2i": [x,y]}`；读档还原精确的 int/float/Vector2i，避免 Godot JSON 数字精度损失（`String.num(17).to_float()` 对部分 double 不可逆，已实测并弃用）。
-- 入口：`sim.to_save_dict()` / `sim.load_from_save_dict(doc)`（内存态）与 `sim.save_game(path)` / `sim.load_game(path)`（文件，临时文件+重命名替换）；返回 `{ok, reason, ...}`。
-- 错误处理：文件不存在/为空、JSON 损坏、format 不匹配、version 高于当前、version 低于当前（P0 不做迁移，提示由 I3 负责）、content_schema 不一致、缺字段、尺寸不匹配、字段类型/未知 ID/重复 id 等均返回可读原因；读档先完整校验再替换状态，失败不污染当前模拟。
-- 版本/迁移策略：当前仅 version=1；高版本拒绝；旧版本迁移在 I3 实现；内容 ID 稳定性由 A2 schema 保障。
-- 确定性：`tests/test_core.gd` 验证同状态二次存档文件逐字节一致、内存/文件 round-trip 状态签名一致、读档后继续模拟与未读档继续一致。
+### 7.1 测试套件耗时
 
-`Sim` 新增门面：`set_seed/get_seed/rng_stream/set_stream_seed`、`to_save_dict/load_from_save_dict/save_game/load_game`。
+| 运行 | 模拟测试 | UI 测试 | test_core |
+| --- | --- | --- | --- |
+| v1 基线（本次开工时） | 43.5 s | 19.5 s | — |
+| M1 | 41.4 s | 18.0 s | — |
+| M2 | 52.8 s | 19.1 s | — |
+| M3 | 53.9 s | 20.1 s | — |
+| M4/A4 后（优化前） | 53.8–58.1 s | 19–104 s（环境波动） | 15.8 s |
+| 最终（优化后，`ff418c6`） | **43.0 s** | 103 s（本机慢帧环境） | 12.1–15.8 s |
 
-验证（2026-12-29）：`tests/test_core.gd` **131 项通过 / 0 失败**（约 15.8 s，headless）；v1 模拟 **206/0**、UI **126/0**；黄金轨迹一致。
+**UI 耗时说明**：在 2026-12-29 后期的运行中，窗口模式 UI 测试耗时约 103–105 s。为排除代码回归，在临时 worktree 检出 `v1-baseline` 用同一命令/同一环境运行，同样为 **103.0 s**，且同为 126/0；因此是环境/窗口帧率因素（截图与输入等待依赖帧），不是 P0 改动导致的功能或性能回归。早先基线期约 19.5 s。
 
-下一步：M6（I1 收尾、接口契约、范围审查、性能对比与最终报告）。
+### 7.2 受控 900 游戏秒基准（1 个 3 人初始世界，27000 次 `simulate(SIM_STEP)`，3 轮种子 12345/12362/12379）
+
+| 版本 | 3 轮耗时 | 比值（新/旧） |
+| --- | --- | --- |
+| 优化前 P0 | 20.82 / 20.90 / 20.71 s | 1.251 / 1.254 / 1.246（相对同轮 v1 基线 16.64 / 16.66 / 16.63 s） |
+| 最终 P0（`ff418c6`） | 16.14 / 15.71 / 15.57 s | **1.051 / 1.026 / 1.022**（相对 v1 基线 15.36 / 15.31 / 15.24 s） |
+
+结论：最终模块化结构在同等模拟内容下与 v1 基线相差约 **2–5%**，满足“性能不明显恶化”的门槛；500 人/多区域压测不在 P0 范围（I2）。
+
+## 8. 范围守门与仓库状态
+
+- `git diff --name-only v1-baseline` 对以下路径为空：`scripts/main.gd`、`project.godot`、`scenes/**`、`assets/**`、`tools/**`、`docs/00-design-outline.md`、`docs/01-task-framework.md`、`tests/test_sim.gd`、`tests/test_ui.gd`。未改根 `preview-*.png`；未新增 autoload/外部依赖。
+- 变更集中于：`.gitignore`、`scripts/sim.gd`、`scripts/sim/**`（含 `.uid`）、`data/**`、`tests/test_core.gd`（+ `.uid`）、`docs/03`、`docs/04`、`docs/README.md`、根 `README.md` 测试说明。
+- 临时验证物（黄金轨迹、基准脚本等）已删除，不入库；工作树最终 `git status` 干净；无残留 Godot 进程；`captures/` 截图仍在 `.gitignore` 下。
+- 最终 tag：`p0-m1-modules`、`p0-m2-modules`、`p0-m3-data`、`p0-m4-scheduler`、`p0-m5-save`、`p0-core`（待 Lead 验收；`main` 保留基线，未合并）。
+
+## 9. 已知风险与未决问题
+
+1. **模块弱类型**：领域模块通过无类型 `sim` 访问门面，局部变量统一改为弱类型声明（为规避 Variant 推断限制），静态检查强度低于 v1；`tests/test_core.gd` + v1 测试 + 黄金轨迹补足行为保障。后续可引入接口类型或把 `sim` 参数改为强类型重构。
+2. **调度器交错语义**：同一次 `advance` 内按系统顺序批量执行各自 tick；不同 dt 分块方式可能改变跨系统交错顺序（同一调用序列确定）。P1 设计 1–5Hz 个体交互时需注意 order 与步长选择。
+3. **存档演进**：P0 仅支持 version 1 与 content_schema 1；版本迁移（I3）未实现；新增持久字段必须同步 `save.gd` 与契约并升版本。
+4. **内容 schema 与实际行为解耦**：新增数据定义可被 schema 接受，但只有已实现 id 的效果会生效；新增行为仍需代码扩展（P1/P2）。
+5. **UI 测试耗时环境敏感**（见第 7 节）；后续 CI 应记录环境/帧率或在固定环境运行。
+6. **未做**：500 人/多区域压测（I2）、赛季/100 天年（B2）、Faction/Settlement 字段（F1）、三族数据（E1）等，均按任务边界留给后续会话。
+7. **Tag/评审**：`p0-core` tag 已打在最终提交上仅表示 P0-Core 自检完成，**接口契约仍待 Lead 评审**；P0-World/P0-Data 启动条件见 docs/03 第 12 节。
+
+## 10. 给 P0-World / P0-Data / P1 的接入说明
+
+1. **先读**：`docs/03`（接口契约）+ 本报告 + `scripts/sim.gd` 顶部门面列表；不需要本会话的聊天记录。
+2. **从哪进**：所有状态经 `Sim` 门面；模块文件在 `scripts/sim/`；数据在 `data/`；新增系统用 `sim.register_system(id, hz, cb, order)`（建议 order ≥ 100/200 区间并写契约）。
+3. **区域/大地图（P0-World）**：A5 新增区域容器与调度（`region.*`），B1 替换 `World._generate_tiles`（保持 `world` 为 `[y][x]` Tile 与 `persons` 真实实体），B3 扩展 `data/terrain.json`/新数据文件，A6 扩展 `pathfinding.gd`；I2 用 `get_scheduler()/get_systems()`/基准脚本测性能。注意与 `save.gd` 的字段扩展和版本升级。
+4. **势力/种族（P0-Data）**：F1/E1 新增模块与字段；v1 全局库存/科技/时代迁移为 Settlement/Faction 时保留 `Sim` 兼容转发（`main.gd`/测试不破）；新增 `data/factions`/`races` 数据集时沿用 registry 模式与校验；扩展 `save.gd`。
+5. **P1 生态/个体**：新增 `ecology.gd` 等模块 + 低 Hz 系统；个体需求/决策 1–5 Hz；所有随机用命名流 `sim.rng_stream("ecology"/"population")`；资源账本/季节/动物等按 P1 任务；不要改 `core.*` 兼容路径的 v1 语义，除非 Lead 同意迁移方案。
+6. **测试**：先跑第 6.1 节的 206/126/131 三套；新功能加测试到 `tests/`（不删旧断言）；存档改动补 round-trip/继续模拟测试；记录种子/命令/耗时到你的会话报告。
+7. **契约变更**：任何公共 API/字段/schema/存档字段/调度顺序变化先更新 `docs/03` 并通知 Lead；不要静默改变 v1 承诺。
+
+## 11. 验收清单（对照任务文档 6.2）
+
+- [x] A0：git 基线、tag、分支、`.gitignore`、基线测试记录（206 模拟 / 126 UI）。
+- [x] A1：模块拆分完成；`Sim` 门面/兼容 API 清单（docs/03 3.1）；现有 206+126 通过；`main.gd` 零改动。
+- [x] A2：注册表/数据文件/schema/校验；当前必需定义数据化且 ID 稳定；新增内容仅改数据（schema 层验证）；错误信息可读。
+- [x] A3：多速率调度/暂停/加速/单步；确定性顺序测试；当前行为保持；P1 分频入口明确。
+- [x] A4：存档/读档 round-trip；继续模拟一致；独立 RNG 流/同种子复现；版本/迁移策略写入契约。
+- [x] I1：新增测试全部通过；命令可复现；记录数量/耗时/种子；长跑/性质基础可用。
+- [x] 接口契约：`docs/03` 完整；**待 Lead 评审**。
+- [x] 交接报告：`docs/04` 记录每检查点、决策、风险、接入步骤。
+- [x] 范围守门：`git diff` 未混入 P1/P2 玩法/UI/资产/预览改动；未改素材；未留下 Godot 进程/临时文件。
+- [ ] Lead 验收：合并到 `main`/确认 `p0-core` tag；随后启动 P0-World/P0-Data。
+
+## 12. 决策摘要
+
+| 日期 | 决策 | 理由 |
+| --- | --- | --- |
+| 2026-12-29 | 采用 `Sim` 门面 + `scripts/sim/` 模块 + 兼容转发 | 保持 `main.gd`/测试零改动；领域边界清晰；逐块可回滚 |
+| 2026-12-29 | JSON + 注册表校验（无外部依赖）；值/类型归一化 | 满足“新增内容不改代码”；ID 稳定；可读错误 |
+| 2026-12-29 | 调度器 hz=0 兼容 + hz>0 定频；order+注册序号；步首快照 | 兼容 v1 30Hz 路径；P1 可注入多速率；确定性可测 |
+| 2026-12-29 | 浮点用 double 字节 base64，大整数用字符串 | Godot JSON 数字非精确往返（已实测）；存档/继续模拟必须逐位一致 |
+| 2026-12-29 | RNG main 复用 `sim.rng`，其他流命名派生；`set_seed` 重播全部流 | v1 随机序列不变；实验可复现；存档保存各流 seed/state |
+| 2026-12-29 | 性能优化：同模块/下游直接调用 + 热循环缓存 | 把 900s 基准回归从 ~25% 降到 ~2–5% |
+
+> 完整决策/开放问题表见 [接口契约 第 11 节](03-p0-core-interface-contract.md)。待 Lead 确认的自检项与未决问题已列于第 9、11 节；评审通过前不宣布契约冻结。

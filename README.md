@@ -20,7 +20,8 @@
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
 - [P0-Core 任务文档](docs/02-p0-core-brief.md)：第一个实现会话的工作须知、必要文件、工作范围/目标、验收清单与检查点（A0–A4 + I1）。
-- [P0-Core 接口契约（模板）](docs/03-p0-core-interface-contract.md)：模块/门面/数据/时钟/存档/扩展点契约，待 P0-Core 填写、Lead 评审。
+- [P0-Core 接口契约](docs/03-p0-core-interface-contract.md)：模块/门面/数据/时钟/存档/扩展点契约；P0-Core 已填写，待 Lead 评审。
+- [P0-Core 交接报告](docs/04-p0-core-report.md)：基线、检查点、决策、测试耗时、性能对比、风险与下游接入说明。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
@@ -537,6 +538,16 @@ micro-genesis-godot/
 - 数字键 1–8、空格、N、Esc。
 
 测试会在 `captures/` 下生成 `ui-initial.png`、`ui-selected-person.png`、`ui-blueprint-types.png`、`ui-blueprint.png`、`ui-blueprint-tower.png`、`ui-night-sleeping.png`、`ui-night-flooded.png`、`ui-storehouse.png`、`ui-person-inventory.png`、`ui-tech-tree.png`、`ui-tech-researched.png`、`ui-tech-era-ready.png`、`ui-tech-era2.png`、`ui-tower.png`、`ui-mountain.png`、`ui-mine.png`。项目根目录的 `preview-blueprint.png`、`preview-storehouse.png`、`preview-tower.png`、`preview-tech.png`、`preview-mountain.png`、`preview-mine.png` 分别是其中 `ui-blueprint-tower.png`、`ui-storehouse.png`、`ui-tower.png`、`ui-tech-era2.png`、`ui-mountain.png`、`ui-mine.png` 的副本。
+
+### P0-Core 新增测试（headless）
+
+P0-Core 任务（模块化内核、内容注册表、多速率调度器、存档/确定性 RNG）的自动化测试与上面的 v1 回归分开运行：
+
+```powershell
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_core.gd'
+```
+
+最近一次运行结果：**131 项全部通过**（本机约 12–16 秒）。覆盖时间/哈希/实体默认值、内容 JSON 加载与校验错误、多速率调度与确定性、独立 RNG 流、内存/文件存档与继续模拟一致、性质与长跑不变量。接口契约与交接报告见 [docs/03-p0-core-interface-contract.md](docs/03-p0-core-interface-contract.md)、[docs/04-p0-core-report.md](docs/04-p0-core-report.md)。
 
 ### 帧率
 
