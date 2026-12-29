@@ -115,7 +115,7 @@
 | --- | --- | --- | --- |
 | **P0-Core**（第一个实现会话） | A0、A1、A2、A3、A4、I1 | **已完成并通过 Lead 验收**（`p0/core`、tag `p0-core` = `bee3c52`） | [任务文档](02-p0-core-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [交接报告](04-p0-core-report.md) |
 | **P0-World** | A5、A6、B1、B3、I2 | **已完成并通过 Lead 验收**（`p0/world`、tag `p0-world` = `8867bdb`；接口见 docs/03 §13） | [P0-World 任务文档](05-p0-world-brief.md) ｜ [交接报告](06-p0-world-report.md) |
-| **P0-Data** | F1、E1 | **可开工**：P0-Core/P0-World 已验收；接口契约 v0.2+§13 已冻结 | [P0-Data 任务文档](07-p0-data-brief.md) ｜ [交接报告模板](08-p0-data-report.md) |
+| **P0-Data** | F1、E1 | **实现完成，Lead 审核暂缓**：F1-R1 区域归属不变量待修；修完复审后建 `p0-data` tag | [任务文档](07-p0-data-brief.md) ｜ [交接报告](08-p0-data-report.md) ｜ [Lead 审核意见](09-p0-data-review.md) |
 
 ### 5.2 下一步（P1：生态 + 个体循环垂直切片）— 15 项
 
@@ -193,8 +193,8 @@ A0 版本控制
 
 1. 评审并定稿 `00-design-outline.md` 与本文档；
 2. **P0-Core 与 P0-World 均已完成并通过 Lead 验收**（分别见 [04 报告](04-p0-core-report.md)、[06 报告](06-p0-world-report.md)；tag `p0-core`、`p0-world`）；P0 接口契约（含 §13）已冻结；
-3. 下一步按 [P0-Data 任务文档](07-p0-data-brief.md) 开 **P0-Data**（F1/E1；从包含 07/08 的 `p0/world` HEAD 建 `p0/data`）；
-4. **P1** 按 5.2 启动（C1–C4、D1–D3、B2、E2、H1–H3 等）；建议先做 H1/H2 让 6 区世界可读，同时做 C1/C2 小原型并复测 I2 预算；P1 与 P0-Data 并行时由 Lead 限定写入范围；
+3. **P0-Data 已实现（分支 `p0/data`，733/0 通过），Lead 审核暂缓**：按 [审核意见](09-p0-data-review.md) 修 F1-R1 区域归属不变量后复审；通过后创建 `p0-data` tag、合并 I-D01～I-D07；
+4. **P1** 可并行做不依赖 F1/E1 的 H1/H2/C1/C2；E2/D2/F1 接入等 P0-Data 复审；建议先做 H1/H2 让 6 区世界可读，同时做 C1/C2 小原型并复测 I2 预算；P1 与 P0-Data 并行时由 Lead 限定写入范围；
 5. 每个阶段结束做验收与报告；黄金轨迹暂不复现，按 206+131+126+97 回归 + 新测试作为当前基线（是否由 P0-Core 重跑由 Lead 决定）。
 
 ## 7. 任务流转与验收规则
