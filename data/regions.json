@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "grid": {"cols": 3, "rows": 2},
+  "order": ["r0", "r1", "r2", "r3", "r4", "r5"],
+  "defs": {
+    "r0": {"name": "青草原", "gx": 0, "gy": 0, "theme": "grassland", "elevation_bias": 0.00, "moisture_bias": 0.00},
+    "r1": {"name": "翠林", "gx": 1, "gy": 0, "theme": "forest", "elevation_bias": 0.02, "moisture_bias": 0.12},
+    "r2": {"name": "雾泽", "gx": 2, "gy": 0, "theme": "wetland", "elevation_bias": -0.10, "moisture_bias": 0.18},
+    "r3": {"name": "石丘", "gx": 0, "gy": 1, "theme": "hills", "elevation_bias": 0.14, "moisture_bias": -0.05},
+    "r4": {"name": "深林", "gx": 1, "gy": 1, "theme": "forest", "elevation_bias": 0.04, "moisture_bias": 0.10},
+    "r5": {"name": "风原", "gx": 2, "gy": 1, "theme": "grassland", "elevation_bias": 0.02, "moisture_bias": -0.10}
+  }
+}

@@ -8,6 +8,8 @@ extends RefCounted
 ##   - data/terrain.json   {"defs": {id: {name, verb, walk_cost, buildable}}}
 ##   - data/buildings.json {"kinds": [id...], "defs": {id: {name, cost}}}
 ##   - data/names.json     {"names": ["..."]}
+##   - data/biomes.json    {"order": [id...], "defs": {id: {name, terrain, walk_cost, buildable, elev_min/max, moist_min/max, resources, ecology?}}}
+##   - data/regions.json   {"grid": {cols, rows}, "order": [id...], "defs": {id: {name, gx, gy, theme, elevation_bias, moisture_bias}}}
 ##
 ## 约定：
 ##   - 稳定 ID 不变：科技 gathering/carpentry/storage/farming/writing/machinery/law，
@@ -36,6 +38,11 @@ static var TERRAIN_DEFS: Dictionary = {}
 static var BUILDING_KINDS: Array = []
 static var BUILDING_DEFS: Dictionary = {}
 static var NAMES: Array = []
+static var BIOME_ORDER: Array = []
+static var BIOME_DEFS: Dictionary = {}
+static var REGION_ORDER: Array = []
+static var REGION_DEFS: Dictionary = {}
+static var REGION_GRID: Dictionary = {}
 
 
 # ------------------------------------------------------------
@@ -70,6 +77,11 @@ static func reload_all() -> Dictionary:
 	BUILDING_KINDS = []
 	BUILDING_DEFS = {}
 	NAMES = []
+	BIOME_ORDER = []
+	BIOME_DEFS = {}
+	REGION_ORDER = []
+	REGION_DEFS = {}
+	REGION_GRID = {}
 
 	var raw_tech: Variant = _read_json("tech.json")
 	if raw_tech != null:
@@ -117,6 +129,23 @@ static func reload_all() -> Dictionary:
 		if bool(r6["ok"]):
 			NAMES = r6["value"]["names"]
 
+	var raw_biomes: Variant = _read_json("biomes.json")
+	if raw_biomes != null:
+		var r7: Dictionary = _normalize_biomes(raw_biomes)
+		_add_prefixed("biomes.json", r7["errors"])
+		if bool(r7["ok"]):
+			BIOME_ORDER = r7["value"]["order"]
+			BIOME_DEFS = r7["value"]["defs"]
+
+	var raw_regions: Variant = _read_json("regions.json")
+	if raw_regions != null:
+		var r8: Dictionary = _normalize_regions(raw_regions)
+		_add_prefixed("regions.json", r8["errors"])
+		if bool(r8["ok"]):
+			REGION_ORDER = r8["value"]["order"]
+			REGION_DEFS = r8["value"]["defs"]
+			REGION_GRID = r8["value"]["grid"]
+
 	_validate_cross_refs()
 	return {"ok": _errors.is_empty(), "errors": _errors.duplicate()}
 
@@ -138,6 +167,10 @@ static func validate_dataset(kind: String, data: Variant) -> Dictionary:
 			r = _normalize_buildings(data)
 		"names":
 			r = _normalize_names(data)
+		"biomes":
+			r = _normalize_biomes(data)
+		"regions":
+			r = _normalize_regions(data)
 		_:
 			return {"ok": false, "errors": ["未知的数据集类型：%s" % kind], "value": {}}
 	return {"ok": bool(r["ok"]), "errors": r["errors"], "value": r.get("value", {})}
@@ -185,6 +218,26 @@ static func terrain_walk_cost(terrain: String) -> float:
 	return float(d.get("walk_cost", 1.0))
 
 
+static func biome_def(id: String) -> Dictionary:
+	return BIOME_DEFS.get(id, {})
+
+
+static func biome_terrain(id: String) -> String:
+	return String(BIOME_DEFS.get(id, {}).get("terrain", "grass"))
+
+
+static func biome_walk_cost(id: String) -> float:
+	return float(BIOME_DEFS.get(id, {}).get("walk_cost", 1.0))
+
+
+static func biome_buildable(id: String) -> bool:
+	return bool(BIOME_DEFS.get(id, {}).get("buildable", false))
+
+
+static func region_def(id: String) -> Dictionary:
+	return REGION_DEFS.get(id, {})
+
+
 # ------------------------------------------------------------
 # 文件读取
 # ------------------------------------------------------------
@@ -229,6 +282,19 @@ static func _validate_cross_refs() -> void:
 			_errors.append("data/tools.json: terrain_tools 中的 %s 在 terrain.json 中没有定义" % String(tool))
 	if not ERA_DEFS.is_empty() and ERA_NAMES.size() != ERA_DEFS.size():
 		_errors.append("data/eras.json: names 与 defs 的时代数量不一致")
+	for biome_id in BIOME_DEFS.keys():
+		var terrain: String = String(BIOME_DEFS[biome_id].get("terrain", ""))
+		if not TERRAIN_DEFS.has(terrain):
+			_errors.append("data/biomes.json: 群系 %s 引用了 terrain.json 中不存在的地形 %s" % [String(biome_id), terrain])
+	for region_id in REGION_DEFS.keys():
+		var theme: String = String(REGION_DEFS[region_id].get("theme", ""))
+		if not BIOME_DEFS.has(theme):
+			_errors.append("data/regions.json: 区域 %s 引用了 biomes.json 中不存在的群系 %s" % [String(region_id), theme])
+		for other_id in REGION_DEFS.keys():
+			if other_id == region_id:
+				continue
+			if int(REGION_DEFS[other_id].get("gx", -1)) == int(REGION_DEFS[region_id].get("gx", -2)) and int(REGION_DEFS[other_id].get("gy", -1)) == int(REGION_DEFS[region_id].get("gy", -2)):
+				_errors.append("data/regions.json: 区域 %s 与 %s 占用了同一网格坐标" % [String(region_id), String(other_id)])
 
 
 # ------------------------------------------------------------
@@ -621,3 +687,228 @@ static func _normalize_names(data: Variant) -> Dictionary:
 			names_out.append(String(item))
 
 	return {"ok": errors.is_empty(), "errors": errors, "value": {"names": names_out}}
+
+
+# ------------------------------------------------------------
+# biomes.json（P0-World B3：静态群系/资源约束）
+# ------------------------------------------------------------
+
+static func _normalize_biomes(data: Variant) -> Dictionary:
+	var errors: Array[String] = []
+	if not (data is Dictionary):
+		return {"ok": false, "errors": ["biomes 顶层必须是对象"], "value": {}}
+	var d: Dictionary = data
+	_check_version(d, "biomes", errors)
+
+	var order_out: Array = []
+	var order_v: Variant = d.get("order")
+	if not (order_v is Array) or (order_v is Array and order_v.is_empty()):
+		errors.append("biomes.order 必须是非空数组")
+	elif order_v is Array:
+		for item in order_v:
+			if not (item is String) or String(item) == "":
+				errors.append("biomes.order 只能包含非空字符串")
+				continue
+			if order_out.has(item):
+				errors.append("biomes.order 中 id 重复：%s" % String(item))
+				continue
+			order_out.append(String(item))
+
+	var defs_in_v: Variant = d.get("defs")
+	var defs_in: Dictionary = {}
+	if not (defs_in_v is Dictionary):
+		errors.append("biomes.defs 必须是对象")
+	else:
+		defs_in = defs_in_v
+		for id in order_out:
+			if not defs_in.has(id):
+				errors.append("biomes.defs 缺少 order 中的群系：%s" % String(id))
+		for id in defs_in.keys():
+			if not order_out.has(id):
+				errors.append("biomes.defs 中的群系 %s 未列入 order" % String(id))
+
+	var defs_out: Dictionary = {}
+	for id in order_out:
+		if not defs_in.has(id):
+			continue
+		var def_v: Variant = defs_in[id]
+		if not (def_v is Dictionary):
+			errors.append("biomes.defs.%s 必须是对象" % String(id))
+			continue
+		var def: Dictionary = def_v
+		var out: Dictionary = def.duplicate(true)
+		if not def.has("name") or not (def["name"] is String) or String(def["name"]) == "":
+			errors.append("biomes.defs.%s.name 必须是非空字符串" % String(id))
+		else:
+			out["name"] = String(def["name"])
+		if not def.has("terrain") or not (def["terrain"] is String) or String(def["terrain"]) == "":
+			errors.append("biomes.defs.%s.terrain 必须是非空字符串" % String(id))
+		else:
+			out["terrain"] = String(def["terrain"])
+			if not TERRAIN_DEFS.has(String(def["terrain"])):
+				errors.append("biomes.defs.%s.terrain 引用了未定义地形：%s" % [String(id), String(def["terrain"])])
+		if not def.has("walk_cost") or not _is_number(def.get("walk_cost", null)) or float(def.get("walk_cost", -1.0)) < 0.0:
+			errors.append("biomes.defs.%s.walk_cost 必须是 ≥0 的数字" % String(id))
+		else:
+			out["walk_cost"] = float(def["walk_cost"])
+		if not def.has("buildable") or typeof(def.get("buildable", null)) != TYPE_BOOL:
+			errors.append("biomes.defs.%s.buildable 必须是布尔值" % String(id))
+		else:
+			out["buildable"] = bool(def["buildable"])
+		for range_name in ["elev", "moist"]:
+			var lo_key: String = range_name + "_min"
+			var hi_key: String = range_name + "_max"
+			if not def.has(lo_key) or not _is_number(def.get(lo_key, null)) or float(def[lo_key]) < 0.0 or float(def[lo_key]) > 1.0:
+				errors.append("biomes.defs.%s.%s 必须是 0..1 的数字" % [String(id), lo_key])
+			if not def.has(hi_key) or not _is_number(def.get(hi_key, null)) or float(def[hi_key]) < 0.0 or float(def[hi_key]) > 1.0:
+				errors.append("biomes.defs.%s.%s 必须是 0..1 的数字" % [String(id), hi_key])
+			if _is_number(def.get(lo_key, null)) and _is_number(def.get(hi_key, null)) and float(def[lo_key]) > float(def[hi_key]):
+				errors.append("biomes.defs.%s.%s 不能大于 %s" % [String(id), lo_key, hi_key])
+
+		var res_v: Variant = def.get("resources")
+		if not (res_v is Dictionary):
+			errors.append("biomes.defs.%s.resources 必须是对象" % String(id))
+		else:
+			var res: Dictionary = res_v
+			for key in ["wood", "berries"]:
+				if not res.has(key) or not (res[key] is Dictionary):
+					errors.append("biomes.defs.%s.resources.%s 必须是对象" % [String(id), key])
+					continue
+				var rd: Dictionary = res[key]
+				if not rd.has("chance") or not _is_number(rd.get("chance", null)) or float(rd.get("chance", -1.0)) < 0.0 or float(rd.get("chance", 2.0)) > 1.0:
+					errors.append("biomes.defs.%s.resources.%s.chance 必须是 0..1 的数字" % [String(id), key])
+				if key == "wood":
+					if not rd.has("cap") or not _is_int_like(rd.get("cap", null)) or int(rd.get("cap", -1)) < 0:
+						errors.append("biomes.defs.%s.resources.wood.cap 必须是 ≥0 的整数" % String(id))
+				else:
+					var cmin: Variant = rd.get("cap_min", null)
+					var cmax: Variant = rd.get("cap_max", null)
+					if not _is_int_like(cmin) or int(cmin) < 0 or not _is_int_like(cmax) or int(cmax) < 0:
+						errors.append("biomes.defs.%s.resources.berries.cap_min/cap_max 必须是 ≥0 的整数" % String(id))
+					elif int(cmin) > int(cmax):
+						errors.append("biomes.defs.%s.resources.berries.cap_min 不能大于 cap_max" % String(id))
+			var ores_v: Variant = res.get("ores", null)
+			if not (ores_v is Array):
+				errors.append("biomes.defs.%s.resources.ores 必须是数组" % String(id))
+			else:
+				for oi in range(ores_v.size()):
+					var ov: Variant = ores_v[oi]
+					if not (ov is Dictionary):
+						errors.append("biomes.defs.%s.resources.ores[%d] 必须是对象" % [String(id), oi])
+						continue
+					var od: Dictionary = ov
+					if not od.has("kind") or not ["stone", "iron"].has(String(od.get("kind", ""))):
+						errors.append("biomes.defs.%s.resources.ores[%d].kind 必须是 stone/iron" % [String(id), oi])
+					if not od.has("chance") or not _is_number(od.get("chance", null)) or float(od.get("chance", -1.0)) < 0.0 or float(od.get("chance", 2.0)) > 1.0:
+						errors.append("biomes.defs.%s.resources.ores[%d].chance 必须是 0..1 的数字" % [String(id), oi])
+					var omin: Variant = od.get("cap_min", null)
+					var omax: Variant = od.get("cap_max", null)
+					if not _is_int_like(omin) or int(omin) < 1 or not _is_int_like(omax) or int(omax) < 1:
+						errors.append("biomes.defs.%s.resources.ores[%d].cap_min/cap_max 必须是正整数" % [String(id), oi])
+					elif int(omin) > int(omax):
+						errors.append("biomes.defs.%s.resources.ores[%d].cap_min 不能大于 cap_max" % [String(id), oi])
+		if def.has("ecology") and not (def["ecology"] is Dictionary):
+			errors.append("biomes.defs.%s.ecology 必须是对象（P1 预留字段）" % String(id))
+		defs_out[id] = out
+
+	return {"ok": errors.is_empty(), "errors": errors, "value": {"order": order_out, "defs": defs_out}}
+
+
+# ------------------------------------------------------------
+# regions.json（P0-World B1/A5：6 区元数据）
+# ------------------------------------------------------------
+
+static func _normalize_regions(data: Variant) -> Dictionary:
+	var errors: Array[String] = []
+	if not (data is Dictionary):
+		return {"ok": false, "errors": ["regions 顶层必须是对象"], "value": {}}
+	var d: Dictionary = data
+	_check_version(d, "regions", errors)
+
+	var grid_out: Dictionary = {"cols": 0, "rows": 0}
+	var grid_v: Variant = d.get("grid")
+	if not (grid_v is Dictionary):
+		errors.append("regions.grid 必须是对象")
+	else:
+		var g: Dictionary = grid_v
+		if not g.has("cols") or not _is_int_like(g.get("cols", null)) or int(g["cols"]) != 3:
+			errors.append("regions.grid.cols 必须为 3（P0 固定 3×2）")
+		else:
+			grid_out["cols"] = int(g["cols"])
+		if not g.has("rows") or not _is_int_like(g.get("rows", null)) or int(g["rows"]) != 2:
+			errors.append("regions.grid.rows 必须为 2（P0 固定 3×2）")
+		else:
+			grid_out["rows"] = int(g["rows"])
+
+	var order_out: Array = []
+	var order_v: Variant = d.get("order")
+	if not (order_v is Array) or (order_v is Array and order_v.is_empty()):
+		errors.append("regions.order 必须是非空数组")
+	elif order_v is Array:
+		for item in order_v:
+			if not (item is String) or String(item) == "":
+				errors.append("regions.order 只能包含非空字符串")
+				continue
+			if order_out.has(item):
+				errors.append("regions.order 中 id 重复：%s" % String(item))
+				continue
+			order_out.append(String(item))
+	if order_out.size() != 6 and not order_out.is_empty():
+		errors.append("regions.order 必须包含 6 个区域（P0 固定 3×2）")
+
+	var defs_in_v: Variant = d.get("defs")
+	var defs_in: Dictionary = {}
+	if not (defs_in_v is Dictionary):
+		errors.append("regions.defs 必须是对象")
+	else:
+		defs_in = defs_in_v
+		for id in order_out:
+			if not defs_in.has(id):
+				errors.append("regions.defs 缺少 order 中的区域：%s" % String(id))
+		for id in defs_in.keys():
+			if not order_out.has(id):
+				errors.append("regions.defs 中的区域 %s 未列入 order" % String(id))
+
+	var defs_out: Dictionary = {}
+	var used_cells: Dictionary = {}
+	for id in order_out:
+		if not defs_in.has(id):
+			continue
+		var def_v: Variant = defs_in[id]
+		if not (def_v is Dictionary):
+			errors.append("regions.defs.%s 必须是对象" % String(id))
+			continue
+		var def: Dictionary = def_v
+		var out: Dictionary = def.duplicate(true)
+		if not def.has("name") or not (def["name"] is String) or String(def["name"]) == "":
+			errors.append("regions.defs.%s.name 必须是非空字符串" % String(id))
+		else:
+			out["name"] = String(def["name"])
+		if not def.has("gx") or not _is_int_like(def.get("gx", null)) or int(def["gx"]) < 0 or int(def["gx"]) >= 3:
+			errors.append("regions.defs.%s.gx 必须是 0..2 的整数" % String(id))
+		else:
+			out["gx"] = int(def["gx"])
+		if not def.has("gy") or not _is_int_like(def.get("gy", null)) or int(def["gy"]) < 0 or int(def["gy"]) >= 2:
+			errors.append("regions.defs.%s.gy 必须是 0..1 的整数" % String(id))
+		else:
+			out["gy"] = int(def["gy"])
+		if not def.has("theme") or not (def["theme"] is String) or String(def["theme"]) == "":
+			errors.append("regions.defs.%s.theme 必须是非空字符串" % String(id))
+		else:
+			out["theme"] = String(def["theme"])
+			if not BIOME_DEFS.has(String(def["theme"])):
+				errors.append("regions.defs.%s.theme 引用了未定义群系：%s" % [String(id), String(def["theme"])])
+		for bias_key in ["elevation_bias", "moisture_bias"]:
+			if not def.has(bias_key) or not _is_number(def.get(bias_key, null)) or float(def.get(bias_key, 99.0)) < -1.0 or float(def.get(bias_key, -99.0)) > 1.0:
+				errors.append("regions.defs.%s.%s 必须是 -1..1 的数字" % [String(id), bias_key])
+		if def.has("gx") and def.has("gy") and _is_int_like(def["gx"]) and _is_int_like(def["gy"]):
+			var cell_key: String = "%d,%d" % [int(def["gx"]), int(def["gy"])]
+			if used_cells.has(cell_key):
+				errors.append("regions.defs 中区域 %s 与 %s 网格坐标重复：%s" % [String(used_cells[cell_key]), String(id), cell_key])
+			else:
+				used_cells[cell_key] = id
+		defs_out[id] = out
+	if defs_out.size() != 6 and not defs_out.is_empty():
+		errors.append("regions.defs 必须恰好包含 6 个区域")
+
+	return {"ok": errors.is_empty(), "errors": errors, "value": {"grid": grid_out, "order": order_out, "defs": defs_out}}

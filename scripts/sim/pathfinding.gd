@@ -8,6 +8,7 @@ const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
 const World = preload("res://scripts/sim/world.gd")
+const Regions = preload("res://scripts/sim/regions.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -27,7 +28,7 @@ static func _reconstruct_path(sim, prev: PackedInt32Array, start_idx: int, end_i
 	var cur = end_idx
 	var guard = 0
 	while cur != start_idx and cur >= 0 and guard < 5000:
-		path.append(Vector2i(cur % Cfg.COLS, int(cur / Cfg.COLS)))
+		path.append(Vector2i(cur % sim.cols, int(cur / sim.cols)))
 		cur = prev[cur]
 		guard += 1
 	path.reverse()
@@ -77,7 +78,18 @@ static func _heap_pop(sim, nodes: Array, costs: Array) -> int:
 	return top
 
 
+## 寻路入口：可选的路径统计（I2 基准用；不影响模拟结果/存档）。
 static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -> Dictionary:
+	if not sim._profile_paths:
+		return _bfs_impl(sim, sx, sy, mode, gx, gy)
+	var t0: int = Time.get_ticks_usec()
+	var r: Dictionary = _bfs_impl(sim, sx, sy, mode, gx, gy)
+	sim._path_calls = int(sim._path_calls) + 1
+	sim._path_usec = int(sim._path_usec) + (Time.get_ticks_usec() - t0)
+	return r
+
+
+static func _bfs_impl(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -> Dictionary:
 	if not World._in_bounds(sim, sx, sy):
 		return {}
 	if mode == 0:
@@ -90,8 +102,47 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 		if World.is_wood_tile(sim, sx, sy):
 			return {"x": sx, "y": sy, "path": []}
 
-	var total = Cfg.COLS * Cfg.ROWS
-	var start_idx = sy * Cfg.COLS + sx
+	# 大世界：先走分区层级路径（同区搜索 → 区域图约束搜索），失败再退回全图 A*。
+	# legacy v1 直接走原全图搜索，行为/结果保持不变。
+	if sim.world_mode == "big" and sim.regions.size() > 0:
+		var hr: Dictionary = _bfs_hierarchical(sim, sx, sy, mode, gx, gy)
+		if not hr.is_empty():
+			return hr
+	return _search(sim, sx, sy, mode, gx, gy, {})
+
+
+## 区域图约束的层级搜索：
+##   - mode 0（指定目标）：同区只搜本区；跨区先由区域邻接图求区域序列，
+##     只在这些区域内做加权 A*；失败由调用方退回全图 A* 保证可达性。
+##   - mode 1/2（最近食物/木材）：先搜本区；找不到再退回全图搜索。
+static func _bfs_hierarchical(sim, sx: int, sy: int, mode: int, gx: int, gy: int) -> Dictionary:
+	var sr: int = Regions.region_at_tile(sim, sx, sy)
+	if sr < 0:
+		return {}
+	if mode == 0:
+		var tr: int = Regions.region_at_tile(sim, gx, gy)
+		if tr < 0:
+			return {}
+		var allowed: Dictionary = {}
+		if sr == tr:
+			allowed[sr] = true
+		else:
+			var rp: Array = Regions.region_path(sim, sr, tr)
+			if rp.is_empty():
+				return {}
+			for ridx in rp:
+				allowed[int(ridx)] = true
+		return _search(sim, sx, sy, mode, gx, gy, allowed)
+	var local_allowed: Dictionary = {sr: true}
+	return _search(sim, sx, sy, mode, gx, gy, local_allowed)
+
+
+## 加权 A* 核心。allowed 为空表示全图；否则只扩展到 allowed 内的区域。
+static func _search(sim, sx: int, sy: int, mode: int, gx: int, gy: int, allowed: Dictionary) -> Dictionary:
+	var cols: int = int(sim.cols)
+	var rows: int = int(sim.rows)
+	var total: int = cols * rows
+	var start_idx: int = sy * cols + sx
 	var dist = PackedInt32Array()
 	dist.resize(total)
 	dist.fill(0x3fffffff)
@@ -114,8 +165,8 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 		if closed[cur] != 0:
 			continue
 		closed[cur] = 1
-		var cx = cur % Cfg.COLS
-		var cy = int(cur / Cfg.COLS)
+		var cx = cur % cols
+		var cy = int(cur / cols)
 		var g = dist[cur]
 		if mode == 0:
 			if cx == gx and cy == gy:
@@ -131,12 +182,21 @@ static func _bfs(sim, sx: int, sy: int, mode: int, gx: int = -1, gy: int = -1) -
 			var ny: int = cy + int(d[1])
 			if not World._in_bounds(sim, nx, ny):
 				continue
-			var ni = ny * Cfg.COLS + nx
+			var ni = ny * cols + nx
 			if closed[ni] != 0:
 				continue
+			if not allowed.is_empty():
+				if ni >= sim.region_of_tile.size():
+					continue
+				if not allowed.has(sim.region_of_tile[ni]):
+					continue
 			if not World.can_walk(sim, nx, ny):
 				continue
-			var step = int(round(Content.terrain_walk_cost(String(sim.world[ny][nx].terrain)) * 10.0))
+			var step: int
+			if sim.world_mode == "big":
+				step = int(round(World.walk_cost_at(sim, nx, ny) * 10.0))
+			else:
+				step = int(round(Content.terrain_walk_cost(String(sim.world[ny][nx].terrain)) * 10.0))
 			var ng = g + step
 			if ng >= dist[ni]:
 				continue

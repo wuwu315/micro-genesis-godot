@@ -23,8 +23,8 @@ const Site = Entities.Site
 static func count_berries_now(sim) -> int:
 	var sum = 0
 	var world: Array = sim.world
-	for y in range(Cfg.ROWS):
-		for x in range(Cfg.COLS):
+	for y in range(sim.rows):
+		for x in range(sim.cols):
 			sum += world[y][x].berries
 	return sum
 
@@ -88,9 +88,9 @@ static func _mountain_ridge_at(sim, x: int, y: int) -> int:
 
 static func _generate_tiles(sim) -> void:
 	sim.world = []
-	for y in range(Cfg.ROWS):
+	for y in range(sim.rows):
 		var row: Array = []
-		for x in range(Cfg.COLS):
+		for x in range(sim.cols):
 			var tile = Tile.new()
 			var water = _is_water_shape(sim, x, y)
 			var ridge = -1 if water else _mountain_ridge_at(sim, x, y)
@@ -108,8 +108,8 @@ static func _generate_tiles(sim) -> void:
 			row.append(tile)
 		sim.world.append(row)
 
-	for y in range(Cfg.ROWS):
-		for x in range(Cfg.COLS):
+	for y in range(sim.rows):
+		for x in range(sim.cols):
 			var t: Tile = sim.world[y][x]
 			if t.terrain != "forest":
 				continue
@@ -149,34 +149,34 @@ static func _strip_tile_to_grass(sim, t: Tile) -> void:
 
 
 static func _in_bounds(sim, x: int, y: int) -> bool:
-	return x >= 0 and y >= 0 and x < Cfg.COLS and y < Cfg.ROWS
+	return x >= 0 and y >= 0 and x < sim.cols and y < sim.rows
 
 
 static func rebuild_occupancy(sim) -> void:
 	sim.house_map = PackedInt32Array()
-	sim.house_map.resize(Cfg.COLS * Cfg.ROWS)
+	sim.house_map.resize(sim.cols * sim.rows)
 	sim.house_map.fill(0)
 	sim.structure_map = PackedInt32Array()
-	sim.structure_map.resize(Cfg.COLS * Cfg.ROWS)
+	sim.structure_map.resize(sim.cols * sim.rows)
 	sim.structure_map.fill(0)
 	sim.site_map = PackedInt32Array()
-	sim.site_map.resize(Cfg.COLS * Cfg.ROWS)
+	sim.site_map.resize(sim.cols * sim.rows)
 	sim.site_map.fill(0)
 	for h in sim.houses:
 		for yy in range(h.hy, h.hy + 3):
 			for xx in range(h.hx, h.hx + 3):
 				if _in_bounds(sim, xx, yy):
-					sim.house_map[yy * Cfg.COLS + xx] = h.id
+					sim.house_map[yy * sim.cols + xx] = h.id
 	for st in sim.structures:
 		for yy in range(st.hy, st.hy + 3):
 			for xx in range(st.hx, st.hx + 3):
 				if _in_bounds(sim, xx, yy):
-					sim.structure_map[yy * Cfg.COLS + xx] = st.id
+					sim.structure_map[yy * sim.cols + xx] = st.id
 	for s in sim.sites:
 		for yy in range(s.hy, s.hy + 3):
 			for xx in range(s.hx, s.hx + 3):
 				if _in_bounds(sim, xx, yy):
-					sim.site_map[yy * Cfg.COLS + xx] = s.id
+					sim.site_map[yy * sim.cols + xx] = s.id
 
 
 static func can_walk(sim, x: int, y: int) -> bool:
@@ -184,7 +184,7 @@ static func can_walk(sim, x: int, y: int) -> bool:
 		return false
 	if sim.world[y][x].terrain == "water":
 		return false
-	var idx = y * Cfg.COLS + x
+	var idx = y * sim.cols + x
 	if sim.house_map[idx] != 0:
 		return false
 	if sim.structure_map[idx] != 0:
@@ -231,9 +231,9 @@ static func get_tile_info(sim, x: int, y: int) -> Dictionary:
 		"bush": t.bush,
 		"wood_left": t.wood_left,
 		"wood_cap": t.wood_cap,
-		"house_id": sim.house_map[y * Cfg.COLS + x],
-		"structure_id": sim.structure_map[y * Cfg.COLS + x],
-		"site_id": sim.site_map[y * Cfg.COLS + x],
+		"house_id": sim.house_map[y * sim.cols + x],
+		"structure_id": sim.structure_map[y * sim.cols + x],
+		"site_id": sim.site_map[y * sim.cols + x],
 		"ore_kind": t.ore_kind,
 		"ore": t.ore,
 		"ore_cap": t.ore_cap
@@ -255,14 +255,16 @@ static func walk_cost_at(sim, x: int, y: int) -> float:
 	if not _in_bounds(sim, x, y):
 		return 999.0
 	var world: Array = sim.world
+	if sim.world_mode == "big" and y < sim.biome_map.size() and x < sim.biome_map[y].size():
+		return Content.biome_walk_cost(String(sim.biome_map[y][x]))
 	return Content.terrain_walk_cost(String(world[y][x].terrain))
 
 
 static func regrow_berries(sim, dt: float) -> void:
 	var world: Array = sim.world
 	var regrow_at: float = Economy.berry_regrow_time(sim)
-	for y in range(Cfg.ROWS):
-		for x in range(Cfg.COLS):
+	for y in range(sim.rows):
+		for x in range(sim.cols):
 			var t: Tile = world[y][x]
 			if t.berry_cap <= t.berries:
 				if t.regrow != 0.0:
@@ -278,8 +280,8 @@ static func regrow_berries(sim, dt: float) -> void:
 
 static func regrow_wood(sim, dt: float) -> void:
 	var world: Array = sim.world
-	for y in range(Cfg.ROWS):
-		for x in range(Cfg.COLS):
+	for y in range(sim.rows):
+		for x in range(sim.cols):
 			var t: Tile = world[y][x]
 			if t.terrain != "forest" or t.wood_cap <= 0:
 				t.wood_regrow = 0.0
@@ -295,9 +297,9 @@ static func regrow_wood(sim, dt: float) -> void:
 
 
 static func _find_nearest_open_tile(sim, sx: int, sy: int) -> Vector2i:
-	sx = clampi(sx, 0, Cfg.COLS - 1)
-	sy = clampi(sy, 0, Cfg.ROWS - 1)
-	var total = Cfg.COLS * Cfg.ROWS
+	sx = clampi(sx, 0, sim.cols - 1)
+	sy = clampi(sy, 0, sim.rows - 1)
+	var total = sim.cols * sim.rows
 	var visited = PackedByteArray()
 	visited.resize(total)
 	visited.fill(0)
@@ -305,15 +307,15 @@ static func _find_nearest_open_tile(sim, sx: int, sy: int) -> Vector2i:
 	queue.resize(total)
 	var head = 0
 	var tail = 0
-	var start_idx = sy * Cfg.COLS + sx
+	var start_idx = sy * sim.cols + sx
 	visited[start_idx] = 1
 	queue[tail] = start_idx
 	tail += 1
 	while head < tail:
 		var cur = queue[head]
 		head += 1
-		var cx = cur % Cfg.COLS
-		var cy = int(cur / Cfg.COLS)
+		var cx = cur % sim.cols
+		var cy = int(cur / sim.cols)
 		if can_walk(sim, cx, cy):
 			return Vector2i(cx, cy)
 		for d in Cfg.DIRS:
@@ -321,7 +323,7 @@ static func _find_nearest_open_tile(sim, sx: int, sy: int) -> Vector2i:
 			var ny: int = cy + int(d[1])
 			if not _in_bounds(sim, nx, ny):
 				continue
-			var ni = ny * Cfg.COLS + nx
+			var ni = ny * sim.cols + nx
 			if visited[ni] == 1:
 				continue
 			visited[ni] = 1
@@ -331,7 +333,7 @@ static func _find_nearest_open_tile(sim, sx: int, sy: int) -> Vector2i:
 
 
 static func _find_nearest_free_tile(sim, cx: int, cy: int) -> Vector2i:
-	var total = Cfg.COLS * Cfg.ROWS
+	var total = sim.cols * sim.rows
 	var visited = PackedByteArray()
 	visited.resize(total)
 	visited.fill(0)
@@ -339,15 +341,15 @@ static func _find_nearest_free_tile(sim, cx: int, cy: int) -> Vector2i:
 	queue.resize(total)
 	var head = 0
 	var tail = 0
-	var start_idx = cy * Cfg.COLS + cx
+	var start_idx = cy * sim.cols + cx
 	visited[start_idx] = 1
 	queue[tail] = start_idx
 	tail += 1
 	while head < tail:
 		var cur = queue[head]
 		head += 1
-		var x = cur % Cfg.COLS
-		var y = int(cur / Cfg.COLS)
+		var x = cur % sim.cols
+		var y = int(cur / sim.cols)
 		if can_walk(sim, x, y) and sim.person_at_tile(x, y) == null:
 			return Vector2i(x, y)
 		for d in Cfg.DIRS:
@@ -357,7 +359,7 @@ static func _find_nearest_free_tile(sim, cx: int, cy: int) -> Vector2i:
 				continue
 			if not can_walk(sim, nx, ny):
 				continue
-			var ni = ny * Cfg.COLS + nx
+			var ni = ny * sim.cols + nx
 			if visited[ni] == 1:
 				continue
 			visited[ni] = 1
@@ -376,7 +378,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 		var py: int = pos.y
 		if not _in_bounds(sim, px, py):
 			continue
-		var key = py * Cfg.COLS + px
+		var key = py * sim.cols + px
 		if seen.has(key):
 			continue
 		seen[key] = true
@@ -390,7 +392,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 	result["changed"] = changed.size()
 	var changed_keys: Dictionary = {}
 	for pos in changed:
-		changed_keys[pos.y * Cfg.COLS + pos.x] = true
+		changed_keys[pos.y * sim.cols + pos.x] = true
 
 	var awake_before: Dictionary = {}
 	for p in sim.persons:
@@ -403,12 +405,12 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 		var hit = false
 		for yy in range(h.hy, h.hy + 3):
 			for xx in range(h.hx, h.hx + 3):
-				if changed_keys.has(yy * Cfg.COLS + xx):
+				if changed_keys.has(yy * sim.cols + xx):
 					hit = true
 					break
 			if hit:
 				break
-		if not hit and terrain == "water" and changed_keys.has((h.hy + 3) * Cfg.COLS + (h.hx + 1)):
+		if not hit and terrain == "water" and changed_keys.has((h.hy + 3) * sim.cols + (h.hx + 1)):
 			hit = true
 		if hit:
 			houses_to_destroy.append(h)
@@ -419,12 +421,12 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 		var hit2 = false
 		for yy in range(s.hy, s.hy + 3):
 			for xx in range(s.hx, s.hx + 3):
-				if changed_keys.has(yy * Cfg.COLS + xx):
+				if changed_keys.has(yy * sim.cols + xx):
 					hit2 = true
 					break
 			if hit2:
 				break
-		if not hit2 and terrain == "water" and changed_keys.has((s.hy + 3) * Cfg.COLS + (s.hx + 1)):
+		if not hit2 and terrain == "water" and changed_keys.has((s.hy + 3) * sim.cols + (s.hx + 1)):
 			hit2 = true
 		if hit2:
 			sites_to_destroy.append(s)
@@ -435,7 +437,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 		var hit3 = false
 		for yy in range(st.hy, st.hy + 3):
 			for xx in range(st.hx, st.hx + 3):
-				if changed_keys.has(yy * Cfg.COLS + xx):
+				if changed_keys.has(yy * sim.cols + xx):
 					hit3 = true
 					break
 			if hit3:
@@ -536,7 +538,7 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 			if not p.alive or not awake_before.has(p.id):
 				continue
 			var pt = sim.person_tile(p)
-			if changed_keys.has(pt.y * Cfg.COLS + pt.x):
+			if changed_keys.has(pt.y * sim.cols + pt.x):
 				victims.append(p)
 		for p in victims:
 			sim._kill_person(p, "drown")
@@ -554,8 +556,8 @@ static func paint_terrain_tiles(sim, tiles: Array, terrain: String) -> Dictionar
 			p2.px = float(spot.x) * Cfg.TILE + Cfg.TILE * 0.5
 			p2.py = float(spot.y) * Cfg.TILE + Cfg.TILE * 0.5
 		else:
-			p2.px = float(clampi(int(e["x"]), 0, Cfg.COLS - 1)) * Cfg.TILE + Cfg.TILE * 0.5
-			p2.py = float(clampi(int(e["y"]), 0, Cfg.ROWS - 1)) * Cfg.TILE + Cfg.TILE * 0.5
+			p2.px = float(clampi(int(e["x"]), 0, sim.cols - 1)) * Cfg.TILE + Cfg.TILE * 0.5
+			p2.py = float(clampi(int(e["y"]), 0, sim.rows - 1)) * Cfg.TILE + Cfg.TILE * 0.5
 		p2.inside = false
 		p2.state = "idle"
 		p2.path.clear()
@@ -618,7 +620,7 @@ static func paint_ore_tiles(sim, tiles: Array, kind: String) -> Dictionary:
 		var py: int = pos.y
 		if not _in_bounds(sim, px, py):
 			continue
-		var key = py * Cfg.COLS + px
+		var key = py * sim.cols + px
 		if seen.has(key):
 			continue
 		seen[key] = true
@@ -638,7 +640,7 @@ static func paint_ore_tiles(sim, tiles: Array, kind: String) -> Dictionary:
 static func place_food_at_tile(sim, cx: int, cy: int) -> Dictionary:
 	if not _in_bounds(sim, cx, cy):
 		return {"ok": false, "changed": false, "reason": "这里超出了世界边界。"}
-	var idx = cy * Cfg.COLS + cx
+	var idx = cy * sim.cols + cx
 	if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
 		return {"ok": false, "changed": false, "reason": "房屋、仓库、知识塔、矿场和工地里不能放浆果丛。"}
 	var t: Tile = sim.world[cy][cx]
@@ -658,13 +660,13 @@ static func place_food_at_tile(sim, cx: int, cy: int) -> Dictionary:
 
 
 static func can_place_house(sim, hx: int, hy: int, kind: String = "house") -> Dictionary:
-	if hx < 0 or hy < 0 or hx + 2 >= Cfg.COLS or hy + 3 >= Cfg.ROWS:
+	if hx < 0 or hy < 0 or hx + 2 >= sim.cols or hy + 3 >= sim.rows:
 		return {"ok": false, "reason": "这里放不下 3×3 的蓝图，门前还需要留出一格空地。"}
 	for yy in range(hy, hy + 3):
 		for xx in range(hx, hx + 3):
 			if is_porch_or_work(sim, xx, yy):
 				return {"ok": false, "reason": "不能挡住别人家的门廊或工地。"}
-			var idx = yy * Cfg.COLS + xx
+			var idx = yy * sim.cols + xx
 			if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
 				return {"ok": false, "reason": "这里已经有房屋、仓库、知识塔、矿场或工地了。"}
 			if sim.world[yy][xx].terrain == "water":

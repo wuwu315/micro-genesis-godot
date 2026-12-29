@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "order": ["lake", "alpine", "wetland", "hills", "forest", "grassland"],
+  "defs": {
+    "lake": {
+      "name": "湖泊",
+      "terrain": "water",
+      "walk_cost": 0.0,
+      "buildable": false,
+      "elev_min": 0.0,
+      "elev_max": 0.30,
+      "moist_min": 0.75,
+      "moist_max": 1.0,
+      "resources": {
+        "wood": {"chance": 0.0, "cap": 0},
+        "berries": {"chance": 0.0, "cap_min": 0, "cap_max": 0},
+        "ores": []
+      },
+      "ecology": {"soil": 0.0, "fertility": 0.0, "water_retention": 1.0, "succession": "lake", "regrowth": 1.0, "note": "P1 C1/C2 预留；P0 不执行生态行为"}
+    },
+    "alpine": {
+      "name": "高山",
+      "terrain": "mountain",
+      "walk_cost": 2.0,
+      "buildable": false,
+      "elev_min": 0.78,
+      "elev_max": 1.0,
+      "moist_min": 0.0,
+      "moist_max": 1.0,
+      "resources": {
+        "wood": {"chance": 0.0, "cap": 0},
+        "berries": {"chance": 0.0, "cap_min": 0, "cap_max": 0},
+        "ores": [
+          {"kind": "stone", "chance": 0.55, "cap_min": 4, "cap_max": 6},
+          {"kind": "iron", "chance": 0.25, "cap_min": 4, "cap_max": 6}
+        ]
+      },
+      "ecology": {"soil": 0.1, "fertility": 0.05, "water_retention": 0.2, "succession": "alpine", "regrowth": 0.5, "note": "P1 C1/C2 预留；P0 不执行生态行为"}
+    },
+    "wetland": {
+      "name": "湿地",
+      "terrain": "grass",
+      "walk_cost": 1.5,
+      "buildable": true,
+      "elev_min": 0.10,
+      "elev_max": 0.45,
+      "moist_min": 0.62,
+      "moist_max": 1.0,
+      "resources": {
+        "wood": {"chance": 0.0, "cap": 0},
+        "berries": {"chance": 0.45, "cap_min": 2, "cap_max": 3},
+        "ores": []
+      },
+      "ecology": {"soil": 0.9, "fertility": 0.8, "water_retention": 0.95, "succession": "wetland", "regrowth": 1.15, "note": "P1 C1/C2 预留；P0 不执行生态行为"}
+    },
+    "hills": {
+      "name": "丘陵",
+      "terrain": "grass",
+      "walk_cost": 1.5,
+      "buildable": true,
+      "elev_min": 0.48,
+      "elev_max": 0.82,
+      "moist_min": 0.20,
+      "moist_max": 0.70,
+      "resources": {
+        "wood": {"chance": 0.0, "cap": 0},
+        "berries": {"chance": 0.12, "cap_min": 2, "cap_max": 3},
+        "ores": []
+      },
+      "ecology": {"soil": 0.55, "fertility": 0.4, "water_retention": 0.35, "succession": "hills", "regrowth": 0.85, "note": "P1 C1/C2 预留；P0 不执行生态行为"}
+    },
+    "forest": {
+      "name": "森林",
+      "terrain": "forest",
+      "walk_cost": 1.0,
+      "buildable": true,
+      "elev_min": 0.20,
+      "elev_max": 0.72,
+      "moist_min": 0.45,
+      "moist_max": 0.88,
+      "resources": {
+        "wood": {"chance": 1.0, "cap": 4},
+        "berries": {"chance": 0.34, "cap_min": 2, "cap_max": 3},
+        "ores": []
+      },
+      "ecology": {"soil": 0.85, "fertility": 0.75, "water_retention": 0.65, "succession": "forest", "regrowth": 1.0, "note": "P1 C1/C2 预留；P0 不执行生态行为"}
+    },
+    "grassland": {
+      "name": "草地",
+      "terrain": "grass",
+      "walk_cost": 1.0,
+      "buildable": true,
+      "elev_min": 0.25,
+      "elev_max": 0.72,
+      "moist_min": 0.25,
+      "moist_max": 0.65,
+      "resources": {
+        "wood": {"chance": 0.0, "cap": 0},
+        "berries": {"chance": 0.06, "cap_min": 2, "cap_max": 3},
+        "ores": []
+      },
+      "ecology": {"soil": 0.75, "fertility": 0.65, "water_retention": 0.5, "succession": "grassland", "regrowth": 1.0, "note": "P1 C1/C2 预留；P0 不执行生态行为"}
+    }
+  }
+}

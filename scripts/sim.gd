@@ -19,6 +19,9 @@ const Content = preload("res://scripts/sim/content_registry.gd")
 const SchedulerClass = preload("res://scripts/sim/scheduler.gd")
 const RngStreamsClass = preload("res://scripts/sim/rng_streams.gd")
 const Save = preload("res://scripts/sim/save.gd")
+const Regions = preload("res://scripts/sim/regions.gd")
+const WorldGen = preload("res://scripts/sim/worldgen.gd")
+const Spatial = preload("res://scripts/sim/spatial_index.gd")
 
 # ------------------------------------------------------------
 # v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
@@ -169,6 +172,32 @@ const Site = Entities.Site
 # ------------------------------------------------------------
 
 var world: Array = []                 # [y][x] → Tile
+var cols: int = COLS                  # 当前世界列数（legacy 48；大世界 144）
+var rows: int = ROWS                  # 当前世界行数（legacy 30；大世界 60）
+var world_mode: String = "legacy"     # "legacy"（v1 默认）| "big"（P0-World 6 区）
+var world_seed: int = 0               # 大世界生成种子（legacy 恒 0）
+var world_config: Dictionary = {}     # 大世界配置（seed/population/population_hz…）
+var regions: Array = []               # 6 区矩形/邻接/主题（regions.gd 构建）
+var region_of_tile: PackedInt32Array = PackedInt32Array()
+var biome_map: Array = []             # [y][x] → 群系 id（B3；legacy 为空）
+var _region_tick_lists: Array = []    # 每步按区域分区的个体列表（派生，不入档）
+var _region_step_counts: PackedInt32Array = PackedInt32Array()
+var _region_person_ticks: Dictionary = {}
+var _track_person_ticks: bool = false
+var _spatial_person_buckets: Dictionary = {}
+var _spatial_tile_persons: Dictionary = {}
+var _spatial_cell_cols: int = 0
+var _spatial_ready: bool = false
+var _profile_paths: bool = false
+var _path_calls: int = 0
+var _path_usec: int = 0
+var _profile_region: bool = false
+var _region_time_usec: Array = []
+var _region_time_calls: Array = []
+var _dispatch_time_usec: int = 0
+var _dispatch_calls: int = 0
+var _profile_core: bool = false
+var _core_usec: Dictionary = {}
 var houses: Array[House] = []
 var structures: Array[Structure] = []
 var sites: Array[Site] = []
@@ -250,6 +279,20 @@ func reset() -> void:
 	pending_toasts.clear()
 	_scheduler.reset_accumulators()
 
+	if world_mode == "big":
+		cols = Cfg.COLS * 3
+		rows = Cfg.ROWS * 2
+		Regions.build_layout(self)
+		WorldGen.generate(self)
+		WorldGen.seed_population(self)
+		_regions_initial_dispatch()
+		_apply_region_phase_offsets()
+		terrain_rev += 1
+		_log("大世界生成完毕：%d 位居民，%d 座房屋。" % [persons.size(), houses.size()], "nature")
+		return
+
+	cols = COLS
+	rows = ROWS
 	_generate_tiles()
 	terrain_rev += 1
 
@@ -273,6 +316,329 @@ func reset() -> void:
 
 	recount_berries()
 	_log("新世界生成完毕：3 位居民，1 座房子。", "nature")
+
+
+# ------------------------------------------------------------
+# 世界模式 / 6 区大世界（P0-World A5/B1）
+# ------------------------------------------------------------
+
+func is_big_world() -> bool:
+	return world_mode == "big"
+
+
+## 显式切换世界模式：默认 legacy v1；"big" 走 6 区 144×60 大世界。
+## 返回 {"ok": bool, "mode": String, ...}。legacy 默认行为不变。
+func configure_world_mode(mode: String, options: Dictionary = {}) -> Dictionary:
+	if mode == "legacy":
+		world_mode = "legacy"
+		world_config = {}
+		world_seed = 0
+		_track_person_ticks = false
+		cols = COLS
+		rows = ROWS
+		regions = []
+		region_of_tile = PackedInt32Array()
+		biome_map = []
+		_region_tick_lists = []
+		_region_step_counts = PackedInt32Array()
+		_region_person_ticks = {}
+		_install_legacy_systems()
+		reset()
+		return {"ok": true, "mode": "legacy", "cols": cols, "rows": rows}
+	if mode == "big":
+		return configure_big_world(options)
+	return {"ok": false, "reason": "未知世界模式：%s（可用 legacy / big）。" % mode}
+
+
+## 创建 6 区（3×2，48×30/区，总 144×60）大世界。
+## options: seed(默认 20261229)、population(默认 0，夹具需显式指定 500)、
+## housing("grid" 默认)、population_hz(默认 5Hz；0=连续/30Hz)、
+## ecology_hz(默认 1Hz；0=连续/30Hz)、track_person_ticks(bool)。
+## 默认保留 legacy：本方法不会被自动调用。
+func configure_big_world(options: Dictionary = {}) -> Dictionary:
+	var seed_value: int = int(options.get("seed", options.get("world_seed", 0)))
+	if seed_value == 0:
+		seed_value = 20261229
+	world_mode = "big"
+	world_config = options.duplicate(true)
+	world_config["seed"] = seed_value
+	world_config["population"] = int(options.get("population", 0))
+	world_config["housing"] = String(options.get("housing", "grid"))
+	world_config["population_hz"] = float(options.get("population_hz", 5.0))
+	world_config["ecology_hz"] = float(options.get("ecology_hz", 1.0))
+	world_config["track_person_ticks"] = bool(options.get("track_person_ticks", false))
+	world_seed = seed_value
+	_track_person_ticks = bool(world_config["track_person_ticks"])
+	cols = Cfg.COLS * 3
+	rows = Cfg.ROWS * 2
+	set_seed(seed_value)
+	_install_big_systems()
+	reset()
+	return {
+		"ok": true,
+		"mode": "big",
+		"seed": seed_value,
+		"cols": cols,
+		"rows": rows,
+		"regions": Regions.region_count(),
+		"persons": persons.size(),
+		"houses": houses.size(),
+	}
+
+
+func _install_region_systems() -> void:
+	# 清理旧注册，避免重复 id。
+	if _scheduler.has_system("region.dispatch"):
+		_scheduler.unregister("region.dispatch")
+	for key in Content.REGION_ORDER:
+		var id: String = "region.%s.population" % String(key)
+		if _scheduler.has_system(id):
+			_scheduler.unregister(id)
+	if _scheduler.has_system("core.population"):
+		_scheduler.unregister("core.population")
+	_set_core_regrowth(float(world_config.get("ecology_hz", 1.0)))
+	var hz: float = float(world_config.get("population_hz", 0.0))
+	# dispatch 放在各区域系统之后：区域先把上一步的分区快照各自 tick 完，
+	# 再由 dispatch 为下一步重建快照；这样跨区移动也不会在一步内漏 tick/重复 tick。
+	_scheduler.register("region.dispatch", hz, Callable(self, "_region_dispatch_step"), 300)
+	for idx in range(Content.REGION_ORDER.size()):
+		var key2: String = String(Content.REGION_ORDER[idx])
+		_scheduler.register(
+			"region.%s.population" % key2,
+			hz,
+			Callable(self, "_region_step").bind(idx),
+			210 + idx
+		)
+
+
+func _install_legacy_systems() -> void:
+	if _scheduler.has_system("region.dispatch"):
+		_scheduler.unregister("region.dispatch")
+	for key in Content.REGION_ORDER:
+		var id: String = "region.%s.population" % String(key)
+		if _scheduler.has_system(id):
+			_scheduler.unregister(id)
+	if not _scheduler.has_system("core.population"):
+		_scheduler.register("core.population", 0.0, Callable(self, "_core_step_population"), 60)
+	_set_core_regrowth(0.0)
+
+
+func _install_big_systems() -> void:
+	_install_region_systems()
+
+
+## 浆果/木材再生属于世界“生态”频率：legacy 保持 30Hz 连续；大世界默认 1Hz，
+## 以降低 144×60 全图扫描成本（不停止生态、不改变个体存在性）。
+func _set_core_regrowth(hz: float) -> void:
+	for id in ["core.berries", "core.wood"]:
+		if _scheduler.has_system(id):
+			_scheduler.unregister(id)
+	_scheduler.register("core.berries", hz, Callable(self, "_core_step_berries"), 20)
+	_scheduler.register("core.wood", hz, Callable(self, "_core_step_wood"), 30)
+
+
+func _region_dispatch_step(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_region else 0
+	Regions.dispatch_population(self, dt)
+	if world_mode == "big":
+		Spatial.rebuild(self)
+	if _profile_region:
+		_dispatch_time_usec = int(_dispatch_time_usec) + (Time.get_ticks_usec() - t0)
+		_dispatch_calls = int(_dispatch_calls) + 1
+
+
+func _region_step(dt: float, region_idx: int) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_region else 0
+	Regions.tick_region_population(self, region_idx, dt)
+	if _profile_region:
+		while _region_time_usec.size() <= region_idx:
+			_region_time_usec.append(0)
+			_region_time_calls.append(0)
+		_region_time_usec[region_idx] = int(_region_time_usec[region_idx]) + (Time.get_ticks_usec() - t0)
+		_region_time_calls[region_idx] = int(_region_time_calls[region_idx]) + 1
+
+
+func _regions_initial_dispatch() -> void:
+	Regions.dispatch_population(self, 0.0)
+	Spatial.rebuild(self)
+
+
+## hz>0 时把 6 个区域系统的首 tick 错开到不同 1/30 帧：
+## region r_i 的首 tick 在帧 (N-i) 触发，dispatch 在帧 N（所有区域 tick 之后）刷新。
+## 这样 500 人的 AI/寻路峰值被分到 6 个帧，且每个体每 period 仍恰好 tick 一次。
+func _apply_region_phase_offsets() -> void:
+	var hz: float = float(world_config.get("population_hz", 0.0))
+	if hz <= 0.0:
+		return
+	var period: float = 1.0 / hz
+	var count: int = Content.REGION_ORDER.size()
+	if count <= 0:
+		return
+	var dt: float = Cfg.SIM_STEP
+	var frames: int = maxi(1, int(round(period / dt)))
+	_scheduler.set_accumulator("region.dispatch", 0.0)
+	for idx in range(count):
+		var key: String = String(Content.REGION_ORDER[idx])
+		var slot: int = idx % frames
+		_scheduler.set_accumulator("region.%s.population" % key, period - float(slot + 1) * dt)
+
+
+func _rebuild_region_tick_lists() -> void:
+	Regions.dispatch_population(self, 0.0)
+
+
+## 为读档准备运行模式（不生成世界；由 Save.apply_document 在导入调度器状态前调用）。
+func _prepare_mode_for_load(mode: String, config: Dictionary = {}) -> void:
+	if mode == "big":
+		world_mode = "big"
+		world_config = config.duplicate(true)
+		world_seed = int(world_config.get("seed", world_seed))
+		_track_person_ticks = bool(world_config.get("track_person_ticks", false))
+		cols = Cfg.COLS * 3
+		rows = Cfg.ROWS * 2
+		Regions.build_layout(self)
+		_install_big_systems()
+	else:
+		world_mode = "legacy"
+		world_config = {}
+		world_seed = 0
+		_track_person_ticks = false
+		cols = COLS
+		rows = ROWS
+		regions = []
+		region_of_tile = PackedInt32Array()
+		biome_map = []
+		_install_legacy_systems()
+
+
+func region_count() -> int:
+	return Regions.region_count()
+
+
+func get_region(idx: int) -> Dictionary:
+	var r: Dictionary = Regions.region_rect(self, idx)
+	if r.is_empty():
+		return {}
+	var out: Dictionary = r.duplicate(true)
+	out["population"] = Regions.population_in_region(self, idx).size()
+	out["step_count"] = int(_region_step_counts[idx]) if idx >= 0 and idx < _region_step_counts.size() else 0
+	return out
+
+
+func region_key(idx: int) -> String:
+	var r: Dictionary = Regions.region_rect(self, idx)
+	return String(r.get("key", "")) if not r.is_empty() else ""
+
+
+func region_at_tile(x: int, y: int) -> int:
+	return Regions.region_at_tile(self, x, y)
+
+
+func region_at_point(px: float, py: float) -> int:
+	return Regions.region_at_point(self, px, py)
+
+
+func region_adjacency() -> Array:
+	if world_mode != "big":
+		return []
+	return Regions.region_adjacency(self)
+
+
+func region_path(from_idx: int, to_idx: int) -> Array:
+	if world_mode != "big":
+		return []
+	return Regions.region_path(self, from_idx, to_idx)
+
+
+func persons_in_region(idx: int) -> Array:
+	if world_mode != "big":
+		return []
+	return Regions.population_in_region(self, idx)
+
+
+func person_region(p: Person) -> int:
+	if world_mode != "big":
+		return -1
+	return Regions.region_of_person(self, p)
+
+
+func biome_at(x: int, y: int) -> String:
+	if x < 0 or y < 0 or x >= cols or y >= rows or y >= biome_map.size() or x >= biome_map[y].size():
+		return ""
+	return String(biome_map[y][x])
+
+
+## 大世界生成统计（B1）；legacy 返回空。
+func world_generation_summary() -> Dictionary:
+	if world_mode != "big":
+		return {}
+	var v: Dictionary = WorldGen.validate_world(self)
+	return {"ok": v["ok"], "errors": v["errors"], "stats": v["stats"]}
+
+
+# ------------------------------------------------------------
+# 空间索引（A6，只读派生索引）
+# ------------------------------------------------------------
+
+func spatial_rebuild() -> Dictionary:
+	return Spatial.rebuild(self)
+
+
+func spatial_query_rect(x0: int, y0: int, x1: int, y1: int, ignore_id: int = -1) -> Array:
+	return Spatial.query_rect(self, x0, y0, x1, y1, ignore_id)
+
+
+func spatial_query_radius(cx: int, cy: int, radius: int, ignore_id: int = -1) -> Array:
+	return Spatial.query_radius(self, cx, cy, radius, ignore_id)
+
+
+func spatial_nearest_person(cx: int, cy: int, radius: int = 8, ignore_id: int = -1):
+	return Spatial.nearest_person(self, cx, cy, radius, ignore_id)
+
+
+func spatial_stats() -> Dictionary:
+	return Spatial.stats(self)
+
+
+## I2 基准：开启/读取寻路统计（只记录调用次数与耗时，不改变规则）。
+func start_path_profile() -> void:
+	_profile_paths = true
+	_path_calls = 0
+	_path_usec = 0
+
+
+func stop_path_profile() -> void:
+	_profile_paths = false
+
+
+func get_path_profile() -> Dictionary:
+	return {"calls": _path_calls, "usec": _path_usec}
+
+
+func start_region_profile() -> void:
+	_profile_region = true
+	_region_time_usec = []
+	_region_time_calls = []
+	_dispatch_time_usec = 0
+	_dispatch_calls = 0
+
+
+func get_region_profile() -> Dictionary:
+	return {
+		"region_usec": _region_time_usec.duplicate(),
+		"region_calls": _region_time_calls.duplicate(),
+		"dispatch_usec": _dispatch_time_usec,
+		"dispatch_calls": _dispatch_calls,
+	}
+
+
+func start_core_profile() -> void:
+	_profile_core = true
+	_core_usec = {}
+
+
+func get_core_profile() -> Dictionary:
+	return _core_usec.duplicate()
 
 
 # ------------------------------------------------------------
@@ -643,6 +1009,20 @@ func walk_cost_at(x: int, y: int) -> float:
 	return World.walk_cost_at(self, x, y)
 
 
+## 公开寻路的稳定入口（A6）：指定目标 / 最近食物 / 最近木材。
+## 返回 {"x","y","path"}；不可达返回 {}。大世界走区域图层级搜索，legacy 走原全图 A*。
+func find_path(sx: int, sy: int, gx: int, gy: int) -> Dictionary:
+	return Paths._bfs(self, sx, sy, 0, gx, gy)
+
+
+func find_food_path(sx: int, sy: int) -> Dictionary:
+	return Paths._bfs(self, sx, sy, 1)
+
+
+func find_wood_path(sx: int, sy: int) -> Dictionary:
+	return Paths._bfs(self, sx, sy, 2)
+
+
 func _heap_push(nodes: Array, costs: Array, node: int, cost: int) -> void:
 	Paths._heap_push(self, nodes, costs, node, cost)
 
@@ -870,6 +1250,8 @@ func regrow_wood(dt: float) -> void:
 
 
 func simulate(dt: float) -> void:
+	if _profile_core:
+		_core_usec = {}
 	_scheduler.advance(dt)
 
 
@@ -888,24 +1270,39 @@ func _register_core_systems() -> void:
 
 
 func _core_step_time(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_core else 0
 	sim_time += dt
 	TimeModule.advance(self, dt)
+	if _profile_core:
+		_core_usec["time"] = Time.get_ticks_usec() - t0
 
 
 func _core_step_berries(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_core else 0
 	World.regrow_berries(self, dt)
+	if _profile_core:
+		_core_usec["berries"] = Time.get_ticks_usec() - t0
 
 
 func _core_step_wood(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_core else 0
 	World.regrow_wood(self, dt)
+	if _profile_core:
+		_core_usec["wood"] = Time.get_ticks_usec() - t0
 
 
 func _core_step_knowledge(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_core else 0
 	Technology._advance_knowledge(self, dt)
+	if _profile_core:
+		_core_usec["knowledge"] = Time.get_ticks_usec() - t0
 
 
 func _core_step_research(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_core else 0
 	Technology._advance_research(self, dt)
+	if _profile_core:
+		_core_usec["research"] = Time.get_ticks_usec() - t0
 
 
 func _core_step_population(dt: float) -> void:

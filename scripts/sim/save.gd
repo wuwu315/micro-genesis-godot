@@ -2,19 +2,21 @@ extends RefCounted
 ## 版本化存档/读档模块（P0-Core A4）。
 ##
 ## 格式：
-##   - 文档：{"format": "micro-genesis-sim-save", "version": 1, "content_schema": 1,
+##   - 文档：{"format": "micro-genesis-sim-save", "version": 1/2, "content_schema": 1,
 ##            "world": {cols, rows, tiles}, "time": {...}, "resources": {...}, "ids": {...},
 ##            "houses": [...], "structures": [...], "sites": [...], "persons": [...],
 ##            "logs": [...], "pending_toasts": [...], "rng": {...}, "scheduler": {...}}
+##     version 1 = legacy 48×30（P0-Core 兼容）；version 2 = P0-World 6 区大世界，
+##     额外含 mode/world_seed/world_config/biomes。
 ##   - 文件：UTF-8 JSON；浮点用 {"$float": "8 字节 IEEE754 double 的 base64"}、超 2^53 整数用
 ##     {"$int": "十进制字符串"}、Vector2i 用 {"$vec2i": [x,y]} 包装，避免 JSON
 ##     数字精度丢失；读档时恢复为 int/float/Vector2i。
 ##   - 派生状态（house_map/structure_map/site_map）不入档，读档后由
 ##     rebuild_occupancy() 重建。
 ##
-## 版本策略（详见 docs/03 第 7 节）：
-##   - 当前仅支持 version=1；更高版本拒绝并给出可读原因；
-##   - 旧版本迁移留给 P1 I3：届时在 apply_document 入口按 version 分支迁移；
+## 版本策略（详见 docs/03 第 7 节与 docs/06 §9）：
+##   - 支持 version=1（legacy）与 version=2（P0-World 大世界）；更高版本拒绝；
+##   - 旧版本迁移留给 P1 I3：当前 version 1 与 2 各自直接读取，不做字段迁移；
 ##   - content_schema 必须与当前内容注册表一致，否则拒绝（内容 ID 稳定性由 A2 保证）。
 ##
 ## 读档流程：先完整校验并构造新对象，再替换 Sim 状态（校验失败不污染当前存档状态）。
@@ -30,13 +32,15 @@ const Structure = Entities.Structure
 const Site = Entities.Site
 
 const FORMAT := "micro-genesis-sim-save"
-const VERSION := 1
+const VERSION := 2
+const LEGACY_VERSION := 1
 const SAFE_INT := 9007199254740991
 
 const TOP_KEYS := [
 	"format", "version", "content_schema", "world", "time", "resources", "ids",
 	"houses", "structures", "sites", "persons", "logs", "pending_toasts", "rng", "scheduler",
 ]
+const BIG_KEYS := ["mode", "world_seed", "world_config", "biomes"]
 
 
 # ------------------------------------------------------------
@@ -105,11 +109,11 @@ static func build_document(sim) -> Dictionary:
 			"starve_timer": p.starve_timer, "warned85": p.warned85, "warned100": p.warned100,
 		})
 
-	return {
+	var doc: Dictionary = {
 		"format": FORMAT,
-		"version": VERSION,
+		"version": VERSION if sim.world_mode == "big" else LEGACY_VERSION,
 		"content_schema": Content.SCHEMA_VERSION,
-		"world": {"cols": Cfg.COLS, "rows": Cfg.ROWS, "tiles": tiles_out},
+		"world": {"cols": sim.cols, "rows": sim.rows, "tiles": tiles_out},
 		"time": {"day": sim.day, "tod": sim.tod, "sim_time": sim.sim_time, "terrain_rev": sim.terrain_rev},
 		"resources": {
 			"wood": sim.wood, "stone": sim.stone, "iron": sim.iron, "knowledge": sim.knowledge,
@@ -131,6 +135,12 @@ static func build_document(sim) -> Dictionary:
 		"rng": sim._rngs.to_dict(),
 		"scheduler": sim._scheduler.export_state(),
 	}
+	if sim.world_mode == "big":
+		doc["mode"] = "big"
+		doc["world_seed"] = int(sim.world_seed)
+		doc["world_config"] = sim.world_config.duplicate(true)
+		doc["biomes"] = sim.biome_map.duplicate(true)
+	return doc
 
 
 # ------------------------------------------------------------
@@ -147,13 +157,24 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	var version: int = int(doc["version"])
 	if version > VERSION:
 		return _fail("存档版本 %d 高于当前支持的 %d，无法读取。" % [version, VERSION])
-	if version != VERSION:
-		return _fail("暂不支持从存档版本 %d 迁移（当前 P0 仅支持版本 %d；完整迁移见 I3）。" % [version, VERSION])
+	if version != LEGACY_VERSION and version != VERSION:
+		return _fail("暂不支持从存档版本 %d 迁移（当前支持版本 %d/%d；完整迁移见 I3）。" % [version, LEGACY_VERSION, VERSION])
+	var is_big_save: bool = version >= 2
 	if not doc.has("content_schema") or not _is_int_like(doc.get("content_schema", null)) or int(doc["content_schema"]) != Content.SCHEMA_VERSION:
 		return _fail("存档内容数据版本与当前不一致（存档 %s，当前 %d）。" % [str(doc.get("content_schema", "?")), Content.SCHEMA_VERSION])
 	for key in TOP_KEYS:
 		if not doc.has(key):
 			return _fail("存档缺少字段：%s。" % key)
+	if is_big_save:
+		for key in BIG_KEYS:
+			if not doc.has(key):
+				return _fail("大世界存档缺少字段：%s。" % key)
+		if String(doc.get("mode", "")) != "big":
+			return _fail("存档 mode 必须为 big。")
+		if not (doc["world_config"] is Dictionary) or not (doc["biomes"] is Array):
+			return _fail("大世界存档 world_config/biomes 类型无效。")
+		if not _is_int_like(doc.get("world_seed", null)):
+			return _fail("大世界存档 world_seed 必须为整数。")
 
 	var errors: Array[String] = []
 
@@ -162,17 +183,19 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	var world_v: Variant = doc["world"]
 	if not (world_v is Dictionary):
 		return _fail("存档 world 必须是对象。")
-	if int(world_v.get("cols", -1)) != Cfg.COLS or int(world_v.get("rows", -1)) != Cfg.ROWS:
-		return _fail("存档地图尺寸与当前世界不匹配（需要 %d×%d）。" % [Cfg.COLS, Cfg.ROWS])
+	var expected_cols: int = Cfg.COLS * 3 if is_big_save else Cfg.COLS
+	var expected_rows: int = Cfg.ROWS * 2 if is_big_save else Cfg.ROWS
+	if int(world_v.get("cols", -1)) != expected_cols or int(world_v.get("rows", -1)) != expected_rows:
+		return _fail("存档地图尺寸与当前世界不匹配（需要 %d×%d）。" % [expected_cols, expected_rows])
 	var rows_v: Variant = world_v.get("tiles", null)
-	if not (rows_v is Array) or rows_v.size() != Cfg.ROWS:
+	if not (rows_v is Array) or rows_v.size() != expected_rows:
 		return _fail("存档 world.tiles 行数不匹配。")
-	for y in range(Cfg.ROWS):
+	for y in range(expected_rows):
 		var row_v: Variant = rows_v[y]
-		if not (row_v is Array) or row_v.size() != Cfg.COLS:
+		if not (row_v is Array) or row_v.size() != expected_cols:
 			return _fail("存档 world.tiles 第 %d 行列数不匹配。" % y)
 		var row_new: Array = []
-		for x in range(Cfg.COLS):
+		for x in range(expected_cols):
 			var td: Variant = row_v[x]
 			if not (td is Dictionary):
 				errors.append("world.tiles[%d][%d] 必须是对象" % [y, x])
@@ -197,6 +220,33 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 			t.ore_cap = _read_int(td, "ore_cap", "world.tiles[%d][%d]" % [y, x], errors)
 			row_new.append(t)
 		world_new.append(row_new)
+
+	# --- 大世界附加字段（version>=2）---
+	var world_seed_new: int = 0
+	var world_config_new: Dictionary = {}
+	var biomes_new: Array = []
+	if is_big_save:
+		world_seed_new = int(doc["world_seed"])
+		world_config_new = _normalize_world_config(doc["world_config"])
+		var biomes_v: Array = doc["biomes"]
+		if biomes_v.size() != expected_rows:
+			errors.append("大世界 biomes 行数不匹配")
+		else:
+			for by in range(expected_rows):
+				var brow_v: Variant = biomes_v[by]
+				if not (brow_v is Array) or (brow_v as Array).size() != expected_cols:
+					errors.append("大世界 biomes 第 %d 行列数不匹配" % by)
+					biomes_new.append([])
+					continue
+				var brow_new: Array = []
+				for bx in range(expected_cols):
+					var bv: Variant = (brow_v as Array)[bx]
+					if not (bv is String) or not Content.BIOME_DEFS.has(String(bv)):
+						errors.append("大世界 biomes[%d][%d] 未知群系：%s" % [by, bx, str(bv)])
+						brow_new.append("grassland")
+					else:
+						brow_new.append(String(bv))
+				biomes_new.append(brow_new)
 
 	# --- time / resources / ids ---
 	var time_v: Variant = doc["time"]
@@ -406,6 +456,12 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		var shown: PackedStringArray = PackedStringArray(errors.slice(0, 8))
 		return _fail("存档校验失败：" + "；".join(shown) + (("（共 %d 项）" % errors.size()) if errors.size() > 8 else ""))
 
+	# 先切换运行模式并注册对应系统（legacy 用 core.population，大世界用 region.*），
+	# 再按系统 id 恢复调度器累加器/ticks。
+	if is_big_save:
+		sim._prepare_mode_for_load("big", world_config_new)
+	else:
+		sim._prepare_mode_for_load("legacy")
 	# 先恢复 RNG（失败不改其他状态）；scheduler 状态随后恢复
 	if not sim._rngs.from_dict(doc["rng"]):
 		return _fail("存档 RNG 数据无效。")
@@ -450,8 +506,23 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	sim.name_cursor = name_cursor_new
 	sim.logs = logs_new
 	sim.pending_toasts = toasts_new
+	if is_big_save:
+		sim.world_seed = world_seed_new
+		sim.world_config = world_config_new
+		sim.biome_map = biomes_new
+		sim._region_person_ticks = {}
+		sim._spatial_ready = false
+		sim._spatial_person_buckets = {}
+	else:
+		sim.world_seed = 0
+		sim.world_config = {}
+		sim.biome_map = []
+		sim._region_person_ticks = {}
 
 	sim.rebuild_occupancy()
+	if is_big_save:
+		sim._rebuild_region_tick_lists()
+		sim.spatial_rebuild()
 	return {"ok": true, "reason": ""}
 
 
@@ -570,6 +641,25 @@ static func _b64_to_float(text: String) -> float:
 
 static func _fail(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+static func _normalize_world_config(cfg_v: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if not (cfg_v is Dictionary):
+		return out
+	for k in (cfg_v as Dictionary).keys():
+		out[str(k)] = (cfg_v as Dictionary)[k]
+	for k in ["seed", "population"]:
+		if out.has(k) and _is_int_like(out[k]):
+			out[k] = int(out[k])
+	for k in ["population_hz", "ecology_hz"]:
+		if out.has(k) and _is_number(out[k]):
+			out[k] = float(out[k])
+	if out.has("housing"):
+		out["housing"] = String(out["housing"])
+	if out.has("track_person_ticks"):
+		out["track_person_ticks"] = bool(out["track_person_ticks"])
+	return out
 
 
 static func _is_number(v: Variant) -> bool:

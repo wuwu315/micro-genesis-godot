@@ -14,6 +14,7 @@ const Economy = preload("res://scripts/sim/economy.gd")
 const Technology = preload("res://scripts/sim/technology.gd")
 const TimeModule = preload("res://scripts/sim/time.gd")
 const Events = preload("res://scripts/sim/events.gd")
+const Spatial = preload("res://scripts/sim/spatial_index.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -175,12 +176,14 @@ static func avg_hunger(sim) -> float:
 
 static func person_tile(sim, p: Person) -> Vector2i:
 	return Vector2i(
-		clampi(int(floor(p.px / Cfg.TILE)), 0, Cfg.COLS - 1),
-		clampi(int(floor(p.py / Cfg.TILE)), 0, Cfg.ROWS - 1)
+		clampi(int(floor(p.px / Cfg.TILE)), 0, sim.cols - 1),
+		clampi(int(floor(p.py / Cfg.TILE)), 0, sim.rows - 1)
 	)
 
 
 static func person_at_tile(sim, x: int, y: int, ignore_id: int = -1) -> Person:
+	if sim.world_mode == "big":
+		return Spatial.person_at_tile(sim, x, y, ignore_id)
 	for p in sim.persons:
 		if p.alive and p.id != ignore_id and person_tile(sim, p).x == x and person_tile(sim, p).y == y:
 			return p
@@ -383,7 +386,7 @@ static func _try_claim_empty_house(sim, p: Person) -> bool:
 
 
 static func _is_site_spot_free(sim, hx: int, hy: int) -> bool:
-	if hx < 0 or hy < 0 or hx + 2 >= Cfg.COLS or hy + 3 >= Cfg.ROWS:
+	if hx < 0 or hy < 0 or hx + 2 >= sim.cols or hy + 3 >= sim.rows:
 		return false
 	var wx = hx + 1
 	var wy = hy + 3
@@ -393,7 +396,7 @@ static func _is_site_spot_free(sim, hx: int, hy: int) -> bool:
 		return false
 	for yy in range(hy, hy + 3):
 		for xx in range(hx, hx + 3):
-			var idx = yy * Cfg.COLS + xx
+			var idx = yy * sim.cols + xx
 			if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
 				return false
 			var t: Tile = sim.world[yy][xx]
@@ -421,8 +424,23 @@ static func _try_start_new_site(sim, p: Person, kind: String = "house") -> bool:
 	var start = person_tile(sim, p)
 	var candidates: Array[Dictionary] = []
 
-	for hy in range(0, Cfg.ROWS - 3):
-		for hx in range(0, Cfg.COLS - 2):
+	# 大世界：社区工程只在个体当前区域内选址（避免 500 人时每次全图 144×60
+	# 扫描 + 80 次 BFS 的峰值）；legacy v1 仍全图选址，行为不变。
+	var hy_min: int = 0
+	var hy_max: int = sim.rows - 4
+	var hx_min: int = 0
+	var hx_max: int = sim.cols - 3
+	if sim.world_mode == "big":
+		var ridx: int = sim.person_region(p)
+		if ridx >= 0:
+			var rect: Dictionary = sim.get_region(ridx)
+			if not rect.is_empty():
+				hx_min = int(rect["x0"])
+				hx_max = int(rect["x1"]) - 2
+				hy_min = int(rect["y0"])
+				hy_max = int(rect["y1"]) - 3
+	for hy in range(hy_min, hy_max + 1):
+		for hx in range(hx_min, hx_max + 1):
 			if not _is_site_spot_free(sim, hx, hy):
 				continue
 			var wx = hx + 1
@@ -508,11 +526,11 @@ static func _find_ore_job(sim, p: Person, mines: Array, kind: String) -> Diction
 	var candidates: Array[Dictionary] = []
 	var seen: Dictionary = {}
 	for mine in mines:
-		for ty in range(maxi(0, mine.hy + 1 - Cfg.MINE_RANGE), mini(Cfg.ROWS - 1, mine.hy + 1 + Cfg.MINE_RANGE) + 1):
-			for tx in range(maxi(0, mine.hx + 1 - Cfg.MINE_RANGE), mini(Cfg.COLS - 1, mine.hx + 1 + Cfg.MINE_RANGE) + 1):
+		for ty in range(maxi(0, mine.hy + 1 - Cfg.MINE_RANGE), mini(sim.rows - 1, mine.hy + 1 + Cfg.MINE_RANGE) + 1):
+			for tx in range(maxi(0, mine.hx + 1 - Cfg.MINE_RANGE), mini(sim.cols - 1, mine.hx + 1 + Cfg.MINE_RANGE) + 1):
 				if not Economy._in_mine_range(sim, mine, tx, ty):
 					continue
-				var key = ty * Cfg.COLS + tx
+				var key = ty * sim.cols + tx
 				if seen.has(key):
 					continue
 				var t: Tile = sim.world[ty][tx]
@@ -774,8 +792,8 @@ static func _enter_home(sim, p: Person, house: House, quiet: bool = false) -> vo
 	if house == null or house.owner_id != p.id:
 		reset_to_idle(sim, p, 0.05)
 		return
-	var px = clampi(house.hx + 1, 0, Cfg.COLS - 1)
-	var py = clampi(house.hy + 3, 0, Cfg.ROWS - 1)
+	var px = clampi(house.hx + 1, 0, sim.cols - 1)
+	var py = clampi(house.hy + 3, 0, sim.rows - 1)
 	p.px = float(px) * Cfg.TILE + Cfg.TILE * 0.5
 	p.py = float(py) * Cfg.TILE + Cfg.TILE * 0.5
 	p.inside = true
@@ -812,8 +830,8 @@ static func _start_wander(sim, p: Person) -> void:
 	for attempt in range(8):
 		var radius = 2 + int(floor(sim.rng.randf() * 6.0))
 		var angle = sim.rng.randf() * TAU
-		var tx = clampi(int(round(float(center.x) + cos(angle) * float(radius))), 0, Cfg.COLS - 1)
-		var ty = clampi(int(round(float(center.y) + sin(angle) * float(radius) * 0.8)), 0, Cfg.ROWS - 1)
+		var tx = clampi(int(round(float(center.x) + cos(angle) * float(radius))), 0, sim.cols - 1)
+		var ty = clampi(int(round(float(center.y) + sin(angle) * float(radius) * 0.8)), 0, sim.rows - 1)
 		if tx == start.x and ty == start.y:
 			continue
 		if not World.can_walk(sim, tx, ty):
@@ -1438,7 +1456,7 @@ static func spawn_person_at_tile(sim, cx: int, cy: int) -> Dictionary:
 		return {"ok": false, "reason": "这里超出了世界边界。"}
 	if sim.world[cy][cx].terrain == "water":
 		return {"ok": false, "reason": "居民没法站在水里，换一块陆地吧。"}
-	var idx = cy * Cfg.COLS + cx
+	var idx = cy * sim.cols + cx
 	if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
 		return {"ok": false, "reason": "这里被房屋、仓库、知识塔、矿场或工地占着，换一块空地吧。"}
 	var spot = World._find_nearest_free_tile(sim, cx, cy)

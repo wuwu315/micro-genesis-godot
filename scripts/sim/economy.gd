@@ -143,8 +143,8 @@ static func _in_mine_range(sim, mine: Structure, x: int, y: int) -> bool:
 static func _ore_near_spot(sim, hx: int, hy: int, kind: String = "") -> bool:
 	var cx = hx + 1
 	var cy = hy + 1
-	for ty in range(maxi(0, cy - Cfg.MINE_RANGE), mini(Cfg.ROWS - 1, cy + Cfg.MINE_RANGE) + 1):
-		for tx in range(maxi(0, cx - Cfg.MINE_RANGE), mini(Cfg.COLS - 1, cx + Cfg.MINE_RANGE) + 1):
+	for ty in range(maxi(0, cy - Cfg.MINE_RANGE), mini(sim.rows - 1, cy + Cfg.MINE_RANGE) + 1):
+		for tx in range(maxi(0, cx - Cfg.MINE_RANGE), mini(sim.cols - 1, cx + Cfg.MINE_RANGE) + 1):
 			var t: Tile = sim.world[ty][tx]
 			if t.terrain == "mountain" and t.ore > 0 and (kind == "" or t.ore_kind == kind):
 				return true
@@ -155,8 +155,8 @@ static func mine_ore_summary(sim, mine: Structure) -> Dictionary:
 	var out = {"stone_tiles": 0, "iron_tiles": 0, "stone": 0, "iron": 0}
 	if mine == null:
 		return out
-	for ty in range(maxi(0, mine.hy + 1 - Cfg.MINE_RANGE), mini(Cfg.ROWS - 1, mine.hy + 1 + Cfg.MINE_RANGE) + 1):
-		for tx in range(maxi(0, mine.hx + 1 - Cfg.MINE_RANGE), mini(Cfg.COLS - 1, mine.hx + 1 + Cfg.MINE_RANGE) + 1):
+	for ty in range(maxi(0, mine.hy + 1 - Cfg.MINE_RANGE), mini(sim.rows - 1, mine.hy + 1 + Cfg.MINE_RANGE) + 1):
+		for tx in range(maxi(0, mine.hx + 1 - Cfg.MINE_RANGE), mini(sim.cols - 1, mine.hx + 1 + Cfg.MINE_RANGE) + 1):
 			if not _in_mine_range(sim, mine, tx, ty):
 				continue
 			var t: Tile = sim.world[ty][tx]
