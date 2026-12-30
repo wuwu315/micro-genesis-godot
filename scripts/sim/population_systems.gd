@@ -2336,14 +2336,17 @@ static func update_work(sim, p, dt: float) -> void:
 			if p.work_timer > 0.0:
 				return
 			var sidf: int = int(p.settlement_id)
-			if _item_count(sim, sidf, "berries") >= int(_need("berry_storage_cap", 2400.0)):
+			var cap_f: int = int(_need("berry_storage_cap", 2400.0))
+			var take: int = mini(int(_work_cfg("forage_yield", 1.0)), tf2.berries)
+			take = mini(take, maxi(0, cap_f - _item_count(sim, sidf, "berries")))
+			if take <= 0:
 				_block_work(sim, p, "浆果库已满")
 				return
-			tf2.berries -= 1
-			sim.total_berries = maxi(0, sim.total_berries - 1)
-			_add_item(sim, sidf, "berries", 1)
-			_add_stat(sim, "berries_foraged", 1.0)
-			_inc_counter(sim, "berries_foraged")
+			tf2.berries -= take
+			sim.total_berries = maxi(0, sim.total_berries - take)
+			_add_item(sim, sidf, "berries", take)
+			_add_stat(sim, "berries_foraged", float(take))
+			_inc_counter(sim, "berries_foraged", take)
 			_gain_skill(sim, p, String(jdef.get("skill", "gathering")), 0.5)
 			p.work_blocked = ""
 			Population.reset_to_idle(sim, p, 0.05)

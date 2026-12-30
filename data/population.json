@@ -59,7 +59,8 @@
     "health_min": 20.0,
     "elder_speed_mult": 0.75,
     "tool_bonus_per_tool": 0.005,
-    "tool_bonus_max": 0.10
+    "tool_bonus_max": 0.10,
+    "forage_yield": 2
   },
   "items": {
     "plank": {

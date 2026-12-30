@@ -1696,6 +1696,7 @@ static func _normalize_population(data: Variant) -> Dictionary:
 			["carry_wood", 1.0, 100.0], ["chop_seconds", 0.01, 1000.0], ["work_retry_seconds", 0.01, 1000.0],
 			["skill_max", 1.0, 100.0], ["skill_gain_per_batch", 0.0, 10.0], ["health_min", 0.0, 100.0],
 			["elder_speed_mult", 0.01, 1.0], ["tool_bonus_per_tool", 0.0, 1.0], ["tool_bonus_max", 0.0, 1.0],
+			["forage_yield", 1.0, 100.0],
 		]:
 			work_out[String(spec[0])] = _eco_num(w, String(spec[0]), "work", errors, float(spec[1]), float(spec[2]))
 	out["work"] = work_out
