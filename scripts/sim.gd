@@ -462,6 +462,9 @@ func create_settlement(opts: Dictionary = {}) -> Dictionary:
 	var res: Dictionary = FactionModule.create_settlement(self, opts)
 	if eco_track:
 		Ecology.external_end(self, "聚落初始库存/新聚落", false)
+		# E-R2-1：仅在新建成功时显式建立 0.0 食物账户；只读与失败路径绝不惰性建键。
+		if bool(res.get("ok", false)):
+			Ecology.ensure_settlement_account(self, int(res.get("id", -1)))
 	return res
 
 

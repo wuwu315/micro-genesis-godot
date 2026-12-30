@@ -90,6 +90,7 @@ func _init() -> void:
 	_test_enable_and_isolation()
 	_test_initial_state()
 	_test_accounts_external_work()
+	_test_food_account_atomicity()
 	_test_heating()
 	_test_seasonal()
 	_test_disturbance_succession()
@@ -367,6 +368,73 @@ func _test_accounts_external_work() -> void:
 	var before_fish: float = float(sim.ecology_region_state(rfish)["fish"])
 	check("无效工作/区域/数量被拒绝且不改变状态", not bool(sim.ecology_work(1, "dance", rfish, 1.0).get("ok", true)) and not bool(sim.ecology_work(1, "fish", 99, 1.0).get("ok", true)) and not bool(sim.ecology_work(9999, "fish", rfish, 1.0).get("ok", true)) and not bool(sim.ecology_work(1, "fish", rfish, 0.0).get("ok", true)) and float(sim.ecology_region_state(rfish)["fish"]) == before_fish and sim.ecology_ledger_check()["ok"])
 	check("负/零消耗被拒绝", not bool(sim.ecology_consume_food(1, -1.0).get("ok", true)) and not bool(sim.ecology_consume_food(9999, 1.0).get("ok", true)))
+
+
+# ------------------------------------------------------------
+# E-R2-1：food 账户只读/失败原子性（新聚落/无账户）
+# ------------------------------------------------------------
+
+func _test_food_account_atomicity() -> void:
+	print("[food account atomicity E-R2-1]")
+	var sim = _make_eco(12, 1.0)
+	var cf: Dictionary = sim.create_faction({"name": "E-R2-1 势力"})
+	var cs: Dictionary = sim.create_settlement({"faction_id": int(cf.get("id", 0)), "region_id": 5, "name": "E-R2-1 聚落", "wood": 0, "stone": 0, "iron": 0})
+	var sid: int = int(cs.get("id", -1))
+	var by: Dictionary = sim.ecology_state["food"]["by_settlement"]
+	check("新建聚落（成功）显式建 0.0 食物账户且账本守恒", bool(cs.get("ok", false)) and by.has(sid) and float(by[sid]) == 0.0 and sim.ecology_ledger_check()["ok"], str(cs))
+	# 1) 已有 0.0 账户：所有只读 API 不改签名
+	var sig0: String = _signature(sim)
+	var fs0: float = sim.ecology_food_stock(sid)
+	var fa0: Dictionary = sim.ecology_food_available(sid)
+	var ss0: Dictionary = sim.ecology_stock_summary()
+	var wo0: Array = sim.ecology_work_options(sid)
+	check("只读 food_stock/food_available/stock_summary/options 不改状态", fs0 == 0.0 and float(fa0.get("food_stock", -1.0)) == 0.0 and ss0["settlements"].has(sid) and wo0.is_empty() and _signature(sim) == sig0)
+	# 2) 账户不存在（旧档/直接 FactionModule 路径）：只读返回 0 且不创建键
+	by.erase(sid)
+	var sig1: String = _signature(sim)
+	var fs1: float = sim.ecology_food_stock(sid)
+	var fa1: Dictionary = sim.ecology_food_available(sid)
+	var _ss1: Dictionary = sim.ecology_stock_summary()
+	check("无账户时只读 food_stock/food_available/stock_summary 返回 0 且不创建键/不改签名", fs1 == 0.0 and float(fa1.get("food_stock", -1.0)) == 0.0 and not by.has(sid) and _signature(sim) == sig1)
+	# 3) 失败 work / consume 不创建账户、不改签名
+	var member = null
+	for p in sim.persons:
+		if p.alive and sim.region_at_point(p.px, p.py) == 5:
+			member = p
+			break
+	check("E-R2-1 夹具：region5 有可分配成员", member != null)
+	if member == null:
+		return
+	var ar: Dictionary = sim.assign_person_to_settlement(member, sid)
+	by.erase(sid)
+	check("成员分配到新聚落成功", bool(ar.get("ok", false)))
+	var sig2: String = _signature(sim)
+	var wfail: Dictionary = sim.ecology_work(sid, "hunt", 5, 0.5)
+	check("失败 work（effort<1 → 0 头）不创建账户/不改签名", not bool(wfail.get("ok", true)) and not by.has(sid) and _signature(sim) == sig2, str(wfail))
+	var cfail: Dictionary = sim.ecology_consume_food(sid, 1.0)
+	check("失败 consume（无库存）不创建账户/不改签名", not bool(cfail.get("ok", true)) and not by.has(sid) and _signature(sim) == sig2, str(cfail))
+	# 4) 成功 work 创建账户并入账
+	var wok: Dictionary = sim.ecology_work(sid, "hunt", 5, 1.0)
+	check("成功 work 创建账户、食物入账、账本守恒", bool(wok.get("ok", false)) and by.has(sid) and float(by[sid]) == 5.0 and sim.ecology_food_stock(sid) == 5.0 and sim.ecology_ledger_check()["ok"], str(wok))
+	var sig3: String = _signature(sim)
+	var cfail2: Dictionary = sim.ecology_consume_food(sid, 0.0)
+	check("成功账户上失败 consume（amount=0）不改状态/签名", not bool(cfail2.get("ok", true)) and _signature(sim) == sig3 and float(by[sid]) == 5.0)
+	var cok: Dictionary = sim.ecology_consume_food(sid, 2.0)
+	check("成功 consume 扣减账户并守恒", bool(cok.get("ok", false)) and float(by[sid]) == 3.0 and sim.ecology_food_stock(sid) == 3.0 and sim.ecology_ledger_check()["ok"], str(cok))
+	# 5) 成功 raise 只增家畜，也建立 0.0 账户；不增加食物
+	var cf2: Dictionary = sim.create_faction({"name": "E-R2-1 势力B"})
+	var cs2: Dictionary = sim.create_settlement({"faction_id": int(cf2.get("id", 0)), "name": "E-R2-1 聚落B"})
+	var sid2: int = int(cs2.get("id", -1))
+	var member2 = null
+	for p in sim.persons:
+		if p.alive and int(p.settlement_id) == 1 and sim.region_at_point(p.px, p.py) == 5:
+			member2 = p
+			break
+	if member2 != null:
+		sim.assign_person_to_settlement(member2, sid2)
+	by.erase(sid2)
+	var rok: Dictionary = sim.ecology_work(sid2, "raise", 5, 1.0)
+	check("成功 raise（只增家畜）也创建 0.0 账户/不改食物数量/账本守恒", member2 != null and bool(rok.get("ok", false)) and by.has(sid2) and float(by[sid2]) == 0.0 and sim.ecology_ledger_check()["ok"], str(rok))
 
 
 # ------------------------------------------------------------

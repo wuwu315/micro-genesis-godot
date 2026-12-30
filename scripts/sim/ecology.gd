@@ -419,7 +419,7 @@ static func food_stock(sim, settlement_id: int = -1) -> float:
 	var sid: int = settlement_id
 	if sid < 0:
 		sid = int(sim.default_settlement_id)
-	_ensure_food_account(sim, sid)
+	# 只读：账户不存在时返回 0，不创建/不修改 by_settlement（E-R2-1）。
 	return float(sim.ecology_state["food"]["by_settlement"].get(sid, 0.0))
 
 
@@ -581,7 +581,6 @@ static func work(sim, settlement_id: int, work_type: String, region_idx: int = -
 	if reg < 0:
 		return {"ok": false, "reason": "该聚落没有位于任何区域的成员，无法执行生态工作。", "work_type": work_type}
 	var r: Dictionary = ec["regions"][reg]
-	_ensure_food_account(sim, settlement_id)
 	var heads: int = 0
 	var food_yield: float = 0.0
 	var fish_cfg: Dictionary = Content.ECOLOGY["species"]["fish"]
@@ -632,6 +631,8 @@ static func work(sim, settlement_id: int, work_type: String, region_idx: int = -
 		_add_flow(ec, "animal_food", "livestock", food_yield)
 		ec["stats"]["livestock_slaughtered"] = float(ec["stats"].get("livestock_slaughtered", 0.0)) + float(heads)
 	# 收成进入聚落食物账户：animal_food 内部转移（捕猎/捕捞/屠宰），或 births 已入账（养殖）。
+	# 账户只在成功写入路径创建/修改（E-R2-1）；所有校验与 heads 计算已在上方完成，失败路径未改任何状态。
+	ensure_settlement_account(sim, settlement_id)
 	if work_type != "raise":
 		ec["food"]["by_settlement"][settlement_id] = float(ec["food"]["by_settlement"].get(settlement_id, 0.0)) + food_yield
 	_refresh_species_region_fields(sim, ec)
@@ -652,7 +653,7 @@ static func consume_food(sim, settlement_id: int = -1, amount: float = 1.0) -> D
 	if is_nan(amount) or is_inf(amount) or amount <= 0.0:
 		return {"ok": false, "reason": "amount 必须为正数。", "consumed": 0.0, "remaining": food_stock(sim, sid)}
 	var ec: Dictionary = sim.ecology_state
-	_ensure_food_account(sim, sid)
+	# 只读检查库存；不存在账户/库存为 0 时失败且不创建账户（E-R2-1）。
 	var stock: float = float(ec["food"]["by_settlement"].get(sid, 0.0))
 	var consumed: float = minf(stock, amount)
 	if consumed <= 0.0:
@@ -2270,8 +2271,12 @@ static func _update_ledger_checks(ec: Dictionary) -> void:
 		l["check_ok"] = absf(residual) <= 0.0005
 
 
-static func _ensure_food_account(sim, sid: int) -> void:
+## 仅在成功写入路径（Sim.create_settlement 包装层的成功新建、ecology_work 成功）调用；
+## 只读/失败路径绝不调用，账户不存在时保持不存在（E-R2-1）。
+static func ensure_settlement_account(sim, sid: int) -> void:
 	if not is_active(sim):
+		return
+	if not sim.settlements.has(sid):
 		return
 	var by_sid: Dictionary = sim.ecology_state["food"]["by_settlement"]
 	if not by_sid.has(sid):
