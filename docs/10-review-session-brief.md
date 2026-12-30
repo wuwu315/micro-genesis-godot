@@ -17,7 +17,7 @@
 | P0-Core | **已验收** | `p0-core` tag = `bee3c52`；契约 v0.2；报告 [04](04-p0-core-report.md)；206+131+126 回归保持 |
 | P0-World | **已验收** | `p0-world` tag = `8867bdb`；接口 §13；报告 [06](06-p0-world-report.md)；`test_world` 97、500 人/6 区基准 |
 | **P0-Data** | **已验收（2026-12-30，R0 通过）** | 分支 `p0/data`；代码 `7bffd06`（`p0d-f1r2-fix`）+ 报告 `7484e2f` v1.2 + 审核/验收提交；`p0-data` tag 已创建；760/0；见 [08](08-p0-data-report.md)、[09](09-p0-data-review.md) §9 |
-| P1 | 可并行做**不依赖 F1/E1** 的 H1/H2/C1/C2；E2/D2/F1 接入等 R0 通过 | P1 任务包尚未建立/派发；审核会话不提前发明验收标准 |
+| P1 | **可全面开始**：P1 四份文档（11–14）就绪；H1/H2 先行、Eco/Pop 接口冻结后并行；E2/D2/F1 已放行 | 等 P1 首批交付与报告后进入 R1；审核会话不提前发明验收标准 |
 | 大世界表现 | **仅数据/模拟层，无 UI 画面** | `configure_big_world`；`main.gd` 仍 legacy 48×30；H1/H2 属 P1 |
 | 已知遗留风险 | 黄金轨迹未复现（P0-Core 临时脚本已删）；storehouse 选址/寻路最坏峰值 68–282ms | 见 [06](06-p0-world-report.md) §7/§10；不因 R0 重开，除非回归/新证据 |
 
@@ -85,7 +85,7 @@
 | [README.md](../README.md) | v1/当前可玩行为、测试/结构/已知边界 |
 | 实现侧代码（只读） | 当前重点：`scripts/sim/faction.gd`、`scripts/sim/save.gd`、`scripts/sim.gd`、`tests/test_faction.gd`、`data/races.json`；P0-Core/P0-World 模块按需 |
 | 实现侧测试/基准 | `tests/test_sim.gd`、`test_core.gd`、`test_world.gd`、`test_faction.gd`、`test_data.gd`、`test_ui.gd`、`bench_world.gd` |
-| P1 任务包（未建立） | P1 brief/report 建立后追加；审核会话不提前发明 P1 验收标准 |
+| [docs/11-p1-brief.md](11-p1-brief.md)、[docs/12-p1-observer-brief.md](12-p1-observer-brief.md)、[docs/13-p1-eco-brief.md](13-p1-eco-brief.md)、[docs/14-p1-pop-brief.md](14-p1-pop-brief.md) | P1 总任务 + Observer/Eco/Pop 工作文档；审核按 §P1 验收/R1–R3；report 在首批交付后由 Lead 分配 |
 
 ### 4.2 审核记录/输出
 
@@ -147,12 +147,12 @@
 | 审核 | 触发 | 重点 | 状态 |
 | --- | --- | --- | --- |
 | **R0 P0-Data F1-R2 复审 + 最终验收** | P0-Data 已提交 F1-R2 修复（`7bffd06`/报告 v1.2） | F1-R2 原子性；760+ 回归；F1-R1；`p0-data` tag/§14 addendum | **已完成（2026-12-30 通过）**；记录见 `docs/09` §9 |
-| R1 P1 首批（H1/H2/C1/C2 等） | P1 任务包 + 首个交付 | 大世界可读性/地图模式/生态小原型；不破坏 legacy/760 基线；契约/存档；性能 | 待 P1 brief/report |
+| R1 P1 首批（H1/H2/C1/C2 等） | P1 首批交付（P1 文档 11–14 已就绪） | 大世界可读性/地图模式/生态小原型；不破坏 legacy/760 基线；契约/存档；性能 | 待 P1 首批交付/报告 |
 | R2 P1 生态/个体等阶段 | 各 P1 交付 | 生态循环/个体生命周期/工作/三族差异/最小动物/可观察性；500 人预算复测 | 未开始 |
 | R3 P1 最终验收 | P1 完成 | 设计纲要 §10 全部验收；P1 tag；P2 放行 | 未开始 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
 
-**审核会话不提前给 P1/P2 定验收标准**；P1 brief/report 出来后按 R1/R2 任务包审核。P1 的 H1/H2/C1/C2 可先于 R0 完成，但 E2/D2/F1 接入需 R0 通过。
+**审核会话不提前给 P1/P2 定验收标准**；P1 briefs（11–14）已就绪，首批交付/报告出来后按 R1/R2 审核。P0-Data 已验收，E2/D2/F1 已放行；P1 可按总任务/三份工作文档开工。
 
 ## 8. 审核记录模板（写入 docs/09 或新 review 文件）
 
