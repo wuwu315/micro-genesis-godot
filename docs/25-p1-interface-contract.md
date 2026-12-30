@@ -1,6 +1,6 @@
 # P1 接口契约整合（P1 Total Interface Contract / Handoff Index）v1.0（docs/25）
 
-> 日期：2026-12-30 ｜ 状态：**已提交（集成交付；非冻结契约）**（`p1/integration` 代码基线 **`d99a691`**；其后 docs 收尾提交仅改文档/索引，不改代码）——P1 集成交付的整合/索引/交接文档，由 P1-Integration（`p1-lead`）维护。**Eco/Pop 的冻结规范仍是 [docs/17](17-p1-eco-interface-addendum.md) v1.0-frozen 与 [docs/20](20-p1-pop-interface-addendum.md) v1.0-frozen，P0 规范仍是 [docs/03](03-p0-core-interface-contract.md)**；本文件不改写、不替代它们，也不是最终验收：不创建 `p1` tag、不合并 `main`（待 R2 综合/R3）。
+> 日期：2026-12-30 ｜ 状态：**集成交付审核通过（PASS，2026-12-30，[docs/26](26-p1-lead-review.md)）；非冻结契约**（`p1/integration` 代码基线 **`d99a691`**；其后 docs 收尾提交仅改文档/索引，不改代码）——P1 集成交付的整合/索引/交接文档，由 P1-Integration（`p1-lead`）维护。**Eco/Pop 的冻结规范仍是 [docs/17](17-p1-eco-interface-addendum.md) v1.0-frozen 与 [docs/20](20-p1-pop-interface-addendum.md) v1.0-frozen，P0 规范仍是 [docs/03](03-p0-core-interface-contract.md)**；本文件不改写、不替代它们，也不是最终验收：不创建 `p1` tag、不合并 `main`（待 R2 综合/R3）。
 > 性质：**整合/索引/交接文档**——不重写、不改写任何已冻结条款；Eco/Pop/P0 的规范文本以原件为准，本文件只做交叉引用、一致性说明、版本/I3 状态与交接索引。冲突时以源文档冻结原文为准；本文件 §10.3 记录已知历史表述偏差，不改原文。
 > 依据：[P1 总任务](11-p1-brief.md) ｜ [P0-Core 契约](03-p0-core-interface-contract.md)（含 §13 P0-World、§14 P0-Data）｜ [Eco 接口 docs/17](17-p1-eco-interface-addendum.md)（v1.0-frozen）｜ [Pop 接口 docs/20](20-p1-pop-interface-addendum.md)（v1.0-frozen）｜ [Observer 报告 docs/15](15-p1-observer-report.md) / [R1 审核 docs/16](16-p1-observer-review.md)（`p1/observer`，R1 通过）｜ [docs/22 §4 Lead 决定](22-p1-pop-review.md) ｜ [docs/23 集成工作文档](23-p1-lead-brief.md) ｜ docs/18/19/21 证据。
 > 代码基线：`p1/integration` 代码提交 = **`d99a691`**（I3 提交；docs 收尾提交后 HEAD 前进，代码不变）← `a85d168`（Observer 缺失 `.uid` 补齐）← `77ce3a9`（合并提交：`3ac330c`（`p1/pop`，含 Eco+Pop）+ `01cbaf0`（`p1/observer`，tag `p1-observer-r1`））← `3ac330c`。`77ce3a9` 相对 `3ac330c` 的 `scripts/sim/**` 零改动（仅 main.gd/observer_ui.gd/tests/docs 进入）；`a85d168` 仅补 observer `.uid`；`d99a691` 仅加性修改 `scripts/sim/save.gd`、`scripts/sim.gd`，新增 `tests/test_legacy_migration.gd(+.uid)` 与 README I3 小节；docs/15/16 已在集成树。本文符号/行为已按 `d99a691` 工作树复核（`scripts/sim.gd`、`scripts/sim/save.gd`、`scripts/sim/ecology.gd`、`scripts/sim/population_systems.gd`、`scripts/sim/time.gd`、`scripts/sim/content_registry.gd`、`scripts/sim/rng_streams.gd`、`scripts/ui/observer_ui.gd`、`scripts/main.gd`）。I3 已由 Lead 批准并实现（§7）。
@@ -18,7 +18,7 @@
 | [docs/15](15-p1-observer-report.md) / [docs/16](16-p1-observer-review.md) | Observer：H1/H2（R1） | R1 通过（tag `p1-observer-r1`） | Observer 只读、`register_mode`、H2 约束与交接依据；H3/A7/J1 未开始 |
 | [docs/11](11-p1-brief.md) | P1 范围/验收/里程碑 | 有效 | P1 验收项与 I3 任务归属；其“v1→v4”概括表述按 §7 约束理解 |
 | [docs/22 §4](22-p1-pop-review.md) | Pop 开放项 Lead 决定 | 生效 | 关闭/接受项（P-R2-1～P-R2-8 与 1–13 条决定，见 §9） |
-| [docs/23](23-p1-lead-brief.md) | p1-lead 集成/合并/I3/交接 | 进行中 | 集成步骤、已知风险、给 Observer/审核的输入 |
+| [docs/23](23-p1-lead-brief.md) | p1-lead 集成/合并/I3/交接 | 已执行；集成交付通过（docs/26） | 集成步骤、已知风险、给 Observer/审核的输入 |
 | docs/18、19、21、22 §2–§3 | 报告/审核/数值证据 | 证据 | 只引用，不重写；已知限制见 §10.2 |
 
 ### 1.2 优先级（按层）与解释规则

@@ -1,6 +1,6 @@
 # P1-Lead 集成报告（P1-Integration）v1.0
 
-> 日期：2026-12-30 ｜ 分支：**`p1/integration`** ｜ 状态：**集成完成（M0–M4）——待 `p1-observer` 完成入口启用 Eco+Pop / H2 深化 / H3 / A7 / J1，随后 R2 综合 → R3 最终验收**
+> 日期：2026-12-30 ｜ 分支：**`p1/integration`** ｜ 状态：**集成交付审核通过（docs/26，PASS；M0–M4 验收）——待 `p1-observer` 完成入口启用 Eco+Pop / H2 深化 / H3 / A7 / J1，随后 R2 综合 → R3 最终验收**
 > 角色：`p1-lead`（P1-Integration 集成会话）：合并、共享 hook/接口契约整合、I3 迁移、合并回归/基准/长跑与交接；**不是第二个实现会话，不做 R3 最终验收**。
 > 依据：[docs/23 集成工作文档](23-p1-lead-brief.md) ｜ [P1 总任务](11-p1-brief.md) ｜ [P0 契约](03-p0-core-interface-contract.md) ｜ [Eco docs/17](17-p1-eco-interface-addendum.md)（v1.0-frozen）/ [docs/18](18-p1-eco-report.md) / [docs/19](19-p1-eco-review.md) ｜ [Pop docs/20](20-p1-pop-interface-addendum.md)（v1.0-frozen）/ [docs/21](21-p1-pop-report.md) / [docs/22](22-p1-pop-review.md) ｜ [Observer docs/15](15-p1-observer-report.md) / [docs/16](16-p1-observer-review.md)（R1）｜ 契约整合 [docs/25](25-p1-interface-contract.md)。
 
@@ -339,3 +339,10 @@ Save.migrate_document(scratch, doc: Dictionary, options: Dictionary = {}) -> Dic
 - **未创建 `p1` tag**；**未合并 `main`**（`main` 仍 `e9dde08`）；未移动/重写任何既有 tag（`p0-core`/`p0-world`/`p0-data`/`p1-observer-r1` 等指向不变）。
 - 本报告与 docs/25 为**集成交付/交接**，不是 R2 综合或 R3 最终验收结论；`p1` tag 仅在 R3 通过后由审核会话/Lead 创建。
 - 集成交付物：`p1/integration`（合并提交 `77ce3a9` + `.uid` `a85d168` + I3 `d99a691` + docs 收尾）、docs/24、docs/25、I3 迁移 API/测试、合并回归/基准/长跑证据、状态同步与给 `p1-observer`/审核会话的交接。
+
+## 16. 审核状态（2026-12-30）
+
+- **集成交付审核通过（PASS）**：审核记录见 [docs/26](26-p1-lead-review.md)。独立复跑 **1226/0**（P0 760 + Eco 154 + Pop 129 + I3 132 + UI big 51）；独立探针 **43/43**；`bench_population` 1/3 势力、`bench_ecology`、`bench_world`、`bench_ui`（最低 79.2 FPS）均复核通过。提交图、保护路径、I3 默认不迁移/不自动启 Eco/Pop、v4 不改写、坏档不污染与 v4 Eco-only→Pop 路线均经独立复核。
+- **按用户要求本轮未复跑 2 年长跑**：只核对了 Lead 的既有工件（D201 496 人、96/0、mean 4.7011ms），不将其计为本轮独立长跑结论；R2/R3 仍需在最终 `p1-observer` HEAD 上复跑并复测启用 Eco+Pop 的 UI 60 FPS。
+- **三项 Minor 文档勘误（不阻塞）**：docs/26 §6 记录（R-INT-1：`d99a691` 的变更行数以 `git numstat` 为准：save.gd +206/−20、sim.gd +51/−4、新测试 +662；本文件 §2.2 的 +575/+202/−24/+52/−3 为误记；docs/25 §7.4 同）；R-INT-2：`_complete_site` 清地归因由 R2-Pop 独立探针覆盖，不是 `test_population` 的显式断言（代码未改、功能已确认）；R-INT-3：本文件 §2.1 的“main 不是集成祖先”断言写反——审核时 `git merge-base --is-ancestor main HEAD` 退出码 0，main 实为祖先；但 main tip 仍 `e9dde08`、未 fast-forward/合入集成，交付边界“未合并 main”仍成立。本文件正文不改写；审核以 docs/26 为准。
+- **仍待完成**：`p1-observer` 入口启用 Eco+Pop/H2 深化/H3/A7/J1；R2 综合；R3 最终验收。**`p1` tag 仍未创建、未合并 `main`**。下一步基线为包含 docs/26 与状态同步的 `p1/integration` 新 HEAD。

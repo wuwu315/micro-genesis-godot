@@ -1,6 +1,6 @@
 # 审核会话工作文档（Review Session Brief）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**R0 完成并通过**；**R1（Observer H1/H2）在 `p1/observer` 通过（tag `p1-observer-r1`；记录 [docs/16](16-p1-observer-review.md)）**；**R2-Eco 通过（Eco 层通过；E-R2-1 关闭；docs/17 冻结；记录 [docs/19 §7](19-p1-eco-review.md)）**；**R2-Pop 必要审核通过（2026-12-30；Pop 层 D1–D3/E2 通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；记录 [docs/22](22-p1-pop-review.md)）**；**`p1-lead` 已把 `p1/pop`（含 Eco）+`p1/observer` 合入 `p1/integration` 并完成契约整合/I3/合并回归（报告 [docs/24](24-p1-lead-report.md)、契约 [docs/25](25-p1-interface-contract.md)）**。**当前审核队列：`p1-observer` H1/H2 入口启用 Eco+Pop/H2/H3/A7/J1 → R2 综合 → R3。**
+> 日期：2026-12-30 ｜ 状态：**R0 完成并通过**；**R1（Observer H1/H2）在 `p1/observer` 通过（tag `p1-observer-r1`；记录 [docs/16](16-p1-observer-review.md)）**；**R2-Eco 通过（Eco 层通过；E-R2-1 关闭；docs/17 冻结；记录 [docs/19 §7](19-p1-eco-review.md)）**；**R2-Pop 必要审核通过（2026-12-30；Pop 层 D1–D3/E2 通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；记录 [docs/22](22-p1-pop-review.md)）**；**`p1-lead` 集成交付审核通过（PASS，2026-12-30；[docs/26](26-p1-lead-review.md)；报告 [docs/24](24-p1-lead-report.md)、契约 [docs/25](25-p1-interface-contract.md)）**。**当前审核队列：`p1-observer` 入口启用 Eco+Pop/H2/H3/A7/J1 → R2 综合 → R3；本轮按用户要求未复跑 2 年长跑。**
 > 角色：**Lead 授权的独立审核/验收会话**（不写实现代码、不改实现测试/数据/资产）
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Data 任务文档](07-p0-data-brief.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见 v1.1](09-p0-data-review.md)
 
@@ -17,7 +17,7 @@
 | P0-Core | **已验收** | `p0-core` tag = `bee3c52`；契约 v0.2；报告 [04](04-p0-core-report.md)；206+131+126 回归保持 |
 | P0-World | **已验收** | `p0-world` tag = `8867bdb`；接口 §13；报告 [06](06-p0-world-report.md)；`test_world` 97、500 人/6 区基准 |
 | **P0-Data** | **已验收（2026-12-30，R0 通过）** | 分支 `p0/data`；代码 `7bffd06`（`p0d-f1r2-fix`）+ 报告 `7484e2f` v1.2 + 审核/验收提交；`p0-data` tag 已创建；760/0；见 [08](08-p0-data-report.md)、[09](09-p0-data-review.md) §9 |
-| P1 | **集成完成/待 Observer 入口+H3/R2 综合**：Observer H1/H2 过 R1；**Eco 层通过（docs/17 冻结）**；**Pop 层通过（R2-Pop；docs/20 冻结；E-R2-2/E-R2-6 关闭）**；`p1-lead` 已合并 `p1/pop`+`p1/observer` 至 `p1/integration`，完成 docs/25 契约整合、I3 迁移与合并回归/基准（[docs/24](24-p1-lead-report.md)）；待 `p1-observer` 入口启用 Eco+Pop、H2 深化、H3/A7/J1 | R1 [docs/16](16-p1-observer-review.md)；R2-Eco [docs/19 §7](19-p1-eco-review.md)；R2-Pop [docs/22](22-p1-pop-review.md)；R2 综合待 Observer 入口/H3 |
+| P1 | **集成交付审核通过（docs/26）/待 Observer 入口+H3/R2 综合**：Observer H1/H2 过 R1；**Eco 层通过（docs/17 冻结）**；**Pop 层通过（R2-Pop；docs/20 冻结；E-R2-2/E-R2-6 关闭）**；`p1-lead` 已合并 `p1/pop`+`p1/observer` 至 `p1/integration`，完成 docs/25 契约整合、I3 迁移与合并回归/基准（[docs/24](24-p1-lead-report.md)）；**集成交付经独立复跑 1226/0、探针 43/43、全部基准通过（[docs/26](26-p1-lead-review.md)）**；待 `p1-observer` 入口启用 Eco+Pop、H2 深化、H3/A7/J1 | R1 [docs/16](16-p1-observer-review.md)；R2-Eco [docs/19 §7](19-p1-eco-review.md)；R2-Pop [docs/22](22-p1-pop-review.md)；R-Integration [docs/26](26-p1-lead-review.md)；R2 综合待 Observer 入口/H3 |
 | 大世界表现 | **H1/H2 已通过 R1 并合入集成分支**：顶栏入口、144×60/6 区/500 人可见、镜头/缩放/小地图/区域切换、地形/资源/群系/人口/势力模式；默认仍 legacy；入口尚未启用 Eco+Pop | [docs/15](15-p1-observer-report.md)、[docs/16](16-p1-observer-review.md)、[docs/24](24-p1-lead-report.md)；H3/A7/J1/启用 Eco+Pop 待 `p1-observer` |
 | 已知遗留风险 | 黄金轨迹未复现（P0-Core 临时脚本已删）；storehouse 选址/寻路最坏峰值 68–282ms；2 年长跑 p95/尖峰与 Eco+Pop 启用后的 UI 60 FPS 待 R2 综合/R3 复测 | 见 [06](06-p0-world-report.md) §7/§10；[docs/24](24-p1-lead-report.md)；不因 R0 重开，除非回归/新证据 |
 
@@ -151,11 +151,12 @@
 | **R1 P1-Observer H1/H2** | `p1/observer` 报告 `9ad4f71` | H1/H2、811/0、UI 渲染性能、范围/只读/legacy | **已完成（2026-12-30 通过）**；记录见 [docs/16](16-p1-observer-review.md)（已随合并进入 `p1/integration`） |
 | **R2-Eco（B2/C1–C4）** | `p1/eco` 报告 `f491fbd`；E-R2-1 修复 `789f2b5`/`b7e94ae` | 914/0、账本/失败原子性、v4、bench、2 年长跑 | **Eco 层通过（2026-12-30：E-R2-1 复审通过/关闭；docs/17 冻结；E-R2-2 转 R2 综合）**；记录 [docs/19 §7](19-p1-eco-review.md) |
 | **R2-Pop（D1–D3/E2）** | `p1/pop` 报告 `1c6a66b` | 1043/0、基准、探针、2 年 5Hz 长跑、E-R2-2/E-R2-6 | **通过（2026-12-30）**；记录 [docs/22](22-p1-pop-review.md) |
-| **R2 综合（Eco+Pop+Observer）** | `p1-lead` 合并 `p1/pop`+`p1/observer` 至 `p1/integration`（[docs/24](24-p1-lead-report.md)）+ Observer H2/H3/入口 | 合并全量回归、500 人基准、UI 60 FPS、I3、5Hz 2 年长跑复测 | **待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1 后执行**（集成侧回归/基准/I3 已完成，见 docs/24） |
+| **R-Integration（p1-lead 集成交付）** | `p1/integration` 报告 `30730fa`（代码 `d99a691`；合并 `77ce3a9`） | 提交图/范围、1226/0、探针 43/43、基准、I3、契约/交接 | **通过（2026-12-30）**；记录 [docs/26](26-p1-lead-review.md) |
+| **R2 综合（Eco+Pop+Observer）** | `p1-lead` 合并 `p1/pop`+`p1/observer` 至 `p1/integration`（[docs/24](24-p1-lead-report.md)）+ Observer H2/H3/入口 | 合并全量回归、500 人基准、UI 60 FPS、I3、5Hz 2 年长跑复测 | **待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1 后执行**（集成侧已通过 R-Integration 审核，见 [docs/26](26-p1-lead-review.md)） |
 | R3 P1 最终验收 | P1 完成 | 设计纲要 §10 全部验收；P1 tag；P2 放行 | 未开始 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
 
-**审核会话不提前给 P1/P2 定验收标准**。当前状态：P0-Data 已验收；R1（Observer H1/H2）、R2-Eco、R2-Pop 已完成并通过；`p1-lead` 集成完成（合并提交 `77ce3a9`、I3 迁移、合并回归 1094/0、基准；见 [docs/24](24-p1-lead-report.md) 与 [docs/25](25-p1-interface-contract.md)）。**下一步：`p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1 后，按本文件执行 R2 综合（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测、H3/入口验收）与 R3 最终验收（`p1` tag、P2 放行）。**
+**审核会话不提前给 P1/P2 定验收标准**。当前状态：P0-Data 已验收；R1（Observer H1/H2）、R2-Eco、R2-Pop、R-Integration（p1-lead 集成交付）均已完成并通过；`p1-lead` 集成交付 `p1/integration`（合并 `77ce3a9`、I3 `d99a691`、最终回归 **1226/0**、独立探针 **43/43**、全部基准通过；本轮按用户要求未复跑 2 年长跑；见 [docs/26](26-p1-lead-review.md)、[docs/24](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)）。**下一步：`p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1 后，按本文件执行 R2 综合（合并后全量回归、500 人基准、启用 Eco+Pop 的 UI 60 FPS、5Hz 2 年长跑复测、H3/入口验收）与 R3 最终验收（`p1` tag、P2 放行）。**
 
 ## 8. 审核记录模板（写入 docs/09 或新 review 文件）
 
