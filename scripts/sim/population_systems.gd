@@ -82,6 +82,7 @@ static func _new_state() -> Dictionary:
 		"enabled": true,
 		"tick_count": 0,
 		"next_household_id": 1,
+		"caps": {},
 		"households": {},
 		"stock": {},
 		"heating": {},
@@ -164,6 +165,7 @@ static func attach(sim) -> Dictionary:
 	_assign_races(sim)
 	_init_persons(sim)
 	_init_stock(sim)
+	_init_caps(sim)
 	_init_households(sim)
 	_init_heating(sim)
 	_ensure_jobs(sim)
@@ -393,6 +395,58 @@ static func _init_stock(sim) -> void:
 		for iid in Content.POP_ITEMS.keys():
 			d[String(iid)] = 0
 		st["stock"][str(sid)] = d
+
+
+## 每聚落人口上限：多聚落时把全局人口上限按初始人口比例分给各聚落（总和=全局上限）；
+## 避免“全球一个坑位”被先到聚落抢占导致弱繁殖/短寿种族被挤出（长期三族/多势力稳定）。
+static func _init_caps(sim) -> void:
+	var st: Dictionary = sim.population_state
+	var global_cap: int = _pop_cap(sim)
+	var sids: Array = sim.settlements.keys()
+	sids.sort()
+	var caps: Dictionary = {}
+	if sids.size() <= 1:
+		if not sids.is_empty():
+			caps[str(int(sids[0]))] = global_cap
+		st["caps"] = caps
+		return
+	var total: int = 0
+	for sid in sids:
+		total += sim.settlement_population(int(sid))
+	if total <= 0:
+		for sid2 in sids:
+			caps[str(int(sid2))] = 0
+		st["caps"] = caps
+		return
+	var assigned: int = 0
+	var fracs: Array = []
+	for sid3 in sids:
+		var p: int = sim.settlement_population(int(sid3))
+		var raw: float = float(global_cap) * float(p) / float(total)
+		var fl: int = int(floor(raw))
+		caps[str(int(sid3))] = fl
+		assigned += fl
+		fracs.append({"sid": int(sid3), "frac": raw - float(fl)})
+	var left: int = global_cap - assigned
+	fracs.sort_custom(func(a, b):
+		if absf(float(a["frac"]) - float(b["frac"])) > 0.0000001:
+			return float(a["frac"]) > float(b["frac"])
+		return int(a["sid"]) < int(b["sid"])
+	)
+	var k: int = 0
+	while left > 0 and fracs.size() > 0:
+		var sid4: int = int(fracs[k % fracs.size()]["sid"])
+		caps[str(sid4)] = int(caps[str(sid4)]) + 1
+		left -= 1
+		k += 1
+	st["caps"] = caps
+
+
+static func _settlement_cap(sim, sid: int) -> int:
+	var caps: Dictionary = sim.population_state.get("caps", {})
+	if caps.has(str(sid)):
+		return maxi(0, int(caps[str(sid)]))
+	return _pop_cap(sim)
 
 
 static func _init_heating(sim) -> void:
@@ -941,7 +995,7 @@ static func _can_conceive(sim, p) -> bool:
 		return false
 	if p.health < _life("min_birth_health", 65.0) or p.hunger > _life("max_birth_hunger", 75.0):
 		return false
-	if sim.persons.size() >= _pop_cap(sim):
+	if sim.settlement_population(int(p.settlement_id)) >= _settlement_cap(sim, int(p.settlement_id)):
 		return false
 	var hh: Dictionary = _household_of(sim, p)
 	if hh.is_empty() or not _household_has_house(hh):
@@ -978,7 +1032,7 @@ static func _process_births(sim) -> void:
 			p.pregnant_until = sim.sim_time + gest
 			_add_history(sim, p, "pregnant", "有了身孕。")
 		elif sim.sim_time >= p.pregnant_until:
-			if sim.persons.size() >= _pop_cap(sim):
+			if sim.settlement_population(int(p.settlement_id)) >= _settlement_cap(sim, int(p.settlement_id)):
 				continue
 			if p.health < 30.0 or p.hunger > 95.0:
 				continue
@@ -2598,7 +2652,7 @@ static func overview(sim) -> Dictionary:
 		by_race[p.race_id] = int(by_race.get(p.race_id, 0)) + 1
 		var sidk: String = str(int(p.settlement_id))
 		if not by_sid.has(sidk):
-			by_sid[sidk] = {"population": 0, "births": 0, "deaths": 0}
+			by_sid[sidk] = {"population": 0, "capacity": _settlement_cap(sim, int(p.settlement_id)), "births": 0, "deaths": 0}
 		by_sid[sidk]["population"] = int(by_sid[sidk]["population"]) + 1
 		var h: House = sim.house_by_id.get(p.home_id) if p.home_id != -1 else null
 		if h == null:
@@ -2616,6 +2670,7 @@ static func overview(sim) -> Dictionary:
 	return {
 		"enabled": true, "tick_count": int(st.get("tick_count", 0)),
 		"population": alive, "capacity": _pop_cap(sim), "households": st["households"].size(),
+		"caps": (st.get("caps", {}) as Dictionary).duplicate(true),
 		"homeless": homeless, "births": int(st["counters"].get("births", 0)), "deaths": int(st["counters"].get("deaths", 0)),
 		"marriages": int(st["counters"].get("marriages", 0)),
 		"adult_transitions": int(st["counters"].get("adult_transitions", 0)), "elder_transitions": int(st["counters"].get("elder_transitions", 0)),
@@ -2752,6 +2807,7 @@ static func export_state(sim) -> Dictionary:
 		"enabled": true,
 		"tick_count": int(st.get("tick_count", 0)),
 		"next_household_id": int(st.get("next_household_id", 1)),
+		"caps": (st.get("caps", {}) as Dictionary).duplicate(true),
 		"households": (st.get("households", {}) as Dictionary).duplicate(true),
 		"stock": (st.get("stock", {}) as Dictionary).duplicate(true),
 		"heating": (st.get("heating", {}) as Dictionary).duplicate(true),
@@ -2932,6 +2988,27 @@ static func parse_state(data: Variant, valid_persons: Dictionary = {}, valid_hou
 		errors.append("population.next_household_id 必须是正整数")
 	else:
 		next_hid = int(d["next_household_id"])
+	# caps（每聚落人口上限）
+	var caps_out: Dictionary = {}
+	var capsv: Variant = d.get("caps", null)
+	if not (capsv is Dictionary):
+		errors.append("population.caps 必须是对象")
+	else:
+		for ck in (capsv as Dictionary).keys():
+			if not String(ck).is_valid_int():
+				errors.append("population.caps 键必须是聚落 id")
+				continue
+			var csid: int = int(ck)
+			if not valid_sids.is_empty() and not valid_sids.has(csid):
+				errors.append("population.caps 引用未知聚落：%d" % csid)
+			var cvv: Variant = (capsv as Dictionary)[ck]
+			if not _is_intlike(cvv) or int(cvv) < 0:
+				errors.append("population.caps.%s 必须是非负整数" % String(ck))
+				continue
+			caps_out[str(csid)] = int(cvv)
+	for csid2 in valid_sids.keys():
+		if not caps_out.has(str(int(csid2))):
+			errors.append("population.caps 缺少聚落 %d 的上限" % int(csid2))
 	# households
 	var households_out: Dictionary = {}
 	var hv: Variant = d.get("households", null)
@@ -3135,7 +3212,7 @@ static func parse_state(data: Variant, valid_persons: Dictionary = {}, valid_hou
 	return {
 		"ok": true, "errors": [], "value": {
 			"enabled": true, "tick_count": tick_count, "next_household_id": next_hid,
-			"households": households_out, "stock": stock_out, "heating": heat_out,
+			"caps": caps_out, "households": households_out, "stock": stock_out, "heating": heat_out,
 			"counters": counters_out, "stats": stats_out, "causes": causes_out,
 			"histories": hist_out, "deceased": dec_out,
 		},
@@ -3190,9 +3267,11 @@ static func apply_state(sim, state: Dictionary) -> void:
 	sim._pop_runtime = {}
 	# 兼容缺省字段（新聚落/旧 v4 增量）。
 	var st: Dictionary = sim.population_state
-	for k in ["tick_count", "next_household_id", "households", "stock", "heating", "counters", "stats", "causes", "histories", "deceased"]:
+	for k in ["tick_count", "next_household_id", "caps", "households", "stock", "heating", "counters", "stats", "causes", "histories", "deceased"]:
 		if not st.has(k):
 			st[k] = _new_state()[k]
+	if not st.has("caps") or (st["caps"] as Dictionary).is_empty():
+		_init_caps(sim)
 	for sid in sim.settlements.keys():
 		if not st["stock"].has(str(int(sid))):
 			st["stock"][str(int(sid))] = {}
