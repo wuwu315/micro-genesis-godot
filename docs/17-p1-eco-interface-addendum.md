@@ -1,7 +1,7 @@
 # P1-Eco 接口 / 数据 / 存档补充契约（docs/17）v0.1
 
 > 日期：2026-12-30 ｜ 分支：`p1/eco`（自 `p0/data` `622cf92` 建；基线含 `p0-data` `b90f846`）
-> 状态：**Eco 单方提案，待评审冻结**；不代表已冻结、已验收或已建 tag。
+> 状态：**Eco 单方提案；R2-Eco 审核（2026-12-30）：方向原则通过、暂不冻结（待 E-R2-1 修复复审）；见 [docs/19](19-p1-eco-review.md)**；不代表已冻结、已验收或已建 tag。
 > 命名：`p1/observer` 已使用 `docs/15-p1-observer-report.md`、`docs/16-p1-observer-review.md`；Eco 使用本文件（docs/17）与 docs/18（Eco 报告/证据，文件名与是否含评审记录待 Lead/Integration 确认）。本分支没有 docs/15/16，也不存在已冻结的 P1 接口契约。
 > 读者：P1-Integration / Lead / Pop / Observer。依据见 §10；本次只写文档，未重跑测试/基准；证据、命令与数值见 docs/18。
 

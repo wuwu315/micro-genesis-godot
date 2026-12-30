@@ -1,7 +1,7 @@
 # P1-Eco 工作报告（B2 / C1–C4）v1.0
 
 > 日期：2026-12-30 ｜ 分支：`p1/eco`（自 `p0/data` `622cf92` 建；基线含 `p0-data` tag `b90f846`）
-> 状态：**Eco 实现与自测完成，待独立审核 / R2–R3 审阅**；本报告不宣称验收通过、不创建 `p1` tag。
+> 状态：**Eco 实现与自测完成；R2-Eco 审核：暂缓（HOLD）**——open Major E-R2-1（新聚落 food 账户在只读/失败路径被惰性创建，改变 v4 签名）与跨工作流 E-R2-2（建筑清地归因）；详见 [docs/19](19-p1-eco-review.md)。`p1` tag 未创建。
 > 接口/数据/存档补充提案：[docs/17-p1-eco-interface-addendum.md](17-p1-eco-interface-addendum.md)（待 Lead/Integration 评审冻结）
 > 任务：B2、C1、C2、C3、C4（P1-Eco 工作流）；依据：[docs/13](13-p1-eco-brief.md)、[docs/11](11-p1-brief.md)、[docs/00](00-design-outline.md)、[docs/03](03-p0-core-interface-contract.md) §13–§14。
 
@@ -182,3 +182,10 @@ $g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'; $p='D:\creative\micro-g
 - Eco 自检：P0 **760/0**；`test_ecology` **143/0**；`bench_ecology` mean **2.37ms** PASS、500 人存活、账本守恒；2 年长跑见 §6.5；`git diff --check` 通过（提交前复核）。
 - **未做/待审核**：独立审核（R2/R3）、与 Pop/Observer/Integration 合并、P1 `p1` tag、设计纲要 §10 全项证据；本报告只交 Eco 实现与自测证据，不替代审核结论。
 - 建议审核重点：账本边界/分类（尤其外部与直接池变化）、v4 版本/旧档/I3 策略、共享 hook 范围、河流解释、C4/Pop 契约、500 人长跑生态/人口结果、1Hz 性能尖峰。
+
+## 12. 评审
+
+- **审核会话 R2-Eco（2026-12-30）**：**暂缓验收（HOLD）**。独立复跑：P0 **760/0** + `test_ecology` **143/0** = **903/0**；`bench_ecology` mean **2.3696ms** / p95 7.2580ms / max 99.32ms / PASS / 500 人存活 / 账本 ok；2 年长跑（1Hz + 0.25Hz + hold-storehouse 夹具）`checks=47 failed=0`、elapsed 704.5s、D76 后 483 人（初始 500 中 17 例减员）、账本全程 ok。
+- **阻塞（Major）E-R2-1**：生态启用后新建、尚无 food 账户的聚落，只读 `ecology_food_stock`/`ecology_food_available` 及失败 `ecology_work`/`ecology_consume_food` 会写入 `food.by_settlement[sid]=0.0`，改变 v4 签名；违反 docs/17 §6.3/§7.1 与 docs/18 §4.2 的“只读/失败无副作用”承诺。需移除只读/失败路径的 `_ensure_food_account`、仅在成功写入时建账户（或由 `create_settlement` wrapper 显式建账户），补新聚落测试后复审。
+- **跨工作流 Major E-R2-2**：`Population._complete_site` 清地未接线 `ecology_note_building_clearing`，清地损失被记为 harvest+consumption（抬高过采压力/退化归因）；由 Pop/Integration 修复后再合并/复审。O13/O14、5Hz 2 年长跑、C4-Pop 联动、I3 迁移列为 R2 综合/R3 条件。
+- **接口 docs/17**：方向原则通过，**暂不冻结**；待 E-R2-1 修复复审后冻结并入契约。未创建标签、未合并分支。
