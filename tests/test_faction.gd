@@ -53,6 +53,7 @@ func _init() -> void:
 	_test_legacy_save_v3()
 	_test_big_regions_and_fixture()
 	_test_region_ownership_invariants()
+	_test_create_settlement_atomicity()
 	_test_compat_and_errors()
 	print("FACTION_SELFTEST passed=%d failed=%d" % [passed, failed])
 	if failed > 0:
@@ -531,6 +532,52 @@ func _test_region_ownership_invariants() -> void:
 			(fd["region_ids"] as Array).append(4)
 	var r_dup2: Dictionary = loaded.load_from_save_dict(bad_dup2)
 	check("v3 读档拒绝同势力 region_ids 重复", not bool(r_dup2.get("ok", true)) and _signature(loaded) == base_sig, str(r_dup2.get("reason", "")))
+
+
+# ------------------------------------------------------------
+# F1-R2：create_settlement 失败原子性（所有校验先于区域归属/写入）
+# ------------------------------------------------------------
+
+func _test_create_settlement_atomicity() -> void:
+	print("[F1-R2 create_settlement failure atomicity]")
+	var sim = Sim.new()
+	sim.configure_big_world({"seed": 20261229, "population": 0})
+	var rf = sim.create_faction({"name": "原子势力"})
+	var fa = rf.get("faction")
+	check("F1-R2 基线：势力创建、区域 3/4/5 无主、无第二聚落", bool(rf.get("ok", false))
+		and sim.region_owner(3) == 0 and sim.region_owner(4) == 0 and sim.region_owner(5) == 0 and sim.settlement_count() == 1)
+	var ids_before: int = sim.next_settlement_id
+	var regions_before: Array = fa.region_ids.duplicate()
+	var settlements_before: int = sim.settlement_count()
+
+	var bad_wood: Dictionary = sim.create_settlement({"faction_id": 2, "region_id": 3, "wood": -1})
+	check("负库存 wood 失败且不抢占无主区域（区域/势力区域/next_id/聚落均不变）", not bool(bad_wood.get("ok", true))
+		and String(bad_wood.get("reason", "")).find("wood") != -1
+		and sim.region_owner(3) == 0 and not fa.region_ids.has(3) and fa.region_ids == regions_before
+		and sim.next_settlement_id == ids_before and sim.settlement_count() == settlements_before
+		and not sim.settlements.has(ids_before))
+	var bad_stone: Dictionary = sim.create_settlement({"faction_id": 2, "region_id": 4, "stone": -2})
+	check("负库存 stone 失败且不抢占无主区域", not bool(bad_stone.get("ok", true))
+		and sim.region_owner(4) == 0 and not fa.region_ids.has(4) and fa.region_ids == regions_before
+		and sim.next_settlement_id == ids_before and sim.settlement_count() == settlements_before)
+	var bad_iron: Dictionary = sim.create_settlement({"faction_id": 2, "region_id": 5, "iron": -3})
+	check("负库存 iron 失败且不抢占无主区域", not bool(bad_iron.get("ok", true))
+		and sim.region_owner(5) == 0 and not fa.region_ids.has(5) and fa.region_ids == regions_before
+		and sim.next_settlement_id == ids_before and sim.settlement_count() == settlements_before)
+
+	var ok_new: Dictionary = sim.create_settlement({"faction_id": 2, "name": "原子聚落", "region_id": 3, "wood": 2})
+	var ns = ok_new.get("settlement")
+	check("前置校验全部通过后才归属无主区域并创建聚落", bool(ok_new.get("ok", false))
+		and sim.region_owner(3) == 2 and fa.region_ids.has(3) and ns != null and int(ns.id) == ids_before
+		and ns.region_id == 3 and sim.settlement_count() == settlements_before + 1
+		and sim.next_settlement_id == ids_before + 1)
+	var doc: Dictionary = sim.to_save_dict()
+	check("F1-R2 失败不污染可存档状态（仍写 v3）", int(doc.get("version", -1)) == 3)
+	var loaded = Sim.new()
+	var lr: Dictionary = loaded.load_from_save_dict(doc)
+	check("F1-R2 状态读档后区域归属/聚落数一致", bool(lr.get("ok", false)) and loaded.region_owner(3) == 2
+		and loaded.region_owner(4) == 0 and loaded.region_owner(5) == 0
+		and loaded.settlement_count() == settlements_before + 1, str(lr.get("reason", "")))
 
 
 # ------------------------------------------------------------

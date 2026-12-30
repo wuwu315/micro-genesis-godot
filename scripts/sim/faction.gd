@@ -213,12 +213,16 @@ static func create_faction(sim, opts: Dictionary = {}) -> Dictionary:
 
 
 ## 创建聚落。opts: name(可选)、faction_id(默认 1)、region_id(默认 -1)、wood/stone/iron(默认 0)。
+## 所有校验（势力/库存/区域占用等）在写入前完成，失败不产生任何状态副作用（F1-R2）。
 ## 返回 {"ok", "settlement", "id", "reason"}。
 static func create_settlement(sim, opts: Dictionary = {}) -> Dictionary:
 	var sid: int = int(sim.next_settlement_id)
 	var fid: int = int(opts.get("faction_id", sim.default_faction_id))
 	if not sim.factions.has(fid):
 		return {"ok": false, "reason": "所属势力不存在：%d" % fid}
+	for key in ["wood", "stone", "iron"]:
+		if int(opts.get(key, 0)) < 0:
+			return {"ok": false, "reason": "%s 库存不能为负数。" % key}
 	var region_id: int = int(opts.get("region_id", -1))
 	if region_id != -1 and not _region_valid(sim, region_id):
 		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
@@ -229,14 +233,11 @@ static func create_settlement(sim, opts: Dictionary = {}) -> Dictionary:
 		var region_fid: int = region_owner(sim, region_id)
 		if region_fid != 0 and region_fid != fid:
 			return {"ok": false, "reason": "区域 %d 已归属势力 %d，不能用于势力 %d 的聚落。" % [region_id, region_fid, fid]}
-		if region_fid == 0:
-			# 无主区域在创建聚落前先归属其势力；失败则整体不创建。
-			var claim: Dictionary = set_faction_region(sim, fid, region_id, true)
-			if not bool(claim.get("ok", false)):
-				return claim
-	for key in ["wood", "stone", "iron"]:
-		if int(opts.get(key, 0)) < 0:
-			return {"ok": false, "reason": "%s 库存不能为负数。" % key}
+	# 全部校验通过后才执行写入；无主区域归属失败时尚未创建聚落/库存，整体无副作用。
+	if region_id != -1 and region_owner(sim, region_id) == 0:
+		var claim: Dictionary = set_faction_region(sim, fid, region_id, true)
+		if not bool(claim.get("ok", false)):
+			return claim
 	var s := Settlement.new()
 	s.id = sid
 	s.name = String(opts.get("name", "聚落 %d" % sid))
