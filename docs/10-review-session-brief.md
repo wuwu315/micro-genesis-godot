@@ -1,7 +1,7 @@
 # 审核会话工作文档（Review Session Brief）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**R0 可开始**；当前审核任务 **R0 = P0-Data F1-R2 复审 + 最终验收**（P0-Data 已修 F1-R2：`7bffd06` / 报告 v1.2 `7484e2f` / 760 通过待复跑）  
-> 角色：**Lead 授权的独立审核/验收会话**（不写实现代码、不改实现测试/数据/资产）  
+> 日期：2026-12-30 ｜ 状态：**R0 已完成并通过（2026-12-30）**——P0-Data F1-R2 复审 + 最终验收通过，`p0-data` tag 已建，I-D01～I-D07 并入 `docs/03` §14；记录见 [docs/09 §9](09-p0-data-review.md)。**下一审核队列：R1（等 P1 任务包/首批交付）**
+> 角色：**Lead 授权的独立审核/验收会话**（不写实现代码、不改实现测试/数据/资产）
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Data 任务文档](07-p0-data-brief.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见 v1.1](09-p0-data-review.md)
 
 ## 1. 一句话职责
@@ -16,12 +16,12 @@
 | --- | --- | --- |
 | P0-Core | **已验收** | `p0-core` tag = `bee3c52`；契约 v0.2；报告 [04](04-p0-core-report.md)；206+131+126 回归保持 |
 | P0-World | **已验收** | `p0-world` tag = `8867bdb`；接口 §13；报告 [06](06-p0-world-report.md)；`test_world` 97、500 人/6 区基准 |
-| **P0-Data** | **R0 待审（当前）**：F1-R1 已通过；F1-R2 已修（`7bffd06`），报告 v1.2；待审核会话复审/最终验收 | 分支 `p0/data`；代码 `7bffd06`（`p0d-f1r2-fix`）+ 报告 `7484e2f` v1.2；**`p0-data` tag 未创建**；报告 760/0；见 [08](08-p0-data-report.md)、[09](09-p0-data-review.md) §7 |
+| **P0-Data** | **已验收（2026-12-30，R0 通过）** | 分支 `p0/data`；代码 `7bffd06`（`p0d-f1r2-fix`）+ 报告 `7484e2f` v1.2 + 审核/验收提交；`p0-data` tag 已创建；760/0；见 [08](08-p0-data-report.md)、[09](09-p0-data-review.md) §9 |
 | P1 | 可并行做**不依赖 F1/E1** 的 H1/H2/C1/C2；E2/D2/F1 接入等 R0 通过 | P1 任务包尚未建立/派发；审核会话不提前发明验收标准 |
 | 大世界表现 | **仅数据/模拟层，无 UI 画面** | `configure_big_world`；`main.gd` 仍 legacy 48×30；H1/H2 属 P1 |
 | 已知遗留风险 | 黄金轨迹未复现（P0-Core 临时脚本已删）；storehouse 选址/寻路最坏峰值 68–282ms | 见 [06](06-p0-world-report.md) §7/§10；不因 R0 重开，除非回归/新证据 |
 
-**当前分支/工作树**：`p0/data`，HEAD `7484e2f`（报告 v1.2；随后为审核会话文档提交）；代码 `7bffd06`；`p0-core`/`p0-world` tags 不动；`p0-data` tag 未创建；`p0/data` 工作树应干净（审核会话文档除外）。
+**当前分支/工作树**：`p0/data`，最终验收提交（含代码 `7bffd06`、报告 `7484e2f`、审核/契约/状态更新，tag `p0-data`）；`p0-core`/`p0-world` tags 不动；工作树应干净。
 
 ## 3. 审核会话的工作须知
 
@@ -103,10 +103,12 @@
 | **Minor** | 文档残留、命名、`.uid`、非关键说明不一致 | 可随修复/后续处理；记录；不单独阻塞 |
 | **Non-blocking** | 已披露的已知限制、后续阶段设计取舍（如多势力 tick、家庭、UI、黄金轨迹） | 记录为已知限制/后续；不阻塞；除非回归 |
 
-**结论类型**：`通过`（无 open Blocker/Major）、`暂缓`（需修复/补测后复审）、`不通过`（方案/范围/基础不成立，需重做/重新设计）。  
+**结论类型**：`通过`（无 open Blocker/Major）、`暂缓`（需修复/补测后复审）、`不通过`（方案/范围/基础不成立，需重做/重新设计）。
 **通过条件**：用户/任务书验收项逐条满足；全量回归通过；关键不变量有独立探针；范围干净；文档/状态一致；无未披露的阻塞风险。
 
 ## 6. 当前审核任务 R0（P0-Data F1-R2 复审 + 最终验收）
+
+> R0 已于 2026-12-30 执行并通过；本节保留为启动输入/通过标准快照，结果与证据见 [docs/09 §9](09-p0-data-review.md)。
 
 ### 6.1 目标
 
@@ -114,7 +116,7 @@
 
 ### 6.2 启动输入（已提供）
 
-- 修复提交：**`7bffd06`**（tag `p0d-f1r2-fix`，`[F1] F1-R2 validate create_settlement inputs before region claim`）；报告 **v1.2** 提交 `7484e2f`；`p0d-f1r1-fix` = `69cb1d0` 保持；`p0-data` 尚未创建。
+- 修复提交：**`7bffd06`**（tag `p0d-f1r2-fix`，`[F1] F1-R2 validate create_settlement inputs before region claim`）；报告 **v1.2** 提交 `7484e2f`；`p0d-f1r1-fix` = `69cb1d0` 保持；`p0-data` 当时尚未创建（R0 后已创建，见 §2/§7）。
 - 必读：docs/09 §7.3（F1-R2 复现/修复要求）、docs/08 §7/§9/§12（v1.2）、`scripts/sim/faction.gd` 的 `create_settlement`、`tests/test_faction.gd` 新增断言。
 - 基线：当前代码 `7bffd06`/报告 `7484e2f`，报告 **760/0**（206+131+97+137+63+126）；F1-R1 已通过，不重复大范围推翻；但 R0 仍要**独立复跑全量回归**与 F1-R1/F1-R2 回归，不以报告代替。
 
@@ -144,8 +146,8 @@
 
 | 审核 | 触发 | 重点 | 状态 |
 | --- | --- | --- | --- |
-| **R0 P0-Data F1-R2 复审 + 最终验收** | P0-Data 已提交 F1-R2 修复（`7bffd06`/报告 v1.2） | F1-R2 原子性；760+ 回归；F1-R1；`p0-data` tag/§14 addendum | **当前；R0 可开始** |
-| R1 P1 首批（H1/H2/C1/C2 等） | P1 任务包 + 首个交付 | 大世界可读性/地图模式/生态小原型；不破坏 legacy/560+ 基线；契约/存档；性能 | 未开始；等 P1 brief/report |
+| **R0 P0-Data F1-R2 复审 + 最终验收** | P0-Data 已提交 F1-R2 修复（`7bffd06`/报告 v1.2） | F1-R2 原子性；760+ 回归；F1-R1；`p0-data` tag/§14 addendum | **已完成（2026-12-30 通过）**；记录见 `docs/09` §9 |
+| R1 P1 首批（H1/H2/C1/C2 等） | P1 任务包 + 首个交付 | 大世界可读性/地图模式/生态小原型；不破坏 legacy/760 基线；契约/存档；性能 | 待 P1 brief/report |
 | R2 P1 生态/个体等阶段 | 各 P1 交付 | 生态循环/个体生命周期/工作/三族差异/最小动物/可观察性；500 人预算复测 | 未开始 |
 | R3 P1 最终验收 | P1 完成 | 设计纲要 §10 全部验收；P1 tag；P2 放行 | 未开始 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
@@ -187,6 +189,8 @@
 
 ## 10. 当前 R0 可直接使用的快速清单
 
+> R0 已于 2026-12-30 完成并通过；执行证据见 [docs/09 §9](09-p0-data-review.md)。以下清单保留为方法记录。
+
 - [ ] 确认 P0-Data F1-R2 新提交与报告更新（`7bffd06`、`docs/08` v1.2、`test_faction` 137 项；`p0d-f1r2-fix` tag）。
 - [ ] 复跑 206+131+97+test_faction+63+126；记录总数与耗时。
 - [ ] 探针：`create_settlement(free region, wood=-1)` → `ok=false` 且 region owner/ f.region_ids / settlements / next_settlement_id 不变。
@@ -202,5 +206,5 @@
 
 - 审核依据：`docs/09-p0-data-review.md` §7.3；`docs/08-p0-data-report.md` §7/§9/§12；`docs/07-p0-data-brief.md`
 - 修复位置：`scripts/sim/faction.gd` `create_settlement()`；测试 `tests/test_faction.gd` `_test_compat_and_errors`/新增；报告 `docs/08`
-- 基线：报告 760/0（206+131+97+137+63+126）；当前代码 `7bffd06`；`p0/data` HEAD `7484e2f` + 文档提交；`p0-data` tag 未创建
+- 基线：报告 760/0（206+131+97+137+63+126）；当前代码 `7bffd06`；`p0/data` HEAD `7484e2f` + 文档提交；`p0-data` tag 当时未创建（R0 后已创建）
 - 交付：R0 通过 → `p0-data` tag + `docs/03` §14 + 状态/通知；不通过 → 审核记录 + hold

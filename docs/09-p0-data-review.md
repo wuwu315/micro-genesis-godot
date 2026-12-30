@@ -1,8 +1,8 @@
-# P0-Data Lead 审核意见 v1.1（含 2026-12-30 复审）
+# P0-Data Lead 审核意见 v1.2（含 2026-12-30 复审与 R0 验收）
 
-> 日期：2026-12-29 初审；**2026-12-30 复审** ｜ 审核对象：`p0/data`（初审 `6be8c39` / `p0d-m5-handoff`；复审 `69cb1d0` + 报告 `8c75b8f` v1.1）  
-> 审核人：Lead ｜ **复审结论：F1-R1 修复通过；仍暂缓验收——残留 F1-R2（`create_settlement` 失败原子性）；不创建 `p0-data` tag。** I-D01～I-D05、I-D07 原则通过，I-D06 随 F1-R1 修复通过（待 F1-R2 一并复审后合并 docs/03）。  
-> 依据：[P0-Data 任务文档](07-p0-data-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Core 报告](04-p0-core-report.md) ｜ [P0-World 报告](06-p0-world-report.md)
+> 日期：2026-12-29 初审；2026-12-30 复审；**2026-12-30 R0 复审/最终验收通过** ｜ 审核对象：`p0/data`（初审 `6be8c39` / `p0d-m5-handoff`；复审 `69cb1d0` + 报告 `8c75b8f` v1.1；R0 `7bffd06` + 报告 `7484e2f` v1.2）
+> 审核人：Lead（R0 由审核会话执行） ｜ **结论：通过（PASS）——F1-R1/F1-R2 修复与 P0-Data 最终验收通过；I-D01～I-D07 全部并入 `docs/03` §14；`p0-data` tag 指向最终验收提交。** R0 证据见 §9；§7、§8 的“暂缓/待审”为历史记录。
+> 依据：[P0-Data 任务文档](07-p0-data-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Core 报告](04-p0-core-report.md) ｜ [P0-World 报告](06-p0-world-report.md) ｜ [审核会话工作文档](10-review-session-brief.md)
 
 ## 1. 审核结论摘要
 
@@ -17,6 +17,7 @@
 | 范围守门/文档 | **通过**（`.uid` 小项见 §3） |
 | **最终（初审）** | **暂缓验收**：修 F1-R1（区域归属不变量）并补测试后复审；通过后再建 `p0-data` tag、合并 I-D01～I-D07 到 `docs/03` |
 | **复审（2026-12-30）** | **F1-R1 通过；仍暂缓验收**：残留 F1-R2（`create_settlement` 失败原子性，见 §7）；修复并补测试后通过 |
+| **R0（2026-12-30）** | **通过（PASS）**：F1-R2 修复通过；全量 760/0；独立探针 29/29；基准 PASS；I-D01～I-D07 并入 `docs/03` §14；创建 `p0-data` tag（证据见 §9） |
 
 ## 2. 阻塞发现：F1-R1 区域归属不变量未在所有入口/读档强制
 
@@ -57,7 +58,7 @@
    - `set_faction_region(..., false)` 在区域仍有本势力聚落时 → 拒绝，状态不变；无聚落时可放弃；
    - v3 存档：重复区域声明、聚落区域属他势力/无主、区域上有他势力聚落 → 拒绝且不污染当前状态；
    - 合法多势力区域/聚落/读档路径保持通过。
-4. **文档**：更新 `docs/08` §3/§9 I-D06 的措辞与测试/数量；修复后再交 Lead 复审。  
+4. **文档**：更新 `docs/08` §3/§9 I-D06 的措辞与测试/数量；修复后再交 Lead 复审。
 5. **复审**：复跑 206+131+97+110+63+126（及新增后总数）+ 500 人基准；确认 `git diff` 范围；Lead 通过后再创建 `p0-data` tag、把 I-D01～I-D07 并入 `docs/03`。
 
 ## 3. 非阻塞意见（建议一并处理/记录，不单独阻塞）
@@ -101,7 +102,7 @@
 - [ ] 新增区域归属正/负测试（至少覆盖 §2 修复要求 3）；总数更新并报告。
 - [ ] 复跑 206+131+97+110+63+126 + 新测试全绿；500 人 60s 5Hz 基准不显著恶化；`git diff --check`/范围守门。
 - [ ] `.uid` 策略处理（跟踪或忽略）；`docs/08` 更新（§3 措辞、I-D06、测试数、`.uid`、已知限制补 `assign_person` 家/房）。
-- [ ] Lead 复审通过后：创建 `p0-data` tag；I-D01～I-D07 并入 `docs/03`；通知 P1/P2。  
+- [ ] Lead 复审通过后：创建 `p0-data` tag；I-D01～I-D07 并入 `docs/03`；通知 P1/P2。
 - **本次结论**：**暂缓验收**；不创建 `p0-data` tag；P1 可继续做不依赖 F1/E1 的区域（H1/H2/C1/C2），E2/D2/F1 接入等修复复审通过。
 
 ## 7. 复审记录（2026-12-30）
@@ -150,8 +151,66 @@
 
 **F1-R1 修复通过；整体仍暂缓验收，仅剩 F1-R2。** 不创建 `p0-data` tag；P1 可继续做不依赖 F1/E1 的 H1/H2/C1/C2；E2/D2/F1 接入待 F1-R2 修复并复审通过。修复量很小（调整 `create_settlement` 校验顺序 + 1–2 项断言 + 报告同步），建议尽快小修后关闭。
 
-## 8. R0 待审输入更新（2026-12-30）
+## 8. R0 待审输入更新（2026-12-30，历史）
 
 - P0-Data 已提交 F1-R2 修复：`7bffd06`（tag `p0d-f1r2-fix`，`create_settlement` 所有校验先于区域归属/写入）+ 报告 v1.2 `7484e2f`；报告称 760/0（`test_faction` 137）待独立复跑。
-- 本文件 §7 的“暂缓/仅剩 F1-R2”是 2026-12-30 复审时的历史结论；**R0 审核结果由审核会话按 [审核会话工作文档](10-review-session-brief.md) 执行后追加到本文件（建议 §9）**。
-- 当前 `p0-data` tag 仍未创建；`p0-data` 最终验收、I-D01～I-D07 并入 `docs/03`、P1/P2 通知均以 R0 通过为前提。审核会话不得以本 §8 代替 R0 证据。
+- 本文件 §7 的“暂缓/仅剩 F1-R2”是 2026-12-30 复审时的历史结论；R0 审核结果已由审核会话按 [审核会话工作文档](10-review-session-brief.md) 执行并追加为 §9。
+- （历史）R0 前 `p0-data` tag 未创建；R0 结果、验收动作与证据见 §9。
+
+## 9. R0 复审记录（2026-12-30）：P0-Data F1-R2 复审 + 最终验收
+
+### 9.1 范围与对象
+
+- 对象：分支 `p0/data`；实现 `7bffd06`（tag `p0d-f1r2-fix`，F1-R2 修复）+ 报告 v1.2 提交 `7484e2f`；审核会话复核时工作树 HEAD 为 `19a99ac`（仅审核文档提交）；`p0-data` 尚未创建。
+- 依据：[审核会话工作文档](10-review-session-brief.md) §6 R0、本文件 §7.3、[docs/08](08-p0-data-report.md) v1.2、[docs/07](07-p0-data-brief.md)。
+- 范围：`git diff 2f75de2..7484e2f --name-status` 共 23 个文件；受保护路径 `scripts/main.gd`、`tests/test_sim.gd`、`tests/test_core.gd`、`tests/test_world.gd`、`tests/test_ui.gd`、`project.godot`、`scenes/`、`assets/`、`tools/`、根 `preview-*.png`、`docs/00`、`docs/02`–`docs/07` diff 为空；`docs/01` 仅任务状态行（状态维护，已核对 diff 为纯状态行）。F1-R2 修复 delta（`02096d4..7bffd06`）仅改 `scripts/sim/faction.gd`、`tests/test_faction.gd`（+56/−8）；报告更新 `7484e2f` 仅改 `docs/08`、`docs/README.md`、根 `README.md`。
+- `.uid`：4 个新 `.uid` 随 `69cb1d0` 跟踪（与 P0-Core/P0-World 策略一致）；工作树无未跟踪 `.uid`/生成物；`git diff --check` 的实现范围通过；审核文档自身的 Markdown 行尾空格已在本轮清理（见 §9.3）。
+- 并发：实现会话已冻结 `7bffd06`/`7484e2f`；审核期间无并发写入；R0 审核输出的提交为纯 docs/状态更新。
+
+### 9.2 验证
+
+- 环境：2026-12-30，Windows，Godot 4.7.2-stable（`D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe`），`APPDATA=D:\creative\tmp\godot_appdata`，CPU i7-12650H；与报告环境一致。
+- 全量回归（审核会话独立复跑，未采信报告自述）：
+
+  | suite | 结果 | 耗时 |
+  | --- | --- | --- |
+  | `tests/test_sim.gd` | **206/0** | 47.1s |
+  | `tests/test_core.gd` | **131/0** | 12.0s |
+  | `tests/test_world.gd` | **97/0** | 9.9s |
+  | `tests/test_faction.gd` | **137/0** | 9.8s |
+  | `tests/test_data.gd` | **63/0** | 0.9s |
+  | `tests/test_ui.gd`（窗口，`--quit-after 12000`） | **126/0** | 19.4s |
+  | **合计** | **760/0** | — |
+
+  - 与报告 760/0（206+131+97+137+63+126）一致；F1-R2 新增 `_test_create_settlement_atomicity` 7 项均在 `test_faction` 中运行通过；F1-R1 的 20 项仍通过；旧测试文件零改动、无跳过。
+- 独立探针（审核会话临时 `tests/_review_probe.gd`，**29/29 通过**；跑完已删除脚本及 `.uid`；`configure_big_world({"seed": 20261229, "population": 0})`）：
+  - **F1-R2 失败原子性**：`create_settlement(faction_id=2, region_id=3, wood=-1)`、`stone=-1`、`iron=-1`、多库存同负、未知势力、越界区域（正/负库存）、已属本势力区域+负库存、他势力区域+负库存、他势力区域创建 → 全部 `ok=false`，且 `Save.encode_value(to_save_dict())` 规范签名、`next_settlement_id`、`settlement_count`、`region_owner`、`faction.region_ids` 前后完全一致；失败后合法创建仍成功并正确归属/推进 id。
+  - **写入顺序**：代码阅读确认势力/库存/区域有效性/占用/归属校验均在 `set_faction_region` 与聚落写入之前（`scripts/sim/faction.gd` `create_settlement()` L218–L256）；唯一写入前的 claim 调用前 `_check_region_claim` 已通过，claim 失败时无聚落/库存/id 写入。
+  - **`set_settlement_region`**：迁入他势力区域失败且签名不变。
+  - **F1-R1 关键路径回归**：`create_faction` 重复区域拒绝且 `next_faction_id` 不变；有本势力聚落时 `set_faction_region(false)` 拒绝（状态不变）；聚落迁入无主区域自动归属；无本地聚落后可放弃；v3 坏档（多势力重复声明、聚落区域属他势力、聚落区域无主）拒绝且当前状态签名不变；合法 round-trip 通过。
+  - **全局不变量**：同一区域至多一个 owner；每个 `region_id != -1` 的聚落其区域 owner == 聚落 `faction_id`。
+- 基准（审核会话独立复跑，`bench_world --seconds=60 --population=500 --seed=20261229 --hz=5`）：worldgen 426.2ms；`steps_stable=1790`；**mean 1.5699ms、p50 0.6970ms、p95 5.9470ms、max 78.2490ms**；`budget: mean_ms_budget=8.0 PASS`；`alive=500`；`path_calls=5928`（与基线一致）；静态内存增量 14.55MB。落在参考波动区间（mean 1.43–1.67ms、p95 5.67–6.82ms、max 67.5–80.5ms）内，无显著恶化；F1-R2 仅改创建入口校验，不在 tick 热路径。
+- 文档/一致性：报告 760/0 与实测一致；注：`docs/09`/`docs/10` 审核文档存在行尾空格（仅文档卫生）；报告已披露的已知限制（`assign_person_to_settlement` 不迁移 `home_id`/房屋、多势力 tick 未实现、`compute_stats` 世界视角、`Faction.culture` 占位）保留且与代码一致；未发现关键声明不实。
+
+### 9.3 发现
+
+| ID | 严重度 | 位置 | 问题/复现 | 期望/影响 | 修复要求/测试 |
+| --- | --- | --- | --- | --- | --- |
+| R0-N1 | Minor | `docs/09`、`docs/10` | 审核文档头部行尾双空格，`git diff --check` 报 trailing whitespace | 仅文档卫生，不影响实现/测试/契约 | 已随本次验收提交清理；最终 `git diff --check` 通过 |
+| R0-N2 | Non-blocking | `docs/08` §5/§9/§11/§12 | 状态文本仍写“待 Lead 复审”“I-D06 待 R0” | 状态滞后 | 已随本次验收更新为通过/已并入 `docs/03` §14 |
+| R0-N3 | Non-blocking | 全局 | 已知限制：非默认势力不运行 tick；`assign_person_to_settlement` 不迁移住房；`compute_stats`/自然迁入/石铁入库仍为世界/默认语义；`Faction.culture` 用 `human` 占位 | 已披露、属 P1/P2 范围 | 留给 P1/P2；不阻塞 R0 |
+
+**无 Blocker / Major open 项。**
+
+### 9.4 结论
+
+**通过（PASS）——P0-Data F1-R2 复审与最终验收通过。** 对照 [审核会话工作文档](10-review-session-brief.md) §6.3：
+
+1. **F1-R2 修复**：通过（代码顺序 + 独立探针 + 7 项新断言）；失败后 `region_owner`、`faction.region_ids`、`next_settlement_id`、`settlements` 均不变；合法创建/迁移/放弃/读档路径不回归。
+2. **测试**：760/0（206+131+97+137+63+126）全绿；旧断言未改/未跳过；UI 126；F1-R1 20 项通过；`git diff --check` 在验收提交前通过（文档行尾空格已清理）。
+3. **范围**：仅 F1/E1 必要文件与状态文档；`main.gd` 零改动；旧测试、`docs/00`、`docs/02`–`docs/07`、`docs/03`、素材/场景/工具/预览未动；无 P1/P2 行为；`.uid` 策略一致；工作树干净。
+4. **性能**：500 人/60s/5Hz 基准 PASS（mean 1.5699ms / p95 5.9470ms / max 78.2490ms），无显著恶化。
+5. **文档/一致性**：`docs/08` 已同步 F1-R2、测试数/总数、§12 验收结论；已知限制保留；状态表一致。
+6. **I-D 项**：I-D01～I-D05、I-D07 通过意见保留；I-D06 随 F1-R2 复审通过；**I-D01～I-D07 统一并入 `docs/03` §14 addendum**。
+
+**通过后动作（已执行/随本验收提交）**：追加本 §9；更新 `docs/08` §12、`docs/README`、根 `README`、`docs/01`、`docs/10` 状态；`docs/03` 新增 §14；创建 `p0-data` tag（指向最终验收提交：代码 `7bffd06` + 报告 `7484e2f` + 本次审核/契约/状态更新；不移动旧 tag）。**通知**：P0-Data 已验收，E2/D2/F1 接入放行；P1 可继续 H1/H2/C1/C2 并实施 E2/D2；P2 在 P1 后基于 F1 扩展；仍不做多势力 tick/外交/军争/种族行为/UI 展示（按范围）。**下一审核队列**：R1（P1 首批 H1/H2/C1/C2 等，待 P1 任务包与首个交付后审核；不提前发明 P1 验收标准）。

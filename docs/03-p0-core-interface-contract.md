@@ -245,3 +245,54 @@ var ok := Content.validate_dataset("tech", some_data)["ok"]
 - 新增 `tests/test_world.gd`（B1/B3/A5/A6/存档）、`tests/bench_world.gd`（I2）；v1 回归 `test_sim 206`、`test_core 131`、`test_ui 126` 保持通过。
 - 500 人基准（Godot 4.7.2、seed 20261229、60s/900s、6 区、144×60）：5Hz 默认 60s 均值 1.43ms、p95 5.44ms；900s 均值 2.54ms、p95 6.08ms（500 全部存活）；30Hz 60s 均值 4.20ms、p95 7.53ms；最坏 storehouse 选址/长跑寻路 68–282ms，需 P1 优化。详见 docs/06 §3 I2。
 - 测试环境注意：DSH 沙箱下需将 `APPDATA` 指向工作区可写目录，文件存档测试才能访问 `user://`。
+
+---
+
+## 14. P0-Data 接口补充 addendum（已批准 2026-12-30，随 R0 验收）
+
+> 本节为 P0-Data（F1 势力/聚落状态模型 + E1 三族数据）验收通过后并入的接口补充；不改变 §1–§13 已承诺的 legacy 行为。完整交付与证据见 [docs/08](08-p0-data-report.md)，审核记录见 [docs/09 §9](09-p0-data-review.md)。
+
+### 14.1 I-D01 势力/聚落容器与门面 API
+
+- `Sim` 新增 `factions`、`settlements`（`Dictionary`，id → `Faction`/`Settlement`）、`next_faction_id`、`next_settlement_id`；常量 `DEFAULT_FACTION_ID=1`、`DEFAULT_SETTLEMENT_ID=1`，访问器 `default_faction_id`、`default_settlement_id`、`default_faction()`、`default_settlement()`。
+- 创建/分配：`create_faction(opts)`、`create_settlement(opts)`、`assign_person_to_settlement(p, sid)`、`assign_house_to_settlement(h, sid)`、`assign_structure_to_settlement(st, sid)`、`assign_site_to_settlement(s, sid)`、`set_person_race(p, race_id)`。
+- 查询：`faction(id)`、`settlement(id)`、`faction_count()`、`settlement_count()`、`faction_members(fid)`、`settlement_members(sid)`、`faction_population(fid)`、`settlement_population(sid)`、`faction_race_counts(fid)`、`settlement_race_counts(sid)`、`faction_stats(fid)`、`settlement_stats(sid)`、`faction_structure_count(fid, kind)`、`settlement_wood_capacity(sid)`、`faction_has_tech(fid, tech_id)`、`has_extended_faction_state()`、`rebuild_affiliation_indexes()`。
+- 全局兼容：`sim.wood/stone/iron` 属性转发默认聚落；`sim.knowledge/era/researched_techs/current_research/research_progress` 属性转发默认势力；legacy 调用写法不变。
+- 默认势力/聚落承载 legacy 状态；**运行时 AI/科技 tick 仍只驱动默认势力/聚落**，多势力行为留给 P1/P2。
+
+### 14.2 I-D02 实体归属字段
+
+- `Person` 新增 `race_id`（默认 `"human"`）、`settlement_id`、`faction_id`（默认 1）；`House`/`Structure`/`Site` 新增 `settlement_id`/`faction_id`（默认 1）。新实体、重置与读档经归属登记/`rebuild_affiliation_indexes()` 规范化。
+
+### 14.3 I-D03 存档版本策略
+
+- `Save.VERSION=3`、`BIG_VERSION=2`、`LEGACY_VERSION=1`；无扩展状态时 legacy 仍写 v1、big 写 v2（保持 `test_core`/`test_world` 版本断言）；存在扩展状态（多势力/聚落、领土、非默认归属/种族等）写 **v3**；读档接受 1/2/3，拒绝高于 3。
+- v3 新增 `factions`/`settlements`（完整字段）、`ids.next_faction_id`/`ids.next_settlement_id`、实体 `race_id`/`settlement_id`/`faction_id`；`resources` 仍写默认势力/聚落权威值。
+- 读档校验：势力/聚落 id 唯一与引用、默认 id 存在、区域索引、实体归属一致、race/tech/era 合法，以及 **区域交叉校验**——同一区域至多被一个势力声明、同一势力 `region_ids` 不重复、`Settlement.region_id != -1` 时区域归属必须等于聚落 `faction_id`；失败返回可读 `reason` 且不污染当前状态。I3 迁移仍未实现。
+
+### 14.4 I-D04 种族数据与访问器
+
+- `data/races.json`（`version/order/default/defs`；human/fairy/orc）；`Content.RACE_ORDER/RACE_DEFS/RACE_DEFAULT`、`validate_dataset("races", ...)`、`race_def/race_ids/race_name/race_color/has_race/default_race_id`；`Sim` 镜像与 `Sim.race_def()` 等访问器。
+- `Person.race_id`、`set_person_race(p, race_id)`、势力/聚落 `race_counts`/`settlement_race_counts`；数值均为原型/待平衡，P0 **不将数值接入行为**；无跨族通婚/混血/家庭/生育 API（留给 P1 E2/D2、P2 E3/G1/E4）。
+
+### 14.5 I-D05 默认统计过滤
+
+- `Economy.structure_count/storehouse_count/tower_count/wood_capacity/wood_reserve_target/total_wood/_active_sites_of_kind`、`Technology.knowledge_rate/has_tech`、`Population.homeless_count/avg_hunger` 增加可选 id 参数，默认取默认聚落/势力；`_add_person`/`_kill_person`/`_make_house_record`/站点与建筑创建登记归属/标签。
+- 全局字段语义严格指向默认聚落/势力；其他势力状态经新 API 访问，运行时 tick 不自动驱动（P1/P2 扩展）。
+
+### 14.6 I-D06 区域归属与领土
+
+- API：`set_faction_region(fid, region_idx, owned=true)`、`set_settlement_region(sid, region_idx)`、`region_owner(region_idx)`、`Faction.region_ids`、`Settlement.region_id`（-1 = legacy/跨区）。
+- 不变量：同一区域同一时刻至多属于一个势力；聚落 `region_id != -1` 时区域归属必须等于聚落 `faction_id`；区域上不得存在他势力聚落。统一校验 `_settlement_in_region()`/`_check_region_claim()`。
+- `create_faction({"region_ids": ...})` 拒绝已属他势力/有聚落区域且整体失败（不推进 id/不部分写入）；`set_faction_region(false)` 在本势力仍有聚落时拒绝；`create_settlement` 所有校验先于区域归属/写入（失败无副作用，F1-R2）；纯无主且无聚落区域可自动归属；v3 读档执行上述交叉校验。
+- 已知限制：按区域索引（非逐格）；`assign_person_to_settlement` 不迁移 `home_id`/房屋（P1 D2 定义搬迁规则）。
+
+### 14.7 I-D07 预留容器
+
+- 默认名称常量（"初始势力"/"初始聚落"）；`Faction.culture`（默认 `"human"` 占位）、`Faction.relations`、`Faction.tags`、`Settlement.tags` 预留；不实现外交/文化行为；P2 E4 定义独立文化 id。
+
+### 14.8 兼容与验证门槛
+
+- `scripts/main.gd` 零改动；`test_sim 206`、`test_core 131`、`test_world 97`、`test_ui 126` 保持通过；新增 `test_faction 137`、`test_data 63`，合计 **760/0**（R0 复跑）。
+- 500 人/6 区/60s/5Hz 基准 PASS（R0 复跑 mean 1.5699ms、p95 5.9470ms、max 78.2490ms；500 人存活）。
+- 不在 P0-Data 范围：多势力 tick/AI、外交/贸易/战争、种族行为、家庭/搬迁、逐格领土、UI 展示；由 P1/P2 基于本节接口扩展。
