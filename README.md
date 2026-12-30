@@ -15,7 +15,7 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪，P1 可开工**；**6 区大世界/势力/种族目前只存在于数据与模拟层（无画面表现）**，玩家看到的仍是 legacy 48×30 v1。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪**；**P1-Observer H1/H2 已实现大世界 UI**（入口/镜头/缩放/小地图/区域切换/基础地图模式，待 R1 审核，见下文「P1-Observer H1/H2 大世界 UI」）；6 区大地图本身可被玩家看到，但**势力 AI/外交、种族行为、生态/个体循环仍只在数据与模拟层推进**；默认仍为 legacy 48×30 v1。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
@@ -32,6 +32,7 @@
 - [P1-Observer 工作文档](docs/12-p1-observer-brief.md)：H1/H2/H3/A7/J1——大世界可读性（镜头/缩放/小地图/区域切换）、地图模式、观察台/因果链、调试工具、最小资产。
 - [P1-Eco 工作文档](docs/13-p1-eco-brief.md)：B2/C1–C4——资源账户、土壤/水/肥力/承载、季节/气候/水文、演替/扰动、最小动物/鱼/牲畜。
 - [P1-Pop 工作文档](docs/14-p1-pop-brief.md)：D1–D3/E2——需求/健康/体温/庇护、生命周期/家庭/3 日成年/无跨族、职业/生产链/搬运、三族差异。
+- [P1-Observer 工作报告（H1/H2）](docs/15-p1-observer-report.md)：大世界入口、镜头/缩放/小地图/区域切换、地图模式（地形/资源/群系/人口/势力）、只读约束、测试/截图/性能与交接。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
@@ -568,7 +569,7 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'   # DSH 沙箱下保证 user:// 存
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_world.gd' -- --seconds=60 --population=500 --seed=20261229 --hz=5
 ```
 
-`test_world` 最近结果：**97 项全部通过**（约 10 秒）；旧完整基线为 **206 模拟 + 131 Core + 126 UI + 97 World = 560 项**。P0-Data 新增 `test_faction` **137 项**（110 + F1-R1 20 + F1-R2 7）、`test_data` **63 项**，当前合计 **760 项**（命令与结果见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md) §7）。`bench_world` 的 500 人/6 区基准：默认 5Hz 个体 60s 均值 1.43ms、p95 5.44ms；900s 长跑均值 2.54ms、p95 6.08ms（最坏 storehouse 选址/寻路峰值 68–282ms，留待 P1 优化）。**大世界目前没有 UI 画面**：`main.gd` 仍绘制 legacy 48×30；6 区/144×60/500 人只通过 `sim.configure_big_world(...)`、`test_world` 与 `bench_world` 使用，大世界 UI 属 P1 H1/H2。详见 [docs/06-p0-world-report.md](docs/06-p0-world-report.md)。
+`test_world` 最近结果：**97 项全部通过**（约 10 秒）；旧完整基线为 **206 模拟 + 131 Core + 126 UI + 97 World = 560 项**。P0-Data 新增 `test_faction` **137 项**（110 + F1-R1 20 + F1-R2 7）、`test_data` **63 项**，P0 合计 **760 项**（命令与结果见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md) §7）。`bench_world` 的 500 人/6 区基准：默认 5Hz 个体 60s 均值 1.43–1.67ms、p95 5.44–6.82ms；900s 长跑均值 2.54ms、p95 6.08ms（最坏 storehouse 选址/寻路峰值 68–282ms，留待 P1 优化）。大世界 UI（H1/H2）已由 P1-Observer 接入，见下一节；P0-World 阶段的历史说明见 [docs/06-p0-world-report.md](docs/06-p0-world-report.md)。
 
 ### P0-Data 新增测试（headless）
 
@@ -580,11 +581,31 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 
 覆盖 F1 默认映射/全局转发/多势力与多聚落（1/3/20）/区域领土与 F1-R1 区域归属不变量（创建/放弃/迁移/读档交叉校验）/F1-R2 `create_settlement` 失败原子性（负库存失败不抢占无主区域、next_id/聚落数不变）/500 人夹具映射/存档 v3 与 v1/v2 兼容；E1 `data/races.json` 三族数据/校验/多族成员/无行为。接口补充与交接见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md)。
 
+### P1-Observer H1/H2 大世界 UI（窗口模式）
+
+入口：顶栏 `大世界` 按钮（也可按 `F2`；`-- --big` 启动参数可直接进入大世界）。默认仍是 legacy 48×30；进入大世界会通过 `sim.configure_big_world({seed: 20261229, population: 500, population_hz: 5, ecology_hz: 1})` 生成 6 区/144×60/500 人，顶栏按钮变为 `小世界`，点击即可切回 legacy。
+
+- **镜头/缩放**：大世界下右键或中键拖动平移（拖动手感），滚轮以光标为锚点缩放（1/3× 整图 → 0.5× → 0.75× → 1× → 1.5× → 2×），方向键/WASD 平移，`+`/`-` 缩放，`Home` 回整图；镜头始终被世界边界钳制。
+- **区域切换**：底部 6 个区域按钮或 `F1`–`F6` 切到对应区域（1× 恰好显示一个 48×30 区域）并高亮；区域标签显示区域名与当前人口；点击小地图跳转到对应位置并选中所在区域。
+- **小地图**：画布右下角显示全图地形 + 房屋/建筑 + 区域边界 + 当前视口框 + 选中区域；点击跳转。
+- **地图模式**：底部 `地形 / 资源 / 群系 / 人口 / 势力`（`G` 循环）。叠加层只读 `sim`：`biome_map/biome_at`、tile 的 `berries/wood_left/ore`、`persons` 位置、F1 `region_owner/faction`；图例在画布左下。分析模式下建筑/居民淡化（人口模式保留居民原色），切换模式不改变模拟；镜头/缩放/模式/选中区域均为 UI 状态，不写入 `sim`/存档。未接入的生态/职业模式由 `scripts/ui/observer_ui.gd` 的 `register_mode()` 留给 Eco/Pop 扩展。
+- **兼容**：`main.gd` 的绘制/输入改用 `sim.cols/rows`；世界层绘制放进裁剪子节点，大世界在 1×/2× 下不会溢出地图卡片；整图视角（<0.6×）启用 LOD 跳过逐格动态细节以保证帧率；legacy 画面/交互保持（除新增顶栏入口按钮）。
+
+```powershell
+$env:APPDATA='D:\creative\tmp\godot_appdata'
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_ui_big.gd' --quit-after 30000
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_ui.gd' --quit-after 90000 -- --frames=180 --seed=20261229
+```
+
+`test_ui_big` 当前 **51 项全部通过**（真实鼠标/滚轮/右键拖动/键盘事件；截图 `captures/big-*.png`）；`test_ui` 保持 **126 项全部通过**；P0 全量 760/0 保持。报告与证据见 [docs/15-p1-observer-report.md](docs/15-p1-observer-report.md)。
+
 ### 帧率
 
 在 1440×900 窗口、关闭 VSync 的条件下实测约 **103–110 FPS**（约 9.1–9.7 ms/帧；本机 RTX 4060 Laptop，Godot 4.7.2 `gl_compatibility`）。这个单帧预算足以覆盖 60 Hz 显示器；开启 VSync 时最终帧率由系统/显示器刷新率决定。山地/矿点绘制、加权寻路、矿场与采矿状态都在 17 ms 预算内；寻路在 48×30 的小地图上用二叉堆 Dijkstra/A*，尚未成为瓶颈。
 
 > 说明：最初逐帧重绘 1440 个地块时帧率明显偏低，因此改成“基底地形纹理缓存 + 轻量动态叠加层”；建筑改用图集纹理帧后每帧 draw call 更少。水波、浆果、居民、建筑帧、山地矿点、夜景、科技树和所有 UI 仍然是逐帧即时绘制的。
+
+P1-Observer H1/H2 后（`tests/bench_ui.gd`，1440×900、关闭 VSync、RTX 4060 Laptop、Godot 4.7.2 `gl_compatibility`）：legacy 7.2–7.9 ms/帧；大世界 6 区/500 人：整图（1/3×）10.1 ms（约 99 FPS），区域 1× 8.3 ms（约 120 FPS），1.5× 7.4 ms，资源/人口/群系地图模式 8.4–8.6 ms，运行中区域视角 8.7 ms（约 115 FPS）。详细场景、p95/max 与复现命令见 [docs/15-p1-observer-report.md](docs/15-p1-observer-report.md) §7。
 
 ### 重新生成预览图（开发用）
 
