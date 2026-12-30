@@ -11,6 +11,7 @@ extends RefCounted
 ##   - data/biomes.json    {"order": [id...], "defs": {id: {name, terrain, walk_cost, buildable, elev_min/max, moist_min/max, resources, ecology?}}}
 ##   - data/regions.json   {"grid": {cols, rows}, "order": [id...], "defs": {id: {name, gx, gy, theme, elevation_bias, moisture_bias}}}
 ##   - data/races.json     {"order": [id...], "default": "human", "defs": {id: {name, color, color_name, description, physiology, skills, tech_affinity, ecology, society}}}
+##   - data/ecology.json   {"calendar", "seasons", "climates", "hydrology", "soil", "succession", "species", "food", "carrying"}（P1-Eco）
 ##
 ## 约定：
 ##   - 稳定 ID 不变：科技 gathering/carpentry/storage/farming/writing/machinery/law，
@@ -26,6 +27,8 @@ const SCHEMA_VERSION := 1
 const REQUIRED_TERRAINS := ["grass", "forest", "water", "mountain"]
 const REQUIRED_BUILDINGS := ["house", "storehouse", "tower", "mine"]
 const REQUIRED_RACES := ["human", "fairy", "orc"]
+const REQUIRED_SEASONS := ["spring", "summer", "autumn", "winter"]
+const REQUIRED_STAGES := ["bare", "grassland", "shrubland", "forest", "wetland", "water", "alpine"]
 
 static var _loaded := false
 static var _errors: Array[String] = []
@@ -48,6 +51,8 @@ static var REGION_GRID: Dictionary = {}
 static var RACE_ORDER: Array = []
 static var RACE_DEFS: Dictionary = {}
 static var RACE_DEFAULT: String = ""
+static var ECOLOGY: Dictionary = {}
+static var ECOLOGY_STAGE_ORDER: Array = []
 
 
 # ------------------------------------------------------------
@@ -90,6 +95,8 @@ static func reload_all() -> Dictionary:
 	RACE_ORDER = []
 	RACE_DEFS = {}
 	RACE_DEFAULT = ""
+	ECOLOGY = {}
+	ECOLOGY_STAGE_ORDER = []
 
 	var raw_tech: Variant = _read_json("tech.json")
 	if raw_tech != null:
@@ -163,6 +170,14 @@ static func reload_all() -> Dictionary:
 			RACE_DEFS = r9["value"]["defs"]
 			RACE_DEFAULT = r9["value"]["default"]
 
+	var raw_ecology: Variant = _read_json("ecology.json")
+	if raw_ecology != null:
+		var r10: Dictionary = _normalize_ecology(raw_ecology)
+		_add_prefixed("ecology.json", r10["errors"])
+		if bool(r10["ok"]):
+			ECOLOGY = r10["value"]
+			ECOLOGY_STAGE_ORDER = r10["value"]["succession"]["stage_order"]
+
 	_validate_cross_refs()
 	return {"ok": _errors.is_empty(), "errors": _errors.duplicate()}
 
@@ -190,6 +205,8 @@ static func validate_dataset(kind: String, data: Variant) -> Dictionary:
 			r = _normalize_regions(data)
 		"races":
 			r = _normalize_races(data)
+		"ecology":
+			r = _normalize_ecology(data)
 		_:
 			return {"ok": false, "errors": ["未知的数据集类型：%s" % kind], "value": {}}
 	return {"ok": bool(r["ok"]), "errors": r["errors"], "value": r.get("value", {})}
@@ -281,6 +298,30 @@ static func race_name(id: String) -> String:
 static func race_color(id: String) -> String:
 	var d: Dictionary = RACE_DEFS.get(id, {})
 	return String(d.get("color", "#ffffff")) if not d.is_empty() else "#ffffff"
+
+
+# ------------------------------------------------------------
+# ecology.json 访问器（只读；未知 id 返回空字典）
+# ------------------------------------------------------------
+
+static func ecology_data() -> Dictionary:
+	return ECOLOGY
+
+
+static func ecology_season(id: String) -> Dictionary:
+	return ECOLOGY.get("seasons", {}).get(id, {})
+
+
+static func ecology_climate(biome_id: String) -> Dictionary:
+	return ECOLOGY.get("climates", {}).get(biome_id, {})
+
+
+static func ecology_stage_order() -> Array:
+	return ECOLOGY_STAGE_ORDER.duplicate()
+
+
+static func ecology_species(id: String) -> Dictionary:
+	return ECOLOGY.get("species", {}).get(id, {})
 
 
 # ------------------------------------------------------------
@@ -1149,3 +1190,336 @@ static func _race_num(d: Dictionary, key: String, field: String, errors: Array[S
 	elif not exclusive and v < min_value:
 		errors.append("%s.%s 不能小于 %s" % [field, key, str(min_value)])
 	return v
+
+
+# ------------------------------------------------------------
+# ecology.json（P1-Eco：日历/季节/气候/水文/土壤/演替/物种/食物/承载）
+# ------------------------------------------------------------
+
+static func _normalize_ecology(data: Variant) -> Dictionary:
+	var errors: Array[String] = []
+	if not (data is Dictionary):
+		return {"ok": false, "errors": ["ecology 顶层必须是对象"], "value": {}}
+	var d: Dictionary = data
+	_check_version(d, "ecology", errors)
+
+	# 年历：100 天/年、每季 25 天、固定四季顺序
+	var calendar_out: Dictionary = {"days_per_year": 100, "days_per_season": 25, "season_order": REQUIRED_SEASONS.duplicate()}
+	var calendar_v: Variant = _eco_obj(d, "calendar", "ecology", errors)
+	if calendar_v != null:
+		var cal: Dictionary = calendar_v
+		var days_per_year: int = -1
+		var days_per_season: int = -1
+		if not cal.has("days_per_year") or not _is_int_like(cal.get("days_per_year", null)) or int(cal.get("days_per_year", 0)) != 100:
+			errors.append("ecology.calendar.days_per_year 必须为整数 100")
+		else:
+			days_per_year = int(cal["days_per_year"])
+			calendar_out["days_per_year"] = days_per_year
+		if not cal.has("days_per_season") or not _is_int_like(cal.get("days_per_season", null)) or int(cal.get("days_per_season", 0)) != 25:
+			errors.append("ecology.calendar.days_per_season 必须为整数 25")
+		else:
+			days_per_season = int(cal["days_per_season"])
+			calendar_out["days_per_season"] = days_per_season
+		var season_order_v: Variant = cal.get("season_order", null)
+		var season_order_ok: bool = season_order_v is Array and season_order_v == REQUIRED_SEASONS
+		if not season_order_ok:
+			errors.append("ecology.calendar.season_order 必须为 [spring, summer, autumn, winter]（顺序一致）")
+		if days_per_year > 0 and days_per_season > 0 and season_order_ok and days_per_season * 4 != days_per_year:
+			errors.append("ecology.calendar 每季天数×4 必须等于每年天数（25×4=100）")
+
+	# 四季：恰好 spring/summer/autumn/winter；温差 -30..30，倍率 0..5
+	var seasons_out: Dictionary = {}
+	var seasons_v: Variant = _eco_obj(d, "seasons", "ecology", errors)
+	if seasons_v != null:
+		var seasons: Dictionary = seasons_v
+		for required_sid in REQUIRED_SEASONS:
+			if not seasons.has(required_sid):
+				errors.append("ecology.seasons 缺少季节：%s" % String(required_sid))
+		for raw_sid in seasons.keys():
+			var sid: String = String(raw_sid)
+			if not REQUIRED_SEASONS.has(sid):
+				errors.append("ecology.seasons 含未知季节：%s" % sid)
+				continue
+			var season_v: Variant = seasons[raw_sid]
+			if not (season_v is Dictionary):
+				errors.append("ecology.seasons.%s 必须是对象" % sid)
+				continue
+			var season: Dictionary = season_v
+			var sp: String = "ecology.seasons.%s" % sid
+			var season_out: Dictionary = {}
+			season_out["name"] = _eco_str(season, "name", sp, errors)
+			season_out["temperature_delta"] = _eco_num(season, "temperature_delta", sp, errors, -30.0, 30.0)
+			for key in ["rain_mult", "evap_mult", "growth_mult", "berry_mult", "wood_mult", "fish_mult", "sheep_mult", "heating", "spoilage_mult"]:
+				season_out[key] = _eco_num(season, key, sp, errors, 0.0, 5.0)
+			seasons_out[sid] = season_out
+
+	# 气候：覆盖全部群系与区域主题（额外键允许）；温度 -30..40，降水/蒸发 0..20，蓄水 1..500，土壤类比例 0..1
+	var climates_out: Dictionary = {}
+	var climates_v: Variant = _eco_obj(d, "climates", "ecology", errors)
+	if climates_v != null:
+		var climates: Dictionary = climates_v
+		var required_climates: Array = []
+		for biome_id in BIOME_ORDER:
+			if not required_climates.has(biome_id):
+				required_climates.append(biome_id)
+		for region_id in REGION_DEFS.keys():
+			var theme: String = String(REGION_DEFS[region_id].get("theme", ""))
+			if theme != "" and not required_climates.has(theme):
+				required_climates.append(theme)
+		for required_cid in required_climates:
+			if not climates.has(required_cid):
+				errors.append("ecology.climates 缺少群系/区域主题：%s" % String(required_cid))
+		for raw_cid in climates.keys():
+			var cid: String = String(raw_cid)
+			var climate_v: Variant = climates[raw_cid]
+			if not (climate_v is Dictionary):
+				errors.append("ecology.climates.%s 必须是对象" % cid)
+				continue
+			var climate: Dictionary = climate_v
+			var cp: String = "ecology.climates.%s" % cid
+			var climate_out: Dictionary = {}
+			climate_out["base_temp"] = _eco_num(climate, "base_temp", cp, errors, -30.0, 40.0)
+			climate_out["rain_mm"] = _eco_num(climate, "rain_mm", cp, errors, 0.0, 20.0)
+			climate_out["evap_mm"] = _eco_num(climate, "evap_mm", cp, errors, 0.0, 20.0)
+			climate_out["water_capacity"] = _eco_num(climate, "water_capacity", cp, errors, 1.0, 500.0)
+			for key in ["soil", "fertility", "retention"]:
+				climate_out[key] = _eco_num(climate, key, cp, errors, 0.0, 1.0)
+			climates_out[cid] = climate_out
+
+	# 水文：排水/邻接/松弛/权重/比例 0..1，雨量缩放 >0，下限≤上限，河岸范围 ≥1
+	var hydrology_out: Dictionary = {}
+	var hydrology_v: Variant = _eco_obj(d, "hydrology", "ecology", errors)
+	if hydrology_v != null:
+		var h: Dictionary = hydrology_v
+		var hp: String = "ecology.hydrology"
+		for key in ["base_drain_per_day", "neighbor_receive", "moisture_relax_per_day", "water_index_weight", "rain_weight", "water_prox_weight", "retention_weight"]:
+			hydrology_out[key] = _eco_num(h, key, hp, errors, 0.0, 1.0)
+		hydrology_out["rain_index_scale"] = _eco_pos(h, "rain_index_scale", hp, errors)
+		for key in ["moisture_floor", "moisture_ceiling", "initial_water_fraction", "rain_variation"]:
+			hydrology_out[key] = _eco_num(h, key, hp, errors, 0.0, 1.0)
+		# riparian_reach 供水域 BFS 当作整数步数，归一化为 int（≥1）。
+		var riparian_v: Variant = h.get("riparian_reach", null)
+		if not _is_int_like(riparian_v) or int(riparian_v) < 1:
+			errors.append("ecology.hydrology.riparian_reach 必须为 ≥1 的整数")
+		else:
+			hydrology_out["riparian_reach"] = int(riparian_v)
+		if _is_number(h.get("moisture_floor", null)) and _is_number(h.get("moisture_ceiling", null)) and float(h["moisture_floor"]) > float(h["moisture_ceiling"]):
+			errors.append("ecology.hydrology.moisture_floor 不能大于 moisture_ceiling")
+
+	# 土壤：速率非负，退化上限/土壤损失 0..1，基础肥力倍率 0..2，放牧压力阈值为正
+	var soil_out: Dictionary = {}
+	var soil_v: Variant = _eco_obj(d, "soil", "ecology", errors)
+	if soil_v != null:
+		var sb: Dictionary = soil_v
+		var sop: String = "ecology.soil"
+		for key in ["degradation_gain_per_day", "degradation_recovery_per_day", "fertility_relax_per_day", "fertility_recovery_per_day", "soil_relax_per_day"]:
+			soil_out[key] = _eco_num(sb, key, sop, errors, 0.0)
+		soil_out["degradation_cap"] = _eco_num(sb, "degradation_cap", sop, errors, 0.0, 1.0)
+		soil_out["base_fertility_mult"] = _eco_num(sb, "base_fertility_mult", sop, errors, 0.0, 2.0)
+		soil_out["soil_degradation_loss"] = _eco_num(sb, "soil_degradation_loss", sop, errors, 0.0, 1.0)
+		soil_out["grazing_pressure_threshold"] = _eco_pos(sb, "grazing_pressure_threshold", sop, errors)
+
+	# 演替：阶段顺序固定，植被目标覆盖全部阶段，转换条件 0..1（bare_to_grass 的 min_vegetation 可省略，默认 0）
+	var succession_out: Dictionary = {}
+	var succession_v: Variant = _eco_obj(d, "succession", "ecology", errors)
+	if succession_v != null:
+		var suc: Dictionary = succession_v
+		var sucp: String = "ecology.succession"
+		var stage_order_v: Variant = suc.get("stage_order", null)
+		if not (stage_order_v is Array) or stage_order_v != REQUIRED_STAGES:
+			errors.append("ecology.succession.stage_order 必须为 [bare, grassland, shrubland, forest, wetland, water, alpine]（顺序一致）")
+		succession_out["stage_order"] = REQUIRED_STAGES.duplicate()
+		succession_out["vegetation_targets"] = _eco_stage_map(suc, "vegetation_targets", sucp, errors, 1.0)
+		for key in ["grass_to_shrub_days", "shrub_to_forest_days", "bare_to_grass_days"]:
+			succession_out[key] = _eco_pos(suc, key, sucp, errors)
+		succession_out["grass_to_shrub"] = _eco_condition(suc, "grass_to_shrub", sucp, errors, true)
+		succession_out["shrub_to_forest"] = _eco_condition(suc, "shrub_to_forest", sucp, errors, true)
+		succession_out["bare_to_grass"] = _eco_condition(suc, "bare_to_grass", sucp, errors, false)
+
+	# 物种：至少 fish 与 sheep（额外物种忽略）；字段见各自规范化函数
+	var species_out: Dictionary = {}
+	var species_v: Variant = _eco_obj(d, "species", "ecology", errors)
+	if species_v != null:
+		var species: Dictionary = species_v
+		for required_species in ["fish", "sheep"]:
+			if not species.has(required_species):
+				errors.append("ecology.species 缺少物种：%s" % required_species)
+		if species.has("fish"):
+			var fish_v: Variant = species["fish"]
+			if not (fish_v is Dictionary):
+				errors.append("ecology.species.fish 必须是对象")
+			else:
+				species_out["fish"] = _normalize_ecology_fish(fish_v, errors)
+		if species.has("sheep"):
+			var sheep_v: Variant = species["sheep"]
+			if not (sheep_v is Dictionary):
+				errors.append("ecology.species.sheep 必须是对象")
+			else:
+				species_out["sheep"] = _normalize_ecology_sheep(sheep_v, errors)
+
+	# 食物：初始库存非负、腐败率 0..1、取暖木材非负
+	var food_out: Dictionary = {}
+	var food_v: Variant = _eco_obj(d, "food", "ecology", errors)
+	if food_v != null:
+		var f: Dictionary = food_v
+		var fp: String = "ecology.food"
+		food_out["initial_per_settlement"] = _eco_num(f, "initial_per_settlement", fp, errors, 0.0)
+		food_out["spoilage_per_day"] = _eco_num(f, "spoilage_per_day", fp, errors, 0.0, 1.0)
+		food_out["heating_wood_per_person_per_day"] = _eco_num(f, "heating_wood_per_person_per_day", fp, errors, 0.0)
+
+	# 承载：倍率/权重非负且权重和为正，退化损失 0..1
+	var carrying_out: Dictionary = {}
+	var carrying_v: Variant = _eco_obj(d, "carrying", "ecology", errors)
+	if carrying_v != null:
+		var c: Dictionary = carrying_v
+		var cap: String = "ecology.carrying"
+		carrying_out["per_tile_scale"] = _eco_num(c, "per_tile_scale", cap, errors, 0.0)
+		var weight_sum: float = 0.0
+		for key in ["soil_weight", "fertility_weight", "moisture_weight", "vegetation_weight"]:
+			var w: float = _eco_num(c, key, cap, errors, 0.0)
+			carrying_out[key] = w
+			weight_sum += w
+		if weight_sum <= 0.0:
+			errors.append("ecology.carrying 四项权重之和必须大于 0")
+		carrying_out["degradation_loss"] = _eco_num(c, "degradation_loss", cap, errors, 0.0, 1.0)
+
+	var normalized: Dictionary = {
+		"version": SCHEMA_VERSION,
+		"calendar": calendar_out,
+		"seasons": seasons_out,
+		"climates": climates_out,
+		"hydrology": hydrology_out,
+		"soil": soil_out,
+		"succession": succession_out,
+		"species": species_out,
+		"food": food_out,
+		"carrying": carrying_out,
+	}
+	return {"ok": errors.is_empty(), "errors": errors, "value": normalized}
+
+
+## 鱼：kind 必须为 fish，产量 >0；容量/增长率/死亡率/最小捕捞量非负，初始比例与干旱阈值 0..1。
+static func _normalize_ecology_fish(src: Dictionary, errors: Array[String]) -> Dictionary:
+	var sp: String = "ecology.species.fish"
+	var out: Dictionary = {}
+	out["name"] = _eco_str(src, "name", sp, errors)
+	var kind: String = _eco_str(src, "kind", sp, errors)
+	if kind != "" and kind != "fish":
+		errors.append("%s.kind 必须为 fish" % sp)
+	out["kind"] = "fish"
+	out["yield_food"] = _eco_pos(src, "yield_food", sp, errors)
+	for key in ["capacity_water", "capacity_wetland", "growth_per_day", "mortality_per_day", "winter_mortality", "drought_mortality", "min_harvest_stock"]:
+		out[key] = _eco_num(src, key, sp, errors, 0.0)
+	out["initial_fraction"] = _eco_num(src, "initial_fraction", sp, errors, 0.0, 1.0)
+	out["drought_threshold"] = _eco_num(src, "drought_threshold", sp, errors, 0.0, 1.0)
+	return out
+
+
+## 羊：kind 必须为 livestock，产量 >0；栖息权重覆盖全部演替阶段（0..2），比例 0..1，其余非负。
+static func _normalize_ecology_sheep(src: Dictionary, errors: Array[String]) -> Dictionary:
+	var sp: String = "ecology.species.sheep"
+	var out: Dictionary = {}
+	out["name"] = _eco_str(src, "name", sp, errors)
+	var kind: String = _eco_str(src, "kind", sp, errors)
+	if kind != "" and kind != "livestock":
+		errors.append("%s.kind 必须为 livestock" % sp)
+	out["kind"] = "livestock"
+	out["yield_food"] = _eco_pos(src, "yield_food", sp, errors)
+	out["habitat_weights"] = _eco_stage_map(src, "habitat_weights", sp, errors, 2.0)
+	out["initial_wild_fraction"] = _eco_num(src, "initial_wild_fraction", sp, errors, 0.0, 1.0)
+	out["initial_domestic_per_region"] = _eco_num(src, "initial_domestic_per_region", sp, errors, 0.0)
+	for key in ["wild_growth_per_day", "domestic_growth_per_day", "wild_mortality_per_day", "domestic_mortality_per_day", "winter_mortality", "grazing_degradation_scale", "min_harvest_stock"]:
+		out[key] = _eco_num(src, key, sp, errors, 0.0)
+	for key in ["wild_capacity_share", "domestic_capacity_share", "domestic_max_share"]:
+		out[key] = _eco_num(src, key, sp, errors, 0.0, 1.0)
+	return out
+
+
+## ecology 专用校验辅助：读取必填对象字段；失败时记录错误并返回 null（调用方用 != null 守卫）。
+static func _eco_obj(d: Dictionary, key: String, path: String, errors: Array[String]) -> Variant:
+	var v: Variant = d.get(key, null)
+	if not (v is Dictionary):
+		errors.append("%s.%s 必须是对象" % [path, key])
+		return null
+	return v
+
+
+## ecology 专用校验辅助：读取必填非空字符串字段；失败时记录错误并返回空串。
+static func _eco_str(d: Dictionary, key: String, path: String, errors: Array[String]) -> String:
+	if not d.has(key) or not (d[key] is String) or String(d[key]) == "":
+		errors.append("%s.%s 必须是非空字符串" % [path, key])
+		return ""
+	return String(d[key])
+
+
+## ecology 专用校验辅助：读取必填数字并在 [lo, hi] 闭区间内校验；失败时记录错误并返回 0.0。
+## lo/hi 取哨兵值（±1e30）表示该侧不限，错误信息只显示实际存在的边界。
+static func _eco_num(d: Dictionary, key: String, path: String, errors: Array[String], lo: float = -1.0e30, hi: float = 1.0e30) -> float:
+	if not d.has(key) or not _is_number(d.get(key, null)):
+		errors.append("%s.%s 必须是数字" % [path, key])
+		return 0.0
+	var v: float = float(d[key])
+	if v < lo or v > hi:
+		var bound_text: String = ""
+		if lo <= -1.0e29:
+			bound_text = "≤%s" % str(hi)
+		elif hi >= 1.0e29:
+			bound_text = "≥%s" % str(lo)
+		else:
+			bound_text = "%s..%s" % [str(lo), str(hi)]
+		errors.append("%s.%s 必须是 %s 的数字（当前 %s）" % [path, key, bound_text, str(v)])
+	return v
+
+
+## ecology 专用校验辅助：读取必填正数（>0）；失败时记录错误并返回 0.0。
+static func _eco_pos(d: Dictionary, key: String, path: String, errors: Array[String]) -> float:
+	if not d.has(key) or not _is_number(d.get(key, null)):
+		errors.append("%s.%s 必须是数字" % [path, key])
+		return 0.0
+	var v: float = float(d[key])
+	if v <= 0.0:
+		errors.append("%s.%s 必须是正数" % [path, key])
+	return v
+
+
+## ecology 专用校验辅助：校验“以演替阶段为键”的数值映射（植被目标/栖息地权重）。
+## 必须覆盖全部阶段，值在 0..max_value；额外键同样校验并保留。
+static func _eco_stage_map(d: Dictionary, key: String, path: String, errors: Array[String], max_value: float) -> Dictionary:
+	var out: Dictionary = {}
+	var v: Variant = d.get(key, null)
+	if not (v is Dictionary):
+		errors.append("%s.%s 必须是对象" % [path, key])
+		return out
+	var m: Dictionary = v
+	for stage in REQUIRED_STAGES:
+		if not m.has(stage):
+			errors.append("%s.%s 缺少阶段 %s 的数值" % [path, key, String(stage)])
+	for raw_key in m.keys():
+		var mk: String = String(raw_key)
+		var mv: Variant = m[raw_key]
+		if not _is_number(mv):
+			errors.append("%s.%s.%s 必须是数字" % [path, key, mk])
+		elif float(mv) < 0.0 or float(mv) > max_value:
+			errors.append("%s.%s.%s 必须是 0..%s 之间的数字（当前 %s）" % [path, key, mk, str(max_value), str(float(mv))])
+		else:
+			out[mk] = float(mv)
+	return out
+
+
+## ecology 专用校验辅助：校验演替转换条件。min_moisture/min_fertility/max_degradation 必填且 0..1；
+## min_vegetation 对 grass_to_shrub、shrub_to_forest 必填，bare_to_grass 可省略（默认 0，无植被门槛）。
+static func _eco_condition(d: Dictionary, key: String, path: String, errors: Array[String], require_min_vegetation: bool) -> Dictionary:
+	var out: Dictionary = {}
+	var v: Variant = d.get(key, null)
+	if not (v is Dictionary):
+		errors.append("%s.%s 必须是对象" % [path, key])
+		return out
+	var m: Dictionary = v
+	var cp: String = "%s.%s" % [path, key]
+	for field in ["min_moisture", "min_fertility", "max_degradation"]:
+		out[field] = _eco_num(m, field, cp, errors, 0.0, 1.0)
+	if require_min_vegetation or m.has("min_vegetation"):
+		out["min_vegetation"] = _eco_num(m, "min_vegetation", cp, errors, 0.0, 1.0)
+	else:
+		out["min_vegetation"] = 0.0
+	return out

@@ -24,6 +24,7 @@ const WorldGen = preload("res://scripts/sim/worldgen.gd")
 const Spatial = preload("res://scripts/sim/spatial_index.gd")
 const FactionModule = preload("res://scripts/sim/faction.gd")
 const RaceModule = preload("res://scripts/sim/race.gd")
+const Ecology = preload("res://scripts/sim/ecology.gd")
 
 # ------------------------------------------------------------
 # v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
@@ -82,6 +83,9 @@ const ERA3_HUNGER_LIMIT := Cfg.ERA3_HUNGER_LIMIT
 const MAX_MIGRANTS_PER_DAWN := Cfg.MAX_MIGRANTS_PER_DAWN
 const LAW_MAX_MIGRANTS_PER_DAWN := Cfg.LAW_MAX_MIGRANTS_PER_DAWN
 const DIRS := Cfg.DIRS
+# P1 B2 日历（72s 日保持 Cfg.CYCLE；100 日/年、25 日/季）。
+const DAYS_PER_YEAR := TimeModule.DAYS_PER_YEAR
+const DAYS_PER_SEASON := TimeModule.DAYS_PER_SEASON
 
 # ------------------------------------------------------------
 # 内容定义：由 data/*.json 经内容注册表加载（A2）
@@ -97,6 +101,8 @@ static var NAMES: Array = []
 static var RACE_ORDER: Array = []
 static var RACE_DEFS: Dictionary = {}
 static var RACE_DEFAULT: String = "human"
+static var ECOLOGY: Dictionary = {}
+static var ECOLOGY_STAGE_ORDER: Array = []
 
 # 建筑成本（由 data/buildings.json 提供；v1 兼容导出）
 static var WOOD_COST: int = 4
@@ -127,6 +133,8 @@ static func _mirror_content() -> void:
 	RACE_ORDER = Content.RACE_ORDER
 	RACE_DEFS = Content.RACE_DEFS
 	RACE_DEFAULT = Content.default_race_id()
+	ECOLOGY = Content.ECOLOGY
+	ECOLOGY_STAGE_ORDER = Content.ECOLOGY_STAGE_ORDER.duplicate() if Content.ECOLOGY_STAGE_ORDER is Array else []
 
 
 ## 重新加载 data/*.json 并刷新 Sim 的兼容镜像。工具/测试修改数据后调用。
@@ -191,6 +199,9 @@ var world_config: Dictionary = {}     # 大世界配置（seed/population/popula
 var regions: Array = []               # 6 区矩形/邻接/主题（regions.gd 构建）
 var region_of_tile: PackedInt32Array = PackedInt32Array()
 var biome_map: Array = []             # [y][x] → 群系 id（B3；legacy 为空）
+# P1-Eco：仅在大世界显式启用时非空；见 scripts/sim/ecology.gd。
+var ecology_enabled: bool = false
+var ecology_state: Dictionary = {}
 var _region_tick_lists: Array = []    # 每步按区域分区的个体列表（派生，不入档）
 var _region_step_counts: PackedInt32Array = PackedInt32Array()
 var _region_person_ticks: Dictionary = {}
@@ -331,6 +342,7 @@ func _init() -> void:
 # ------------------------------------------------------------
 
 func reset() -> void:
+	Ecology.clear(self)
 	FactionModule.reset_for_world(self)
 	houses.clear()
 	structures.clear()
@@ -368,6 +380,10 @@ func reset() -> void:
 		WorldGen.seed_population(self)
 		_regions_initial_dispatch()
 		_apply_region_phase_offsets()
+		if bool(world_config.get("ecology", false)):
+			var er: Dictionary = Ecology.attach(self)
+			if not bool(er.get("ok", false)):
+				push_error("P1-Eco 挂载失败：%s" % String(er.get("reason", "")))
 		terrain_rev += 1
 		_log("大世界生成完毕：%d 位居民，%d 座房屋。" % [persons.size(), houses.size()], "nature")
 		return
@@ -440,7 +456,13 @@ func create_faction(opts: Dictionary = {}) -> Dictionary:
 
 ## 创建聚落；返回 {"ok", "settlement", "id", "reason"}。可选字段见 faction.gd。
 func create_settlement(opts: Dictionary = {}) -> Dictionary:
-	return FactionModule.create_settlement(self, opts)
+	var eco_track: bool = Ecology.is_active(self)
+	if eco_track:
+		Ecology.external_begin(self)
+	var res: Dictionary = FactionModule.create_settlement(self, opts)
+	if eco_track:
+		Ecology.external_end(self, "聚落初始库存/新聚落", false)
+	return res
 
 
 ## 把居民分配到聚落（同时归属该聚落的势力）；返回 {"ok", "reason"}。
@@ -618,7 +640,9 @@ func configure_world_mode(mode: String, options: Dictionary = {}) -> Dictionary:
 ## 创建 6 区（3×2，48×30/区，总 144×60）大世界。
 ## options: seed(默认 20261229)、population(默认 0，夹具需显式指定 500)、
 ## housing("grid" 默认)、population_hz(默认 5Hz；0=连续/30Hz)、
-## ecology_hz(默认 1Hz；0=连续/30Hz)、track_person_ticks(bool)。
+## ecology_hz(默认 1Hz；未启用生态时为旧浆果/木材再生频率，0=连续/30Hz；
+## 启用生态时为 ecology.core 频率，会被夹到 ≥0.05Hz，见 _install_ecology_systems)、
+## ecology(bool，默认 false；仅大世界；显式 true 才挂载生态并写 v4)、track_person_ticks(bool)。
 ## 默认保留 legacy：本方法不会被自动调用。
 func configure_big_world(options: Dictionary = {}) -> Dictionary:
 	var seed_value: int = int(options.get("seed", options.get("world_seed", 0)))
@@ -631,6 +655,8 @@ func configure_big_world(options: Dictionary = {}) -> Dictionary:
 	world_config["housing"] = String(options.get("housing", "grid"))
 	world_config["population_hz"] = float(options.get("population_hz", 5.0))
 	world_config["ecology_hz"] = float(options.get("ecology_hz", 1.0))
+	# P1-Eco 默认关闭：保持 P0 大世界行为/档版本/旧测试；需要生态时显式传 ecology=true。
+	world_config["ecology"] = bool(options.get("ecology", false))
 	world_config["track_person_ticks"] = bool(options.get("track_person_ticks", false))
 	world_seed = seed_value
 	_track_person_ticks = bool(world_config["track_person_ticks"])
@@ -679,6 +705,8 @@ func _install_region_systems() -> void:
 func _install_legacy_systems() -> void:
 	if _scheduler.has_system("region.dispatch"):
 		_scheduler.unregister("region.dispatch")
+	if _scheduler.has_system("ecology.core"):
+		_scheduler.unregister("ecology.core")
 	for key in Content.REGION_ORDER:
 		var id: String = "region.%s.population" % String(key)
 		if _scheduler.has_system(id):
@@ -690,6 +718,11 @@ func _install_legacy_systems() -> void:
 
 func _install_big_systems() -> void:
 	_install_region_systems()
+	if bool(world_config.get("ecology", false)):
+		_install_ecology_systems()
+	else:
+		if _scheduler.has_system("ecology.core"):
+			_scheduler.unregister("ecology.core")
 
 
 ## 浆果/木材再生属于世界“生态”频率：legacy 保持 30Hz 连续；大世界默认 1Hz，
@@ -698,8 +731,29 @@ func _set_core_regrowth(hz: float) -> void:
 	for id in ["core.berries", "core.wood"]:
 		if _scheduler.has_system(id):
 			_scheduler.unregister(id)
+	if bool(world_config.get("ecology", false)):
+		# 生态启用时由 ecology.core 唯一负责再生，禁止与旧 core.berries/core.wood 叠加。
+		return
 	_scheduler.register("core.berries", hz, Callable(self, "_core_step_berries"), 20)
 	_scheduler.register("core.wood", hz, Callable(self, "_core_step_wood"), 30)
+
+
+## 注册生态低 Hz 系统（order 15：晚于 core.time，早于 knowledge/research 与个体）。
+## 默认 ecology_hz=1.0；若配置为 0/过小则至少 0.05Hz，避免 30Hz 全图扫描。
+func _install_ecology_systems() -> void:
+	if _scheduler.has_system("ecology.core"):
+		_scheduler.unregister("ecology.core")
+	var hz: float = float(world_config.get("ecology_hz", 1.0))
+	if hz < 0.05:
+		hz = 0.05
+	_scheduler.register("ecology.core", hz, Callable(self, "_eco_step"), 15)
+
+
+func _eco_step(dt: float) -> void:
+	var t0: int = Time.get_ticks_usec() if _profile_core else 0
+	Ecology.tick(self, dt)
+	if _profile_core:
+		_core_usec["ecology"] = Time.get_ticks_usec() - t0
 
 
 func _region_dispatch_step(dt: float) -> void:
@@ -754,6 +808,7 @@ func _rebuild_region_tick_lists() -> void:
 
 ## 为读档准备运行模式（不生成世界；由 Save.apply_document 在导入调度器状态前调用）。
 func _prepare_mode_for_load(mode: String, config: Dictionary = {}) -> void:
+	Ecology.clear(self)
 	if mode == "big":
 		world_mode = "big"
 		world_config = config.duplicate(true)
@@ -1507,10 +1562,14 @@ func _try_natural_migration() -> int:
 
 
 func regrow_berries(dt: float) -> void:
+	if Ecology.is_active(self):
+		return
 	World.regrow_berries(self, dt)
 
 
 func regrow_wood(dt: float) -> void:
+	if Ecology.is_active(self):
+		return
 	World.regrow_wood(self, dt)
 
 
@@ -1645,7 +1704,13 @@ func _kill_person(p: Person, reason: String) -> void:
 
 
 func paint_terrain_tiles(tiles: Array, terrain: String) -> Dictionary:
-	return World.paint_terrain_tiles(self, tiles, terrain)
+	var eco_track: bool = Ecology.is_active(self)
+	if eco_track:
+		Ecology.external_begin(self)
+	var res: Dictionary = World.paint_terrain_tiles(self, tiles, terrain)
+	if eco_track:
+		Ecology.external_end(self, "神之手：地形编辑", true)
+	return res
 
 
 func _terrain_label(terrain: String) -> String:
@@ -1658,11 +1723,23 @@ func _terrain_verb(terrain: String) -> String:
 
 ## 在已有山地上单独放置矿点（石料/铁矿）。非山地格会被跳过；返回实际放置数量。
 func paint_ore_tiles(tiles: Array, kind: String) -> Dictionary:
-	return World.paint_ore_tiles(self, tiles, kind)
+	var eco_track: bool = Ecology.is_active(self)
+	if eco_track:
+		Ecology.external_begin(self)
+	var res: Dictionary = World.paint_ore_tiles(self, tiles, kind)
+	if eco_track:
+		Ecology.external_end(self, "神之手：矿点", false)
+	return res
 
 
 func place_food_at_tile(cx: int, cy: int) -> Dictionary:
-	return World.place_food_at_tile(self, cx, cy)
+	var eco_track: bool = Ecology.is_active(self)
+	if eco_track:
+		Ecology.external_begin(self)
+	var res: Dictionary = World.place_food_at_tile(self, cx, cy)
+	if eco_track:
+		Ecology.external_end(self, "神之手：浆果", false)
+	return res
 
 
 func can_place_house(hx: int, hy: int, kind: String = "house") -> Dictionary:
@@ -1699,6 +1776,115 @@ func rng_stream(stream_name: String) -> RandomNumberGenerator:
 
 func set_stream_seed(stream_name: String, value: int) -> void:
 	_rngs.set_stream_seed(stream_name, value)
+
+
+# ------------------------------------------------------------
+# P1-Eco 门面（B2/C1–C4；只读查询 + 最小工作/扰动接口；详细语义见 docs/17）
+# ------------------------------------------------------------
+
+func is_ecology_enabled() -> bool:
+	return Ecology.is_active(self)
+
+
+## 在大世界显式启用生态（也可 configure_big_world({"ecology": true})）。
+func enable_ecology(options: Dictionary = {}) -> Dictionary:
+	return Ecology.enable(self, options)
+
+
+func ecology_season_info() -> Dictionary:
+	return Ecology.season_info(self)
+
+
+func ecology_region_state(region_idx: int = -1) -> Dictionary:
+	return Ecology.region_state(self, region_idx)
+
+
+func ecology_tile_state(x: int, y: int) -> Dictionary:
+	return Ecology.tile_state(self, x, y)
+
+
+func ecology_accounts() -> Dictionary:
+	return Ecology.accounts(self)
+
+
+func ecology_resource_account(resource_id: String) -> Dictionary:
+	return Ecology.resource_account(self, resource_id)
+
+
+func ecology_ledger_check() -> Dictionary:
+	return Ecology.ledger_check(self)
+
+
+func ecology_stock_summary() -> Dictionary:
+	return Ecology.stock_summary(self)
+
+
+func ecology_species_summary() -> Dictionary:
+	return Ecology.species_summary(self)
+
+
+func ecology_causes(limit: int = 20) -> Array:
+	return Ecology.causes(self, limit)
+
+
+func ecology_stats() -> Dictionary:
+	return Ecology.stats_snapshot(self)
+
+
+## 供 Pop 在建筑完工清地时调用（当前 Population._complete_site 尚未接线，见 docs/18 §10）。
+func ecology_note_building_clearing(region_idx: int, wood_removed: float, berries_removed: float) -> void:
+	Ecology.note_building_clearing(self, region_idx, wood_removed, berries_removed)
+
+
+func ecology_carrying_capacity(region_idx: int = -1) -> float:
+	return Ecology.carrying_capacity(self, region_idx)
+
+
+func ecology_pressure(region_idx: int = -1) -> float:
+	return Ecology.pressure(self, region_idx)
+
+
+func ecology_map_data(kind: String) -> Array:
+	return Ecology.map_data(self, kind)
+
+
+func ecology_food_stock(settlement_id: int = -1) -> float:
+	return Ecology.food_stock(self, settlement_id)
+
+
+func ecology_food_available(settlement_id: int = -1) -> Dictionary:
+	return Ecology.food_available(self, settlement_id)
+
+
+func ecology_heating_demand(region_idx: int = -1, settlement_id: int = -1) -> float:
+	return Ecology.heating_demand(self, region_idx, settlement_id)
+
+
+func ecology_consume_heating(settlement_id: int = -1) -> Dictionary:
+	return Ecology.consume_heating(self, settlement_id)
+
+
+func ecology_work_options(settlement_id: int = -1) -> Array:
+	return Ecology.work_options(self, settlement_id)
+
+
+## 执行生态工作：hunt / fish / raise / slaughter。返回 {ok, heads, yield, food_stock, ...}。
+func ecology_work(settlement_id: int, work_type: String, region_idx: int = -1, effort: float = 1.0) -> Dictionary:
+	return Ecology.work(self, settlement_id, work_type, region_idx, effort)
+
+
+func ecology_consume_food(settlement_id: int = -1, amount: float = 1.0) -> Dictionary:
+	return Ecology.consume_food(self, settlement_id, amount)
+
+
+## 最小扰动：fire / flood / drought / logging（区域级；severity 0.05–1）。
+func ecology_disturb(kind: String, region_idx: int = 0, severity: float = 0.5, settlement_id: int = -1) -> Dictionary:
+	return Ecology.disturb(self, kind, region_idx, severity, settlement_id)
+
+
+## 生态维护（休耕/造林/恢复）：提升区域演替进度并降低退化。
+func ecology_restore(region_idx: int = 0, effort: float = 1.0) -> Dictionary:
+	return Ecology.restore(self, region_idx, effort)
 
 
 # ------------------------------------------------------------

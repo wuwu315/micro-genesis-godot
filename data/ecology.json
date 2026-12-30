@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "calendar": {
+    "days_per_year": 100,
+    "days_per_season": 25,
+    "season_order": ["spring", "summer", "autumn", "winter"]
+  },
+  "seasons": {
+    "spring": {
+      "name": "春",
+      "temperature_delta": 0.0,
+      "rain_mult": 1.15,
+      "evap_mult": 0.85,
+      "growth_mult": 1.10,
+      "berry_mult": 1.00,
+      "wood_mult": 0.95,
+      "fish_mult": 1.20,
+      "sheep_mult": 1.08,
+      "heating": 0.20,
+      "spoilage_mult": 0.90
+    },
+    "summer": {
+      "name": "夏",
+      "temperature_delta": 9.0,
+      "rain_mult": 0.90,
+      "evap_mult": 1.35,
+      "growth_mult": 1.20,
+      "berry_mult": 1.15,
+      "wood_mult": 1.15,
+      "fish_mult": 1.05,
+      "sheep_mult": 0.95,
+      "heating": 0.00,
+      "spoilage_mult": 1.50
+    },
+    "autumn": {
+      "name": "秋",
+      "temperature_delta": 1.0,
+      "rain_mult": 0.85,
+      "evap_mult": 0.95,
+      "growth_mult": 0.95,
+      "berry_mult": 0.95,
+      "wood_mult": 1.00,
+      "fish_mult": 0.90,
+      "sheep_mult": 1.00,
+      "heating": 0.35,
+      "spoilage_mult": 1.00
+    },
+    "winter": {
+      "name": "冬",
+      "temperature_delta": -10.0,
+      "rain_mult": 0.60,
+      "evap_mult": 0.55,
+      "growth_mult": 0.40,
+      "berry_mult": 0.35,
+      "wood_mult": 0.30,
+      "fish_mult": 0.55,
+      "sheep_mult": 0.55,
+      "heating": 1.00,
+      "spoilage_mult": 0.60
+    }
+  },
+  "climates": {
+    "grassland": {"base_temp": 12.5, "rain_mm": 2.6, "evap_mm": 1.8, "water_capacity": 55.0, "soil": 0.75, "fertility": 0.65, "retention": 0.50},
+    "forest": {"base_temp": 11.0, "rain_mm": 3.1, "evap_mm": 1.5, "water_capacity": 70.0, "soil": 0.85, "fertility": 0.78, "retention": 0.65},
+    "wetland": {"base_temp": 11.5, "rain_mm": 3.4, "evap_mm": 1.7, "water_capacity": 85.0, "soil": 0.90, "fertility": 0.80, "retention": 0.95},
+    "hills": {"base_temp": 10.0, "rain_mm": 2.3, "evap_mm": 1.7, "water_capacity": 45.0, "soil": 0.55, "fertility": 0.40, "retention": 0.35},
+    "lake": {"base_temp": 11.0, "rain_mm": 3.2, "evap_mm": 2.0, "water_capacity": 100.0, "soil": 0.00, "fertility": 0.00, "retention": 1.00},
+    "alpine": {"base_temp": 4.0, "rain_mm": 2.0, "evap_mm": 1.0, "water_capacity": 40.0, "soil": 0.10, "fertility": 0.05, "retention": 0.20}
+  },
+  "hydrology": {
+    "base_drain_per_day": 0.06,
+    "neighbor_receive": 0.30,
+    "moisture_relax_per_day": 0.45,
+    "rain_index_scale": 3.5,
+    "water_index_weight": 0.30,
+    "rain_weight": 0.30,
+    "water_prox_weight": 0.35,
+    "retention_weight": 0.15,
+    "moisture_floor": 0.08,
+    "moisture_ceiling": 0.98,
+    "initial_water_fraction": 0.60,
+    "rain_variation": 0.12,
+    "riparian_reach": 5
+  },
+  "soil": {
+    "degradation_gain_per_day": 0.012,
+    "degradation_recovery_per_day": 0.006,
+    "degradation_cap": 0.85,
+    "fertility_relax_per_day": 0.06,
+    "fertility_recovery_per_day": 0.04,
+    "soil_relax_per_day": 0.03,
+    "base_fertility_mult": 0.90,
+    "soil_degradation_loss": 0.35,
+    "grazing_pressure_threshold": 0.90
+  },
+  "succession": {
+    "stage_order": ["bare", "grassland", "shrubland", "forest", "wetland", "water", "alpine"],
+    "vegetation_targets": {"bare": 0.08, "grassland": 0.45, "shrubland": 0.62, "forest": 0.90, "wetland": 0.75, "water": 0.0, "alpine": 0.15},
+    "grass_to_shrub_days": 14.0,
+    "shrub_to_forest_days": 28.0,
+    "bare_to_grass_days": 8.0,
+    "grass_to_shrub": {"min_moisture": 0.34, "min_fertility": 0.32, "max_degradation": 0.40, "min_vegetation": 0.40},
+    "shrub_to_forest": {"min_moisture": 0.42, "min_fertility": 0.45, "max_degradation": 0.25, "min_vegetation": 0.58},
+    "bare_to_grass": {"min_moisture": 0.22, "min_fertility": 0.12, "max_degradation": 0.65}
+  },
+  "species": {
+    "fish": {
+      "name": "河鱼",
+      "kind": "fish",
+      "yield_food": 1.0,
+      "capacity_water": 6.5,
+      "capacity_wetland": 2.0,
+      "initial_fraction": 0.45,
+      "growth_per_day": 0.16,
+      "mortality_per_day": 0.003,
+      "winter_mortality": 0.010,
+      "drought_mortality": 0.060,
+      "drought_threshold": 0.22,
+      "min_harvest_stock": 1.0
+    },
+    "sheep": {
+      "name": "绵羊",
+      "kind": "livestock",
+      "yield_food": 5.0,
+      "habitat_weights": {"bare": 0.0, "grassland": 0.085, "shrubland": 0.070, "forest": 0.030, "wetland": 0.020, "water": 0.0, "alpine": 0.0},
+      "initial_wild_fraction": 0.24,
+      "initial_domestic_per_region": 3.0,
+      "wild_growth_per_day": 0.075,
+      "domestic_growth_per_day": 0.055,
+      "wild_mortality_per_day": 0.003,
+      "domestic_mortality_per_day": 0.0018,
+      "winter_mortality": 0.012,
+      "grazing_degradation_scale": 0.010,
+      "wild_capacity_share": 0.45,
+      "domestic_capacity_share": 0.35,
+      "domestic_max_share": 0.62,
+      "min_harvest_stock": 1.0
+    }
+  },
+  "food": {
+    "initial_per_settlement": 8.0,
+    "spoilage_per_day": 0.0025,
+    "heating_wood_per_person_per_day": 0.020
+  },
+  "carrying": {
+    "per_tile_scale": 0.22,
+    "soil_weight": 0.30,
+    "fertility_weight": 0.30,
+    "moisture_weight": 0.20,
+    "vegetation_weight": 0.20,
+    "degradation_loss": 0.50
+  }
+}

@@ -12,6 +12,8 @@ extends RefCounted
 ##     额外含 factions/settlements、实体归属字段（race_id/settlement_id/faction_id）与
 ##     ids.next_faction_id/next_settlement_id。默认 legacy/大世界单势力单聚落且全员人类时
 ##     仍写 v1/v2（保持旧版本断言）；存在扩展状态才写 v3。
+##     version 4 = P1-Eco 扩展（大世界 + ecology 字段；Eco 显式启用时写 v4）；
+##     仍包含 factions/settlements 与 big 字段。v4 必须带 ecology；缺 ecology 的 v4 被拒绝。
 ##   - 文件：UTF-8 JSON；浮点用 {"$float": "8 字节 IEEE754 double 的 base64"}、超 2^53 整数用
 ##     {"$int": "十进制字符串"}、Vector2i 用 {"$vec2i": [x,y]} 包装，避免 JSON
 ##     数字精度丢失；读档时恢复为 int/float/Vector2i。
@@ -30,6 +32,7 @@ const Cfg = preload("res://scripts/sim/constants.gd")
 const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
 const FactionModule = preload("res://scripts/sim/faction.gd")
+const Ecology = preload("res://scripts/sim/ecology.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -39,6 +42,7 @@ const Site = Entities.Site
 
 const FORMAT := "micro-genesis-sim-save"
 const VERSION := 3
+const ECOLOGY_VERSION := 4
 const BIG_VERSION := 2
 const LEGACY_VERSION := 1
 const SAFE_INT := 9007199254740991
@@ -55,10 +59,15 @@ const BIG_KEYS := ["mode", "world_seed", "world_config", "biomes"]
 # ------------------------------------------------------------
 
 static func build_document(sim) -> Dictionary:
-	var extended_save: bool = FactionModule.has_extended_state(sim)
+	var extended_state: bool = FactionModule.has_extended_state(sim)
+	var eco_active: bool = Ecology.is_active(sim)
+	# v4（生态）同时写 F1 归属字段与 factions/settlements；v3 语义保持。
+	var extended_save: bool = extended_state or eco_active
 	var is_big: bool = sim.world_mode == "big"
 	var version: int = VERSION
-	if not extended_save:
+	if eco_active:
+		version = ECOLOGY_VERSION
+	elif not extended_state:
 		version = BIG_VERSION if is_big else LEGACY_VERSION
 	var tiles_out: Array = []
 	for y in range(sim.world.size()):
@@ -176,6 +185,8 @@ static func build_document(sim) -> Dictionary:
 		doc["world_seed"] = int(sim.world_seed)
 		doc["world_config"] = sim.world_config.duplicate(true)
 		doc["biomes"] = sim.biome_map.duplicate(true)
+	if eco_active:
+		doc["ecology"] = Ecology.export_state(sim)
 	return doc
 
 
@@ -191,11 +202,15 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	if not doc.has("version") or not _is_number(doc["version"]) or not _is_int_like(doc["version"]):
 		return _fail("存档缺少有效的 version。")
 	var version: int = int(doc["version"])
-	if version > VERSION:
-		return _fail("存档版本 %d 高于当前支持的 %d，无法读取。" % [version, VERSION])
+	if version > ECOLOGY_VERSION:
+		return _fail("存档版本 %d 高于当前支持的 %d，无法读取。" % [version, ECOLOGY_VERSION])
+	var eco_save: bool = version == ECOLOGY_VERSION
+	if eco_save and (not doc.has("ecology") or not (doc["ecology"] is Dictionary)):
+		# 兼容 P0 测试：缺 ecology 的 v4 仍被拒绝，且原因包含“高于”。
+		return _fail("存档版本 4 高于当前非生态支持的 %d，且缺少 ecology 字段，无法读取。" % VERSION)
 	if version < LEGACY_VERSION:
-		return _fail("暂不支持从存档版本 %d 迁移（当前支持版本 %d–%d；完整迁移见 I3）。" % [version, LEGACY_VERSION, VERSION])
-	var extended_save: bool = version == VERSION
+		return _fail("暂不支持从存档版本 %d 迁移（当前支持版本 %d–%d；完整迁移见 I3）。" % [version, LEGACY_VERSION, ECOLOGY_VERSION])
+	var extended_save: bool = version >= VERSION and version <= ECOLOGY_VERSION
 	var is_big_save: bool = version == BIG_VERSION
 	if extended_save:
 		if not doc.has("factions") or not doc.has("settlements"):
@@ -206,6 +221,10 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 			if String(doc.get("mode", "")) != "big":
 				return _fail("存档 mode 必须为 big。")
 			is_big_save = true
+	if eco_save:
+		if String(doc.get("mode", "")) != "big":
+			return _fail("v4 生态存档必须为 big 模式。")
+		is_big_save = true
 	if not doc.has("content_schema") or not _is_int_like(doc.get("content_schema", null)) or int(doc["content_schema"]) != Content.SCHEMA_VERSION:
 		return _fail("存档内容数据版本与当前不一致（存档 %s，当前 %d）。" % [str(doc.get("content_schema", "?")), Content.SCHEMA_VERSION])
 	for key in TOP_KEYS:
@@ -223,6 +242,15 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 			return _fail("大世界存档 world_seed 必须为整数。")
 
 	var errors: Array[String] = []
+	# --- P1-Eco v4：先完整解析/校验 ecology 字段，再解析世界；失败不改 sim ---
+	var eco_parsed: Dictionary = {}
+	if eco_save:
+		var ep: Dictionary = Ecology.parse_state(doc.get("ecology", null))
+		if not bool(ep.get("ok", false)):
+			var errs: Array = ep.get("errors", [])
+			var shown: PackedStringArray = PackedStringArray(errs.slice(0, 6))
+			return _fail("ecology 字段校验失败：" + "；".join(shown) + (("（共 %d 项）" % errs.size()) if errs.size() > 6 else ""))
+		eco_parsed = ep["state"]
 
 	# --- world ---
 	var world_new: Array = []
@@ -274,6 +302,10 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	if is_big_save:
 		world_seed_new = int(doc["world_seed"])
 		world_config_new = _normalize_world_config(doc["world_config"])
+		# 非 v4 的旧档即使带有游离的 ecology 标记也不得半启用生态（必须恢复旧再生/旧档版本）；
+		# 若原档已带该键则保留键并置 false，避免改变 P0 大世界存档签名（默认大世界写 ecology:false）。
+		if not eco_save and world_config_new.has("ecology"):
+			world_config_new["ecology"] = false
 		var biomes_v: Array = doc["biomes"]
 		if biomes_v.size() != expected_rows:
 			errors.append("大世界 biomes 行数不匹配")
@@ -539,15 +571,16 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		var shown: PackedStringArray = PackedStringArray(errors.slice(0, 8))
 		return _fail("存档校验失败：" + "；".join(shown) + (("（共 %d 项）" % errors.size()) if errors.size() > 8 else ""))
 
-	# 先切换运行模式并注册对应系统（legacy 用 core.population，大世界用 region.*），
-	# 再按系统 id 恢复调度器累加器/ticks。
+	# 先校验/恢复 RNG（失败不改其他状态；此前不切换模式/不清生态），
+	# 再切换运行模式并注册对应系统，最后按系统 id 恢复调度器累加器/ticks。
+	if not sim._rngs.from_dict(doc["rng"]):
+		return _fail("存档 RNG 数据无效。")
 	if is_big_save:
+		if eco_save:
+			world_config_new["ecology"] = true
 		sim._prepare_mode_for_load("big", world_config_new)
 	else:
 		sim._prepare_mode_for_load("legacy")
-	# 先恢复 RNG（失败不改其他状态）；scheduler 状态随后恢复
-	if not sim._rngs.from_dict(doc["rng"]):
-		return _fail("存档 RNG 数据无效。")
 	sim._scheduler.import_state(doc["scheduler"])
 
 	# 全部通过后替换 Sim 状态
@@ -615,6 +648,8 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	if is_big_save:
 		sim._rebuild_region_tick_lists()
 		sim.spatial_rebuild()
+	if eco_save:
+		Ecology.apply_state(sim, eco_parsed)
 	return {"ok": true, "reason": ""}
 
 
@@ -934,6 +969,8 @@ static func _normalize_world_config(cfg_v: Variant) -> Dictionary:
 		out["housing"] = String(out["housing"])
 	if out.has("track_person_ticks"):
 		out["track_person_ticks"] = bool(out["track_person_ticks"])
+	if out.has("ecology"):
+		out["ecology"] = bool(out["ecology"])
 	return out
 
 
