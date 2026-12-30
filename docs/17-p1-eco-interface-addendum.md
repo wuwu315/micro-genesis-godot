@@ -1,7 +1,7 @@
-# P1-Eco 接口 / 数据 / 存档补充契约（docs/17）v0.1
+# P1-Eco 接口 / 数据 / 存档补充契约（docs/17）v1.0-frozen（已冻结 2026-12-30）
 
 > 日期：2026-12-30 ｜ 分支：`p1/eco`（自 `p0/data` `622cf92` 建；基线含 `p0-data` `b90f846`）
-> 状态：**Eco 单方提案；R2-Eco 审核（2026-12-30）：方向原则通过、暂不冻结；E-R2-1 已修复并补测试，待复审；E-R2-2 仍为跨工作流 Major；见 [docs/19](19-p1-eco-review.md)**；不代表已冻结、已验收或已建 tag。
+> 状态：**已冻结（P1-Eco 补充契约 v1.0-frozen，2026-12-30）**：R2-Eco E-R2-1 最小复审通过（[docs/19 §7](19-p1-eco-review.md)），B2/C1–C4 的接口/数据/存档补充自本日起冻结。E-R2-2（建筑清地归因）为跨工作流 open Major，转入 R2 综合（Pop/Integration），不改变本契约 API。`p1` 最终 tag 仍待 R3。
 > 命名：`p1/observer` 已使用 `docs/15-p1-observer-report.md`、`docs/16-p1-observer-review.md`；Eco 使用本文件（docs/17）与 docs/18（Eco 报告/证据，文件名与是否含评审记录待 Lead/Integration 确认）。本分支没有 docs/15/16，也不存在已冻结的 P1 接口契约。
 > 读者：P1-Integration / Lead / Pop / Observer。依据见 §10；测试/基准/长跑证据、命令与数值见 docs/18，R2-Eco 审核/复审状态见 docs/19。
 
@@ -316,8 +316,8 @@
 | O10 | 已知差异/清理 | `animals` 流预留未用（当前物种为确定性公式）；`configure_big_world` 注释已说明生态启用时 `ecology_hz` 夹到 ≥0.05Hz（0 不是 30Hz 连续） | Eco/Lead |
 | O13 | 建筑清地归因（HIGH） | `Population._complete_site` 清 3×3 立木/浆果，当前被 Eco 对账记为 `harvest` 流量 + `consumption` 汇，抬高采集压力/过采归因；Eco 已提供 `ecology_note_building_clearing` 与占用格阶段同步，但 Pop 尚未调用。需 Pop/Integration 在清地时统计并调用（或由 Lead 决定接受当前归因） | Pop/Integration/Lead |
 | O14 | 携带物随死亡（MEDIUM） | `Population._kill_person` 未清点人物 `held_wood/held_stone/held_iron`；死亡后总池减少被 Eco 对账记为 `consumption`（守恒成立、归因不精确；stone/iron 无消费路径时也记 consumption）。需 Pop 在死亡时退回聚落/记账，或接受为损耗 | Pop/Integration |
-| O15 | E-R2-1 修复复审 | 只读/失败路径不再写 food 账户；`Sim.create_settlement` 成功新建时显式建 0.0 账户；无账户只读返回 0 且保持缺键；`work` 仅成功后建/改账户，`consume_food` 失败不建键；新增 `test_ecology` 新聚落/无账户/失败/成功/raise 测试 | Lead/审核 |
+| O15 | E-R2-1 修复复审 | **复审通过（2026-12-30）**：只读/失败路径不再写 food 账户；`Sim.create_settlement` 成功新建时显式建 0.0 账户；无账户只读返回 0 且保持缺键；`work` 仅成功后建/改账户，`consume_food` 失败不建键；`test_ecology` 154/0、P0 760/0、独立探针 15/15（记录 docs/19 §7） | Lead/审核 |
 | O11 | 证据 | 测试/基准/长跑数值与命令、R2/R3 证据全部放 docs/18；本文不写性能/通过数，不宣称验收/tag | Eco |
-| O12 | 本文件冻结 | 评审后由 Lead/Integration 将本文件定为 P1 Eco 补充契约（或并入其接口契约）；在那之前 Pop/Observer 可按此实现，接口变更回到本文件评审 | Lead/Integration |
+| O12 | 本文件冻结 | **已于 2026-12-30 R2-Eco E-R2-1 复审通过后冻结为 P1-Eco 补充契约 v1.0-frozen**（记录 [docs/19 §7](19-p1-eco-review.md)）；Pop/Observer/Integration 按此实现，后续接口变更走契约变更/新 addendum | Lead/Integration |
 
 **参考索引**：公开静态 API/`tick`/`_reconcile_tick`/`export_state`/`parse_state`/`apply_state` 见 `scripts/sim/ecology.gd`；P1-Eco 门面见 `scripts/sim.gd`；日历见 `scripts/sim/time.gd`；`_normalize_ecology` 与访问器见 `scripts/sim/content_registry.gd`；v4 见 `scripts/sim/save.gd`；数据见 `data/ecology.json`；测试/基准/长跑见 `tests/test_ecology.gd`、`tests/bench_ecology.gd`、`tests/longrun_ecology.gd`。本文只描述当前分支实现与提议；未冻结项以 §10 与 docs/18 为准。

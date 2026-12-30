@@ -144,7 +144,7 @@
 | 工作流 | 任务 | 分支/基线 | 执行包 |
 | --- | --- | --- | --- |
 | **P1-Observer** | H1、H2、H3、A7、J1 | `p1/observer`（从 `p0/data` HEAD，基线含 `p0-data`） | [Observer 工作文档](12-p1-observer-brief.md) |
-| **P1-Eco** | B2、C1、C2、C3、C4 | `p1/eco`（从 `p0/data` HEAD）；实现 `1014765` + 报告 `f491fbd`；**R2-Eco 审核暂缓（E-R2-1/E-R2-2；见 [docs/19](19-p1-eco-review.md)）**；修 E-R2-1 后复审 | [Eco 工作文档](13-p1-eco-brief.md) ｜ [报告](18-p1-eco-report.md) |
+| **P1-Eco** | B2、C1、C2、C3、C4 | `p1/eco`（从 `p0/data` HEAD）；实现 `1014765` + E-R2-1 修复 `789f2b5` + 报告 `b7e94ae`；**R2-Eco E-R2-1 复审通过，Eco 层通过；docs/17 已冻结；E-R2-2 转 R2 综合（见 [docs/19 §7](19-p1-eco-review.md)）** | [Eco 工作文档](13-p1-eco-brief.md) ｜ [报告](18-p1-eco-report.md) |
 | **P1-Pop** | D1、D2、D3、E2 | `p1/pop`（从 `p0/data` HEAD） | [Pop 工作文档](14-p1-pop-brief.md) |
 | **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支/审核会话 | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) |
 
@@ -203,7 +203,7 @@ A0 版本控制
 1. 评审并定稿 `00-design-outline.md` 与本文档；
 2. **P0-Core 与 P0-World 均已完成并通过 Lead 验收**（分别见 [04 报告](04-p0-core-report.md)、[06 报告](06-p0-world-report.md)；tag `p0-core`、`p0-world`）；P0 接口契约（含 §13）已冻结；
 3. **P0-Data 已完成并通过审核会话 R0 验收**（`p0-data` tag；760/0；独立探针 29/29；基准 PASS；I-D01～I-D07 并入 `docs/03` §14；记录见 [审核意见 §9](09-p0-data-review.md)）；
-4. **P1 进行中**：P1-Observer H1/H2 已在 `p1/observer` 通过 R1；**P1-Eco 先修 E-R2-1（只读/失败路径不写 food 账户）并复审**，docs/17 暂不冻结；P1-Pop/Integration 接入 D1/D3、`ecology_note_building_clearing`、死亡 held 物资、I3 迁移与全 5Hz 2 年长跑；E2/D2/F1 已放行（[docs/03 §14](03-p0-core-interface-contract.md)）；审核会话按 R2 综合/R3 审核；
+4. **P1 进行中 / 进入 R2 综合**：P1-Observer H1/H2 已在 `p1/observer` 通过 R1；**P1-Eco Eco 层通过（E-R2-1 关闭；docs/17 冻结 v1.0-frozen）**；R2 综合待 **P1-Pop D1 首批交付** + **E-R2-2 接线**（`ecology_note_building_clearing`、`_kill_person` held 物资）+ `p1/observer`/`p1/eco` 合并/集成 + H3 只读壳与 500 人合并基准；E2/D2/F1 已放行（[docs/03 §14](03-p0-core-interface-contract.md)）；审核会话按 R2 综合/R3 审核；
 5. 每个阶段结束做验收与报告；黄金轨迹暂不复现，按当前 **760** 回归 + P1 新测试作为基线（是否由 P0-Core 重跑由 Lead 决定）。
 
 ## 7. 任务流转与验收规则

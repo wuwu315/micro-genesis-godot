@@ -1,6 +1,6 @@
 # P1-Eco 审核记录（R2-Eco，B2/C1–C4）v1.0
 
-> 日期：2026-12-30 ｜ 审核对象：`p1/eco`（代码 `1014765` + 文档 `f491fbd`） ｜ **结论：暂缓验收（HOLD）**
+> 日期：2026-12-30（初审 + E-R2-1 复审） ｜ 审核对象：`p1/eco`（实现 `1014765` + 报告 `f491fbd`；E-R2-1 修复 `789f2b5` + 文档 `b7e94ae`） ｜ **结论：Eco 层验收通过（E-R2-1 已关闭；R2-Eco 复审通过）；E-R2-2 跨工作流 Major 转入 R2 综合；`p1` 最终 tag 仍待 R3**
 > 审核人：Lead（由审核会话执行） ｜ 依据：[P1 总任务](11-p1-brief.md)、[P1-Eco 工作文档](13-p1-eco-brief.md)、[接口补充 docs/17](17-p1-eco-interface-addendum.md)、[P1-Eco 报告 docs/18](18-p1-eco-report.md)、[审核会话文档](10-review-session-brief.md)
 
 ## 1. 范围与对象
@@ -95,7 +95,7 @@
 - **O3/O13/O14**：Pop/D1/D3 接线、建筑清地归因、死亡携带物归因**未完成，不视为已解决**；E-R2-2 列为 Major（跨工作流），需在 Pop/Integration 合并或 R2 综合验收前处理，或在 Owner 明确 override 下作为后续项记录（本审核不自动接受）。
 - **O7**：I3 迁移（v1–v3→v4）由 P1-Integration 负责，当前未实现；默认“不自动启用生态”接受为 P1 阶段的显式 opt-in 策略，P1 入口/UI 必须能显式启用生态（Observer/Integration 接入），否则玩家看不到生态。
 
-## 5. 结论
+## 5. 结论（历史：R2-Eco 初审；E-R2-1 已于 §7 复审关闭）
 
 **暂缓验收（HOLD）——Eco 层 B2/C1–C4 的实现/测试/基准主体达标，但存在 open Major E-R2-1（Eco 代码，必须修复）与 E-R2-2（跨 Pop/Integration，需在 R2/R3 前解决或经 Owner override）。**
 
@@ -108,6 +108,53 @@
 | 审核 | 触发 | 重点 | 状态 |
 | --- | --- | --- | --- |
 | **R1 P1-Observer H1/H2** | `p1/observer` 报告 `9ad4f71` | H1/H2、811/0、UI 性能、范围/只读 | **已完成（2026-12-30 通过）**；记录在 `p1/observer` 分支 docs/16（待合并） |
-| **R2-Eco（本次）** | `p1/eco` 报告 `f491fbd` | B2/C1–C4、903/0、基准、2 年长跑、账本/失败原子性 | **暂缓（2026-12-30）**：E-R2-1、E-R2-2；本文件 |
-| R2 综合（Eco 修复 + Pop D1 + H3 壳等） | Eco E-R2-1 修复 + Pop 首批交付 | 资源账本/需求健康/H3 只读；建筑清地/死亡归因；500 人基准；合并回归 | 待交付 |
+| **R2-Eco（本次）** | `p1/eco` 报告 `f491fbd`；E-R2-1 修复 `789f2b5`/`b7e94ae` | B2/C1–C4、903/0、基准、2 年长跑、账本/失败原子性 | **Eco 层通过（2026-12-30：E-R2-1 复审通过/关闭；E-R2-2 转 R2 综合）**；本文件 §7 |
+| R2 综合（Eco + Pop D1 + H3 壳等） | Pop D1 首批交付 + E-R2-2 接线 + 分支合并 | 资源账本/需求健康/H3 只读；建筑清地/死亡归因；500 人基准；合并回归 | **Eco 侧已就绪；待 Pop/Integration** |
 | R3 P1 最终验收 | P1 全部交付 | docs/11 §3.3 全项、全 5Hz 2 年长跑、`p1` tag | 未开始 |
+
+## 7. E-R2-1 最小复审记录（2026-12-30）
+
+### 7.1 对象与范围
+
+- 修复提交 **`789f2b5`**（`[Eco] E-R2-1: make food-account access read-safe and failure-atomic; add tests and uids`）：`scripts/sim.gd`（+3）、`scripts/sim/ecology.gd`（+13/−4 左右）、`tests/test_ecology.gd`（+68，新增 11 项断言）、4 个 `.uid` 随提交跟踪；文档提交 **`b7e94ae`**（`docs/17`、`docs/18` 措辞同步）。
+- `git diff 91600f9..b7e94ae --name-status`：9 个文件（上述）；受保护路径零改动（`scripts/main.gd`、`population.gd`、`economy.gd`、`faction.gd`、`world.gd`、`worldgen.gd`、`save.gd`、`time.gd`、`content_registry.gd`、旧测试、docs/00–14 等均未动）；`git diff --check` 通过；审核时工作树干净。
+- 审核方式：按任务要求只审 delta + 新增 11 项测试 + `test_ecology` 154/0 + P0 760/0 + 针对性探针；未重跑 2 年长跑/完整基准。
+
+### 7.2 代码核对
+
+- `food_stock()` 移除 `_ensure_food_account`，账户不存在时只返回 0.0，不写 `food.by_settlement`；`food_available()` 经 `food_stock()` 同样只读。
+- `work()` 移除入口处的 `_ensure_food_account`；在校验、`_resolve_work_region`、`heads` 计算与全部失败分支之后，仅成功路径调用 `ensure_settlement_account(sim, settlement_id)` 再入账；失败路径（无资源/effort<1/非法等）不再写任何状态。
+- `consume_food()` 移除 `_ensure_food_account`；库存不存在/为 0、amount≤0 等失败路径不建键、不改状态；成功路径才扣减。
+- `ensure_settlement_account()` 改为仅 `is_active` 且 `sim.settlements.has(sid)` 时建/保留 0.0 键；只被 `Sim.create_settlement`（成功新建包装层）与 `work` 成功路径调用。
+- `Sim.create_settlement` 在生态启用且新建成功时（`external_end` 之后）显式建 0.0 账户；失败新建不建账户。
+- 文档已与实现一致：docs/17 §6.3/§7.1、O15；docs/18 §4 新增“食物账户原子性（E-R2-1 修复）”，§6.3 更新为 154 项，§12 记录修复；文档中“惰性建 0.0 项”表述已改为只读返回 0 且保持缺键。
+
+### 7.3 验证（审核会话独立复跑）
+
+- **P0 回归 760/0**：`test_sim` 206/0（44.4s）、`test_core` 131/0（12.3s）、`test_world` 97/0（10.2s）、`test_faction` 137/0（10.3s）、`test_data` 63/0（1.0s）、`test_ui` 126/0（18.5s，窗口模式）。
+- **`test_ecology` 154/0**（66.4s，headless）；新增 `[food account atomicity E-R2-1]` 11 项全部通过：新建聚落显式 0.0 账户、已有 0 账户只读不改签名、无账户只读返回 0 且保持缺键、失败 work/consume 不建键不改签名、成功 work 建账户入账、成功账户上失败 consume 不改状态、成功 consume 扣减、成功 raise 建 0.0 账户不增食物、账本守恒。
+- **独立探针 15/15 通过**（临时 `tests/_review_probe_er21.gd`，运行后已删除脚本与 `.uid`）：
+  - `Sim.create_settlement` 成功 → 显式 0.0 账户、账本 ok；
+  - 已有 0.0 账户上 `ecology_food_stock`/`ecology_food_available`/`ecology_stock_summary`/`ecology_work_options` 只读不改签名；
+  - 绕过 wrapper 直接 `FactionModule.create_settlement`（无账户）→ 只读返回 0、不建键、签名不变；
+  - 失败 `ecology_work(hunt, effort=0.5)`、失败 `ecology_consume_food(amount=1)`、非法 `amount=0` → 无账户/签名不变；
+  - 成功 `ecology_work` → 建账户、入账、账本 ok；`amount=0` 失败保住状态，成功 `consume_food` 扣减且账本 ok；
+  - 成功 `raise` → 建 0.0 账户、不增食物、账本 ok；失败 `raise(effort=0)` 不改状态；
+  - v4 存档 round-trip 签名逐字节一致。
+- 未重跑 2 年长跑与 `bench_ecology`（按任务范围；修复不涉及 tick/账本写入热路径，仅 food 账户创建路径）。此前 R2-Eco 的 903/0、bench mean 2.3696ms/PASS、长跑 47 checks/0 fail（483 人/200 日）结论继续有效。
+
+### 7.4 发现
+
+| ID | 状态 | 说明 |
+| --- | --- | --- |
+| **E-R2-1** | **已关闭（复审通过）** | 只读/失败路径不再创建/修改 food 账户；仅成功路径创建（`create_settlement` wrapper 成功新建显式 0.0；`work` 成功）；`food_stock/food_available/consume_food` 失败与只读语义与 docs/17/18 一致；11 项新测试 + 独立探针 15/15 + 154/0 覆盖。 |
+| **E-R2-2** | **仍 open（跨工作流 Major）** | `Population._complete_site` 清地未调用 `ecology_note_building_clearing`；清地损失仍被记为 harvest+consumption，抬高过采压力/退化归因。Eco 分支无法单独修；转入 **R2 综合**（Pop/Integration 接线 + 回归测试）跟踪，未解决前 R2 综合/R3 不通过。 |
+| E-R2-3 | **已关闭** | 4 个新 `.uid` 已随 `789f2b5` 跟踪；工作树干净。 |
+| E-R2-4/5/6/7/8 | 维持原状（Non-blocking/Minor） | 5Hz 2 年长跑/Pop 联动、版本/I3、死亡携带物归因、河流解释、文档历史记录；转入 R2 综合/R3 条件跟踪。无新增发现。 |
+
+### 7.5 结论
+
+- **E-R2-1 最小复审通过**：修复 delta 正确、范围干净、P0 **760/0**、`test_ecology` **154/0**、独立探针 **15/15**；原 R2-Eco 初审的 E-R2-1（Major）关闭。
+- **Eco 层（B2/C1–C4）验收通过**；`docs/17` 自本记录起**冻结为 P1-Eco 补充契约（v1.0-frozen，2026-12-30）**，供 Pop/Observer/Integration 按此实现；后续接口变更须走契约变更。
+- **不创建 `p1` tag、不合并分支**（最终 P1 tag 仅 R3；E-R2-2 跨工作流 Major 仍 open，且与 Pop D1/H3 的 R2 综合尚未发生）。
+- **进入 R2 综合的前置/队列**：Eco 侧已就绪；待 **P1-Pop D1 交付**（当前无 `p1/pop` 分支/交付）、**E-R2-2 建筑清地归因接线**（Pop/Integration）、**`p1/observer`（R1 通过，含 tag `p1-observer-r1`）与 `p1/eco` 合入集成/合并**、H3 只读壳与 500 人合并基准；随后按 docs/10 执行 R2 综合审核。

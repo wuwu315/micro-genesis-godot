@@ -1,7 +1,7 @@
 # 文档索引
 
 > 这里保存 **v2 大世界规划**的设计与任务文档；**当前可玩的 v1** 说明见 [项目 README](../README.md)。  
-> 文档状态：v0.15（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco 实现与自测完成，R2-Eco 审核暂缓（HOLD：E-R2-1/E-R2-2）**——记录见 [docs/19](19-p1-eco-review.md)；P1 其他工作流并行推进）。
+> 文档状态：v0.16（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco E-R2-1 复审通过，Eco 层通过；docs/17 已冻结；E-R2-2 转 R2 综合**——记录见 [docs/19 §7](19-p1-eco-review.md)；P1 其他工作流并行推进）。
 
 ## 阅读顺序
 
@@ -19,9 +19,9 @@
 12. [P1-Observer 工作文档](12-p1-observer-brief.md) —— H1/H2/H3/A7/J1：大世界可读性、地图模式、观察台/因果链、调试工具、最小资产。
 13. [P1-Eco 工作文档](13-p1-eco-brief.md) —— B2/C1–C4：资源账户、土壤/水/肥力/承载、季节/气候/水文、演替/扰动、最小动物/鱼/牲畜。
 14. [P1-Pop 工作文档](14-p1-pop-brief.md) —— D1–D3/E2：需求/健康/体温/庇护、生命周期/家庭/3 日成年/无跨族、职业/生产链/搬运、三族差异。
-17. [P1-Eco 接口 / 数据 / 存档补充契约（待冻结）](17-p1-eco-interface-addendum.md) —— 生态数据 schema、日历/气候/水文、资源账本、演替、C4、只读 API、v4 存档与待确认项；R2-Eco 后暂不冻结。
-18. [P1-Eco 工作报告（B2/C1–C4）](18-p1-eco-report.md) —— 实现/测试/基准/2 年长跑/存档 v4、已知限制与交接；自测 903/0（P0 760 + Eco 143）。
-19. [P1-Eco 审核记录（R2-Eco）](19-p1-eco-review.md) —— **暂缓验收（HOLD）**：E-R2-1（只读/失败路径写 food 账户）Major、E-R2-2（建筑清地归因）跨工作流 Major；修复后最小复审范围。
+17. [P1-Eco 接口 / 数据 / 存档补充契约（v1.0-frozen）](17-p1-eco-interface-addendum.md) —— 生态数据 schema、日历/气候/水文、资源账本、演替、C4、只读 API、v4 存档；**2026-12-30 E-R2-1 复审后冻结**。
+18. [P1-Eco 工作报告（B2/C1–C4）](18-p1-eco-report.md) —— 实现/测试/基准/2 年长跑/存档 v4、已知限制与交接；自测 914/0（P0 760 + Eco 154）。
+19. [P1-Eco 审核记录（R2-Eco）](19-p1-eco-review.md) —— 初审暂缓；**§7 E-R2-1 最小复审通过（Eco 层验收通过，E-R2-1/E-R2-3 关闭；E-R2-2 跨工作流 Major 转 R2 综合）**。
 
 ## 一页速览
 
@@ -36,7 +36,7 @@
 - **P0-World 现状（2026-12-29）**：**已通过 Lead 验收**；`p0/world`，tag `p0-world`/`p0w-m1…m5`；`test_world` **97/0**，`test_sim` **206/0**、`test_core` **131/0**、`test_ui` **126/0**；500 人/6 区/144×60 基准：默认 5Hz 个体 60s 均值 **1.43ms**、p95 **5.44ms**，900s 长跑均值 **2.54ms**、p95 **6.08ms** 且 500 人全部存活；30Hz 个体 60s 均值 **4.20ms**、p95 **7.53ms**（最坏 storehouse 选址/长跑寻路峰值 68–282ms，P1 复测时优化）。§9 接口补充已并入 docs/03 §13（默认 5Hz、一人一房夹具、大世界局部选址均已批准）。
 - **P0-Data 现状（2026-12-30）**：**已通过审核会话 R0 验收**；分支 `p0/data`，tag `p0-data`（最终验收提交）；`test_faction` **137/0**、`test_data` **63/0**，全量 **760/0**（206+131+97+137+63+126）；F1-R1 区域归属不变量 + F1-R2 `create_settlement` 失败原子性已修；500 人/60s/5Hz 基准 1.57ms、p95 5.95ms、PASS；I-D01～I-D07 已并入 `docs/03` §14；接口记录见 `docs/08` §9。
 - **P0-Data 边界**：F1 势力/聚落状态模型（默认 legacy 映射、多势力/多聚落、每势力科技/时代、每聚落库存/建筑/人口/区域归属、全局兼容、存档 v3）；E1 三族数据（human/fairy/orc：生理/技能/科技原型）；**不做**势力 AI/外交/贸易/战争、种族行为、家庭/婚姻/职业、生态/UI；沿用 legacy 默认与 500 夹具。
-- **P1-Eco 现状（2026-12-30）**：实现/自测完成（`p1/eco`，代码 `1014765`，报告 `f491fbd`）；P0 760/0 + Eco 143/0 = 903/0；bench_ecology mean 2.37ms PASS；2 年长跑（1Hz + 0.25Hz + 夹具）47 checks/0 fail、483 人；**R2-Eco 暂缓**：E-R2-1 只读/失败路径新增 food 账户、E-R2-2 建筑清地归因未接线；`p1` tag 未创建、docs/17 未冻结。
+- **P1-Eco 现状（2026-12-30）**：实现/自测完成（`p1/eco`，实现 `1014765` + E-R2-1 修复 `789f2b5`，报告 `b7e94ae`）；P0 760/0 + Eco 154/0 = **914/0**；bench_ecology mean 2.37ms PASS；2 年长跑（1Hz + 0.25Hz + 夹具）47 checks/0 fail、483 人；**R2-Eco E-R2-1 复审通过（Eco 层通过，docs/17 已冻结）**；E-R2-2 建筑清地归因转 R2 综合（Pop/Integration）；`p1` tag 未创建（待 R3）。
 - **大世界表现现状**：6 区/144×60 与 500 人只在数据/模拟层（`configure_big_world`）；`main.gd` 仍绘制 legacy 48×30；大世界 UI 属 P1 H1/H2。
 
 ## 已确认决策（2026-12-28）
@@ -68,18 +68,18 @@
 | [审核会话工作文档](10-review-session-brief.md) | v0.1 | **R0 完成；R1 待 P1** | R0 记录见 `docs/09` §9；R1 等 P1 任务包/首个交付 |
 | [P1 总任务文档](11-p1-brief.md) | v0.1 | **就绪；P1 可开工** | 15 项任务/三条工作流/接口契约/里程碑/验收/风险 |
 | [P1-Observer 工作文档](12-p1-observer-brief.md) | v0.1 | 可开工 | H1/H2 先行；H3 可接 F1；A7/J1；大世界可读性 |
-| [P1-Eco 工作文档](13-p1-eco-brief.md) | v0.1 | 已执行；R2-Eco 暂缓 | B2/C1–C4；资源账户/土壤/水/肥力/季节/动物 |
+| [P1-Eco 工作文档](13-p1-eco-brief.md) | v0.1 | 已执行；Eco 层通过 | B2/C1–C4；资源账户/土壤/水/肥力/季节/动物 |
 | [P1-Pop 工作文档](14-p1-pop-brief.md) | v0.1 | 可开工（先冻结接口） | D1–D3/E2；需求/生命周期/家庭/职业/生产/种族差异 |
-| [P1-Eco 接口/数据/存档补充契约](17-p1-eco-interface-addendum.md) | v0.1 | **待冻结**（R2-Eco 后暂缓） | 数据/API/账本/日历/v4；待 E-R2-1 修复复审 |
-| [P1-Eco 工作报告](18-p1-eco-report.md) | v1.0 | **已提交；R2-Eco 暂缓** | 903/0；bench/长跑；E-R2-1/E-R2-2 详见 docs/19 |
-| [P1-Eco 审核记录](19-p1-eco-review.md) | v1.0 | **R2-Eco 暂缓（HOLD）** | E-R2-1 Major、E-R2-2 跨工作流 Major；最小复审范围 |
+| [P1-Eco 接口/数据/存档补充契约](17-p1-eco-interface-addendum.md) | v1.0-frozen | **已冻结（2026-12-30）** | 数据/API/账本/日历/v4；E-R2-1 复审后冻结 |
+| [P1-Eco 工作报告](18-p1-eco-report.md) | v1.0 | **已提交；Eco 层通过** | P0 760 + Eco 154 = 914/0；E-R2-2 转 R2 综合 |
+| [P1-Eco 审核记录](19-p1-eco-review.md) | v1.0 | **Eco 层通过；§7 E-R2-1 复审通过** | E-R2-1/E-R2-3 关闭；E-R2-2 跨工作流 Major 转 R2 综合 |
 | P0-Data 实现 | — | **完成（已验收）** | 分支 `p0/data`，tag `p0-data`；实现 `2c68a7b`、加固 `c59146d`、F1-R1 `69cb1d0`、F1-R2 `7bffd06`、报告 `7484e2f` + 审核/验收提交 |
 | 当前 v1 实现 | — | 可玩 | 见 [README](../README.md)；206 模拟 + 131 Core + 126 UI + 97 World + 137 Faction + 63 Data = 760 项通过 |
 
 ## 接下来
 
 1. **P0-Core、P0-World、P0-Data 均已通过验收**；接口契约含 §13、§14，已冻结；`p0-data` tag = `b90f846`。
-2. **P1 进行中**：**P1-Eco 先修 E-R2-1**（只读/失败路径不建 food 账户；补新聚落测试）并提交复审；**P1-Observer H1/H2 已在 `p1/observer` 通过 R1**（`p1-observer-r1`，docs/16）；**P1-Pop** 与 Integration 需接入 D1/D3、`ecology_note_building_clearing`、`_kill_person` held 物资、I3 迁移与 5Hz 2 年长跑；P1-Integration 协调共享 `sim/save`/合并/基准；审核会话按 R2–R3 审核（[审核会话文档](10-review-session-brief.md)）。
+2. **P1 进行中 / 进入 R2 综合**：**P1-Eco Eco 层通过（E-R2-1 关闭，docs/17 已冻结）**；**P1-Observer H1/H2 已在 `p1/observer` 通过 R1**（`p1-observer-r1`，docs/16）；**R2 综合**待 **P1-Pop D1 首批交付**（当前无 `p1/pop` 分支/交付）+ **E-R2-2 接线**（Pop/Integration：`ecology_note_building_clearing`、`_kill_person` held 物资）+ `p1/observer`/`p1/eco` 合并/集成 + H3 只读壳与 500 人合并基准；随后按 R2 综合审核（[审核会话文档](10-review-session-brief.md)）。
 3. 里程碑：P1-M1 H1/H2 大世界可读 → P1-M2 C1/C2+D1+H3 壳 → P1-M3 D2/D3/E2+C3/C4/B2+H2/H3/A7/J1 → P1-M4 集成/2 年长跑/500 人/UI/最终验收；P1 最终通过后再启 P2。
 4. 每次阶段结束更新本文档的“当前状态”，新增决策写入设计纲要或在 `docs/` 下新增决策记录。
 

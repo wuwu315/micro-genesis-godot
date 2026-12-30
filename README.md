@@ -15,7 +15,7 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪**；**P1-Eco（B2/C1–C4）已实现并自测通过（P0 760/0 + Eco 143/0），但 R2-Eco 审核暂缓（HOLD）：E-R2-1 只读/失败路径写 food 账户 Major、E-R2-2 建筑清地归因跨工作流 Major**（见 [Eco 报告](docs/18-p1-eco-report.md)、[R2-Eco 审核](docs/19-p1-eco-review.md)）；**6 区大世界/势力/种族目前只存在于数据与模拟层（Eco 数据层已实现，无画面表现）**，玩家看到的仍是 legacy 48×30 v1。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪**；**P1-Eco（B2/C1–C4）已实现并通过 R2-Eco 复审（Eco 层通过；E-R2-1 关闭；P0 760/0 + Eco 154/0 = 914/0；docs/17 已冻结 v1.0-frozen）**；E-R2-2 建筑清地归因（跨工作流 Major）与 Pop D1 等转入 **R2 综合**（见 [Eco 报告](docs/18-p1-eco-report.md)、[R2-Eco 审核 §7](docs/19-p1-eco-review.md)）；**6 区大世界/势力/种族目前只存在于数据与模拟层（Eco 数据层已实现，无画面表现）**，玩家看到的仍是 legacy 48×30 v1。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
@@ -32,9 +32,9 @@
 - [P1-Observer 工作文档](docs/12-p1-observer-brief.md)：H1/H2/H3/A7/J1——大世界可读性（镜头/缩放/小地图/区域切换）、地图模式、观察台/因果链、调试工具、最小资产。
 - [P1-Eco 工作文档](docs/13-p1-eco-brief.md)：B2/C1–C4——资源账户、土壤/水/肥力/承载、季节/气候/水文、演替/扰动、最小动物/鱼/牲畜。
 - [P1-Pop 工作文档](docs/14-p1-pop-brief.md)：D1–D3/E2——需求/健康/体温/庇护、生命周期/家庭/3 日成年/无跨族、职业/生产链/搬运、三族差异。
-- [P1-Eco 接口/数据/存档补充契约（待冻结）](docs/17-p1-eco-interface-addendum.md)：数据 schema、日历/气候/水文、账本、演替、C4、只读 API 与 v4 存档；R2-Eco 后暂不冻结，待 E-R2-1 修复复审。
-- [P1-Eco 工作报告（B2/C1–C4）](docs/18-p1-eco-report.md)：实现、测试（903/0）、基准、2 年长跑、存档 v4、已知限制与交接。
-- [P1-Eco 审核记录（R2-Eco）](docs/19-p1-eco-review.md)：暂缓验收（HOLD）——E-R2-1/E-R2-2、独立探针与最小复审范围。
+- [P1-Eco 接口/数据/存档补充契约（v1.0-frozen）](docs/17-p1-eco-interface-addendum.md)：数据 schema、日历/气候/水文、账本、演替、C4、只读 API 与 v4 存档；2026-12-30 R2-Eco E-R2-1 复审后已冻结。
+- [P1-Eco 工作报告（B2/C1–C4）](docs/18-p1-eco-report.md)：实现、测试（914/0）、基准、2 年长跑、存档 v4、已知限制与交接。
+- [P1-Eco 审核记录（R2-Eco）](docs/19-p1-eco-review.md)：初审暂缓；§7 E-R2-1 最小复审通过（Eco 层通过，E-R2-2 转 R2 综合）。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)

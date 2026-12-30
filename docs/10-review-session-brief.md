@@ -1,6 +1,6 @@
 # 审核会话工作文档（Review Session Brief）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**R0 已完成并通过**；**R1（P1-Observer H1/H2）已在 `p1/observer` 通过（tag `p1-observer-r1`，记录 docs/16，待合并）**；**R2-Eco 审核暂缓（HOLD，2026-12-30）**：E-R2-1（只读/失败路径写 food 账户，Major）与 E-R2-2（建筑清地归因，跨工作流 Major）；记录见 [docs/19](19-p1-eco-review.md)。**下一审核队列：E-R2-1 修复复审 → R2 综合。**
+> 日期：2026-12-30 ｜ 状态：**R0 已完成并通过**；**R1（P1-Observer H1/H2）已在 `p1/observer` 通过（tag `p1-observer-r1`，记录 docs/16，待合并）**；**R2-Eco：E-R2-1 最小复审通过（2026-12-30），Eco 层通过；docs/17 冻结 v1.0-frozen**；E-R2-2（建筑清地归因，跨工作流 Major）与 Pop/Integration 事项转入 **R2 综合**（记录 [docs/19 §7](19-p1-eco-review.md)）。**当前审核队列：R2 综合（待 P1-Pop D1 交付 + 分支合并 + E-R2-2 接线）→ R3。**
 > 角色：**Lead 授权的独立审核/验收会话**（不写实现代码、不改实现测试/数据/资产）
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Data 任务文档](07-p0-data-brief.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见 v1.1](09-p0-data-review.md)
 
@@ -17,11 +17,11 @@
 | P0-Core | **已验收** | `p0-core` tag = `bee3c52`；契约 v0.2；报告 [04](04-p0-core-report.md)；206+131+126 回归保持 |
 | P0-World | **已验收** | `p0-world` tag = `8867bdb`；接口 §13；报告 [06](06-p0-world-report.md)；`test_world` 97、500 人/6 区基准 |
 | **P0-Data** | **已验收（2026-12-30，R0 通过）** | 分支 `p0/data`；代码 `7bffd06`（`p0d-f1r2-fix`）+ 报告 `7484e2f` v1.2 + 审核/验收提交；`p0-data` tag 已创建；760/0；见 [08](08-p0-data-report.md)、[09](09-p0-data-review.md) §9 |
-| P1 | **进行中**：Observer H1/H2 过 R1（另分支）；**Eco B2/C1–C4 实现完成但 R2-Eco 暂缓（E-R2-1/E-R2-2）**；Pop/Integration 待接线；E2/D2/F1 已放行 | R2-Eco 记录 [docs/19](19-p1-eco-review.md)；Eco 修 E-R2-1 后最小复审；R2 综合待 Pop 交付 |
+| P1 | **进行中**：Observer H1/H2 过 R1；**Eco B2/C1–C4 Eco 层通过（E-R2-1 关闭，docs/17 冻结）**；Pop/Integration 待接线（E-R2-2、D1/D3、I3） | R2-Eco 记录 [docs/19 §7](19-p1-eco-review.md)；R2 综合待 Pop D1 交付 + 合并 + E-R2-2 接线 |
 | 大世界表现 | **仅数据/模拟层，无 UI 画面** | `configure_big_world`；`main.gd` 仍 legacy 48×30；H1/H2 属 P1 |
 | 已知遗留风险 | 黄金轨迹未复现（P0-Core 临时脚本已删）；storehouse 选址/寻路最坏峰值 68–282ms | 见 [06](06-p0-world-report.md) §7/§10；不因 R0 重开，除非回归/新证据 |
 
-**当前分支/工作树**：`p1/eco`（P1-Eco 实现 `1014765` + 报告 `f491fbd`；审核记录 docs/19；4 个未跟踪 `.uid` 待补齐）；`p0/data`（tag `p0-data`）、`p1/observer`（tag `p1-observer-r1`）保持；`p0-core`/`p0-world` tags 不动。
+**当前分支/工作树**：`p1/eco`（P1-Eco 实现 `1014765` + E-R2-1 修复 `789f2b5` + 文档 `b7e94ae`；审核记录 docs/19；4 个 `.uid` 已跟踪、工作树干净）；`p0/data`（tag `p0-data`）、`p1/observer`（tag `p1-observer-r1`）保持；`p0-core`/`p0-world` tags 不动。
 
 ## 3. 审核会话的工作须知
 
@@ -148,8 +148,8 @@
 | --- | --- | --- | --- |
 | **R0 P0-Data F1-R2 复审 + 最终验收** | P0-Data 已提交 F1-R2 修复（`7bffd06`/报告 v1.2） | F1-R2 原子性；760+ 回归；F1-R1；`p0-data` tag/§14 addendum | **已完成（2026-12-30 通过）**；记录见 `docs/09` §9 |
 | R1 P1-Observer H1/H2 | `p1/observer` 报告 `9ad4f71` | H1/H2、811/0、UI 性能、范围/只读 | **已完成（2026-12-30 通过）**；记录在 `p1/observer` docs/16（待合并） |
-| **R2-Eco（B2/C1–C4）** | `p1/eco` 报告 `f491fbd` | 903/0、账本/失败原子性、v4、bench、2 年长跑 | **暂缓（HOLD，2026-12-30）**：E-R2-1 Major、E-R2-2 跨工作流 Major；记录 [docs/19](19-p1-eco-review.md) |
-| R2 综合（Eco 修复 + Pop D1 + H3 壳等） | Eco E-R2-1 修复 + Pop 首批交付 | 生态/个体/工作/建筑清地与死亡归因；500 人预算；合并回归 | 待交付 |
+| **R2-Eco（B2/C1–C4）** | `p1/eco` 报告 `f491fbd`；E-R2-1 修复 `789f2b5`/`b7e94ae` | 914/0、账本/失败原子性、v4、bench、2 年长跑 | **Eco 层通过（2026-12-30：E-R2-1 复审通过/关闭；docs/17 冻结；E-R2-2 转 R2 综合）**；记录 [docs/19 §7](19-p1-eco-review.md) |
+| R2 综合（Eco + Pop D1 + H3 壳等） | Pop D1 首批交付 + E-R2-2 接线 + 分支合并 | 生态/个体/工作/建筑清地与死亡归因；500 人基准；合并回归 | **Eco 侧已就绪；待 Pop/Integration（无 `p1/pop` 交付）** |
 | R3 P1 最终验收 | P1 完成 | 设计纲要 §10 全部验收；P1 tag；P2 放行 | 未开始 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
 
