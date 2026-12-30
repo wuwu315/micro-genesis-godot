@@ -15,7 +15,7 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪**；**P1-Observer H1/H2 已实现大世界 UI**（入口/镜头/缩放/小地图/区域切换/基础地图模式，待 R1 审核，见下文「P1-Observer H1/H2 大世界 UI」）；6 区大地图本身可被玩家看到，但**势力 AI/外交、种族行为、生态/个体循环仍只在数据与模拟层推进**；默认仍为 legacy 48×30 v1。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪**；**P1-Observer H1/H2 大世界 UI 已通过 R1 审核**（2026-12-30；入口/镜头/缩放/小地图/区域切换/基础地图模式，见 [R1 审核记录](docs/16-p1-observer-review.md)与下文「P1-Observer H1/H2 大世界 UI」）；6 区大地图本身可被玩家看到，但**势力 AI/外交、种族行为、生态/个体循环仍只在数据与模拟层推进**；默认仍为 legacy 48×30 v1。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
@@ -27,12 +27,13 @@
 - [P0-Data 任务文档](docs/07-p0-data-brief.md)：第三个实现会话（F1 势力/聚落状态模型、E1 三族数据定义）：工作须知、必要文件、范围/目标、验收与检查点。
 - [P0-Data 交接报告 v1.2（已通过验收）](docs/08-p0-data-report.md)：势力/聚落/种族数据、全局状态兼容、存档 v3、F1-R1/F1-R2 修复、接口补充 I-D01～I-D07 与 P1/P2 交接。
 - [P0-Data Lead 审核意见 v1.2（含 R0 验收）](docs/09-p0-data-review.md)：§9 为 R0 复审/最终验收记录——通过（F1-R2 原子性、760/0、独立探针 29/29、基准 PASS）；I-D01～I-D07 已并入 `docs/03` §14。
-- [审核会话工作文档](docs/10-review-session-brief.md)：独立审核/验收会话：权限、工作须知、必要文件、严重度/判定、**R0 已完成**（记录见 `docs/09` §9）、后续审核队列（R1 等 P1 首批交付）、记录模板与开工清单。
+- [审核会话工作文档](docs/10-review-session-brief.md)：独立审核/验收会话：权限、工作须知、必要文件、严重度/判定、**R0 已完成、R1 H1/H2 通过**（记录见 `docs/09` §9、`docs/16`）、后续审核队列（R2 等 Eco/Pop 首批交付）、记录模板与开工清单。
 - [P1 总任务文档](docs/11-p1-brief.md)：生态+个体循环垂直切片：15 项任务、Observer/Eco/Pop 三条工作流、接口契约、里程碑、验收/性能/风险/交接。
 - [P1-Observer 工作文档](docs/12-p1-observer-brief.md)：H1/H2/H3/A7/J1——大世界可读性（镜头/缩放/小地图/区域切换）、地图模式、观察台/因果链、调试工具、最小资产。
 - [P1-Eco 工作文档](docs/13-p1-eco-brief.md)：B2/C1–C4——资源账户、土壤/水/肥力/承载、季节/气候/水文、演替/扰动、最小动物/鱼/牲畜。
 - [P1-Pop 工作文档](docs/14-p1-pop-brief.md)：D1–D3/E2——需求/健康/体温/庇护、生命周期/家庭/3 日成年/无跨族、职业/生产链/搬运、三族差异。
 - [P1-Observer 工作报告（H1/H2）](docs/15-p1-observer-report.md)：大世界入口、镜头/缩放/小地图/区域切换、地图模式（地形/资源/群系/人口/势力）、只读约束、测试/截图/性能与交接。
+- [P1-Observer H1/H2 审核记录（R1）](docs/16-p1-observer-review.md)：R1 通过——811/0、独立探针 20/20、UI ≥91.9 FPS、bench PASS、legacy/只读证据与遗留 minor。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
@@ -597,7 +598,7 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_ui.gd' --quit-after 90000 -- --frames=180 --seed=20261229
 ```
 
-`test_ui_big` 当前 **51 项全部通过**（真实鼠标/滚轮/右键拖动/键盘事件；截图 `captures/big-*.png`）；`test_ui` 保持 **126 项全部通过**；P0 全量 760/0 保持。报告与证据见 [docs/15-p1-observer-report.md](docs/15-p1-observer-report.md)。
+`test_ui_big` 当前 **51 项全部通过**（真实鼠标/滚轮/右键拖动/键盘事件；截图 `captures/big-*.png`）；`test_ui` 保持 **126 项全部通过**；P0 全量 760/0 保持（合计 **811/0**）。报告与证据见 [docs/15-p1-observer-report.md](docs/15-p1-observer-report.md)；**R1 审核记录/独立复跑见 [docs/16-p1-observer-review.md](docs/16-p1-observer-review.md)**（2026-12-30 通过）。
 
 ### 帧率
 

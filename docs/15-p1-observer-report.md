@@ -3,7 +3,7 @@
 > 日期：2026-12-30
 > 分支：`p1/observer`（从 `p0/data` HEAD `622cf92` 建；基线含 `p0-data` tag `b90f846`）
 > 代码提交：`3dec501`（`[H1/H2] big-world observer UI: entry, camera/zoom, minimap, region switch, map modes`）；本文档与 README 更新随后提交
-> 状态：**H1/H2 已实现，自测通过，提交 R1 审核**（本会话不宣布验收/不建 tag）。H3/A7/J1 尚未开始，见 §10。
+> 状态：**H1/H2 已实现；R1 审核通过（2026-12-30，见 [docs/16](16-p1-observer-review.md)）**。H3/A7/J1 尚未开始，见 §10；`p1` 最终 tag 仍待 R3。
 > 依据：[docs/11](11-p1-brief.md)、[docs/12](12-p1-observer-brief.md)、[docs/03](03-p0-core-interface-contract.md) §13/§14、[docs/06](06-p0-world-report.md)、[docs/08](08-p0-data-report.md)、[docs/09](09-p0-data-review.md)、[docs/10](10-review-session-brief.md)
 
 ## 1. 范围与结论
@@ -146,7 +146,7 @@ Legacy 画面检查：`-- --capture --out=captures/capture_check` 正常生成�
 
 ## 10. 交接与后续
 
-- **R1 审核**：请审核 H1/H2（docs/12 M1 + M2 的 H2 部分）；本报告自述不构成验收；建议复跑 §6 的 7 组测试 + bench_ui/bench_world，并核对 legacy 画面/受保护路径。
+- **R1 审核**：H1/H2 已通过 R1（2026-12-30）；审核记录与证据见 [docs/16](16-p1-observer-review.md)；阶段检查点 tag `p1-observer-r1`（不是最终 `p1` tag）。
 - **H3（未开始）**：可接 F1 `faction_stats/settlement_stats/region_owner`；个体生命史/需求/工作/家庭、区域生态账本、因果提示需 Eco/Pop/后续只读数据；面板可复用大世界右侧 `观察台`（当前仍显示 legacy 选中信息）与区域标签。
 - **A7（未开始）**：现有 `Space`/速度/`N` 拨动、`F2` 世界切换可作基础；单步/系统开关/状态导出/队列查看需要只读查询与调试 UI，需确认是否新增 sim 只读门面。
 - **J1（未开始）**：三族/新群系/动物/必要建筑最小视觉；当前 H1 使用现有房屋/仓库/知识塔/矿场/居民像素（人类红）；三族颜色已在 `data/races.json`，`ObserverUI.faction_color` 已可读。
@@ -173,3 +173,9 @@ $g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'
 ```
 
 手动体验：启动游戏 → 顶栏 `大世界`（或 `F2`）→ 整图 6 区/500 人；右键拖动/滚轮缩放；点底部区域按钮或 `F1`–`F6` 进入区域；点小地图跳转；底部切地图模式（`G` 循环）；再点顶栏 `小世界` 返回 legacy。
+
+## 12. 评审
+
+- **审核会话 R1（2026-12-30）**：**通过（PASS）**。H1/H2 验收通过：811/0（760 回归 + 51 新测试）、独立探针 20/20、UI 渲染 ≥ 91.9 FPS、`bench_world` PASS（mean 1.4952ms）、范围干净、UI 只读/不入档。详见 [P1-Observer R1 审核记录](16-p1-observer-review.md)。
+- **阶段 tag**：`p1-observer-r1`（最终审核/状态提交；不是最终 `p1` tag；`p1` 待 R3）。
+- **遗留**：R1-N1 `.uid`、R1-N2 报告措辞、R1-N3 世界切换无确认、R1-N4 测试覆盖、R1-N5 死代码/扩展防呆（均 Minor/Non-blocking，见 docs/16 §3）。

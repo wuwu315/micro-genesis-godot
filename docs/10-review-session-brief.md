@@ -1,6 +1,6 @@
 # 审核会话工作文档（Review Session Brief）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**R0 已完成并通过（2026-12-30）**——P0-Data F1-R2 复审 + 最终验收通过，`p0-data` tag 已建，I-D01～I-D07 并入 `docs/03` §14；记录见 [docs/09 §9](09-p0-data-review.md)。**下一审核队列：R1（等 P1 任务包/首批交付）**
+> 日期：2026-12-30 ｜ 状态：**R0 已完成并通过；R1（P1-Observer H1/H2）已通过（2026-12-30，记录 [docs/16](16-p1-observer-review.md)，阶段 tag `p1-observer-r1`）**。`p0-data` tag 已建，I-D01～I-D07 并入 `docs/03` §14。**下一审核队列：R2（等 P1-Eco/Pop 首批交付）**
 > 角色：**Lead 授权的独立审核/验收会话**（不写实现代码、不改实现测试/数据/资产）
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Data 任务文档](07-p0-data-brief.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见 v1.1](09-p0-data-review.md)
 
@@ -17,11 +17,11 @@
 | P0-Core | **已验收** | `p0-core` tag = `bee3c52`；契约 v0.2；报告 [04](04-p0-core-report.md)；206+131+126 回归保持 |
 | P0-World | **已验收** | `p0-world` tag = `8867bdb`；接口 §13；报告 [06](06-p0-world-report.md)；`test_world` 97、500 人/6 区基准 |
 | **P0-Data** | **已验收（2026-12-30，R0 通过）** | 分支 `p0/data`；代码 `7bffd06`（`p0d-f1r2-fix`）+ 报告 `7484e2f` v1.2 + 审核/验收提交；`p0-data` tag 已创建；760/0；见 [08](08-p0-data-report.md)、[09](09-p0-data-review.md) §9 |
-| P1 | **可全面开始**：P1 四份文档（11–14）就绪；H1/H2 先行、Eco/Pop 接口冻结后并行；E2/D2/F1 已放行 | 等 P1 首批交付与报告后进入 R1；审核会话不提前发明验收标准 |
-| 大世界表现 | **仅数据/模拟层，无 UI 画面** | `configure_big_world`；`main.gd` 仍 legacy 48×30；H1/H2 属 P1 |
+| P1 | **进行中**：P1-Observer H1/H2 已通过 R1（811/0；大世界可读）；Eco/Pop 并行推进（先冻结 P1 接口契约）；H3/A7/J1 待交付 | R1 记录 [docs/16](16-p1-observer-review.md)；R2 等 Eco/Pop 首批交付；审核会话不提前发明验收标准 |
+| 大世界表现 | **H1/H2 已通过 R1**：顶栏入口、144×60/6 区/500 人可见、镜头/缩放/小地图/区域切换、地形/资源/群系/人口/势力模式；默认仍 legacy | [docs/15](15-p1-observer-report.md)、[docs/16](16-p1-observer-review.md)；H3/A7/J1 待交付 |
 | 已知遗留风险 | 黄金轨迹未复现（P0-Core 临时脚本已删）；storehouse 选址/寻路最坏峰值 68–282ms | 见 [06](06-p0-world-report.md) §7/§10；不因 R0 重开，除非回归/新证据 |
 
-**当前分支/工作树**：`p0/data`，最终验收提交（含代码 `7bffd06`、报告 `7484e2f`、审核/契约/状态更新，tag `p0-data`）；`p0-core`/`p0-world` tags 不动；工作树应干净。
+**当前分支/工作树**：`p1/observer`（P1-Observer H1/H2 已通过 R1，阶段 tag `p1-observer-r1`）；`p0/data`、`p0-core`/`p0-world`、`p0-data` tags 不动；P1 其余工作流在各自分支（`p1/eco`、`p1/pop`）；工作树应干净。
 
 ## 3. 审核会话的工作须知
 
@@ -90,6 +90,7 @@
 ### 4.2 审核记录/输出
 
 - **当前 R0**：在 [docs/09-p0-data-review.md](09-p0-data-review.md) 追加“R0 复审结果”（或由 Lead 指定新文件）；更新 [docs/08](08-p0-data-report.md) §12 评审行、[docs/README](README.md)、根 `README.md`、[docs/01](01-task-framework.md) 状态；通过后合并 I-D01～I-D07 到 `docs/03` addendum，创建 `p0-data` tag。
+- **R1（已完成）**：P1-Observer H1/H2 审核记录见 [docs/16-p1-observer-review.md](16-p1-observer-review.md)；阶段检查点 tag `p1-observer-r1`（不是最终 `p1` tag）。
 - **未来里程碑**：`docs/<NN>-<target>-review.md`（编号由 Lead 分配）或追加到已有 review 文件；结构见 §8 模板。
 - **tag**：仅在通过后创建；tag 指向包含最终代码+报告+审核/验收文档的提交（含接口 addendum 与状态更新）；tag 消息注明“Lead/审核会话验收，日期，commit”。
 - **通知**：通过后更新 docs/README“接下来”、P1/P2 启动条件；hold 时写清阻塞项、复审范围与无需重复的工作。
@@ -147,8 +148,8 @@
 | 审核 | 触发 | 重点 | 状态 |
 | --- | --- | --- | --- |
 | **R0 P0-Data F1-R2 复审 + 最终验收** | P0-Data 已提交 F1-R2 修复（`7bffd06`/报告 v1.2） | F1-R2 原子性；760+ 回归；F1-R1；`p0-data` tag/§14 addendum | **已完成（2026-12-30 通过）**；记录见 `docs/09` §9 |
-| R1 P1 首批（H1/H2/C1/C2 等） | P1 首批交付（P1 文档 11–14 已就绪） | 大世界可读性/地图模式/生态小原型；不破坏 legacy/760 基线；契约/存档；性能 | 待 P1 首批交付/报告 |
-| R2 P1 生态/个体等阶段 | 各 P1 交付 | 生态循环/个体生命周期/工作/三族差异/最小动物/可观察性；500 人预算复测 | 未开始 |
+| **R1 P1-Observer H1/H2** | `p1/observer` 报告 `9ad4f71` | H1/H2、811/0、UI 渲染性能、范围/只读/legacy | **已完成（2026-12-30 通过）**；记录见 [docs/16](16-p1-observer-review.md) |
+| R2 P1 生态/个体首批（Eco C1/C2 + Pop D1 + H3 壳等） | Eco/Pop 首批交付 + 报告 | 资源账本/需求健康/H3 只读；不破坏 811/760 基线；契约/存档；性能 | 待交付 |
 | R3 P1 最终验收 | P1 完成 | 设计纲要 §10 全部验收；P1 tag；P2 放行 | 未开始 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
 

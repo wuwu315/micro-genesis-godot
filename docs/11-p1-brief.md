@@ -1,6 +1,6 @@
 # P1 总任务文档（生态 + 个体循环垂直切片）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**R0 已通过、P0-Data 已验收（`p0-data` tag）；P1 四份文档就绪，Observer/Eco/Pop 均可从 `p0-data` 基线开始（建议先冻结 P1 接口契约）**
+> 日期：2026-12-30 ｜ 状态：**R0 已通过、P0-Data 已验收（`p0-data` tag）；P1-Observer H1/H2 已通过 R1（2026-12-30，[docs/16](16-p1-observer-review.md)）；Eco/Pop 并行推进（先冻结 P1 接口契约）**
 > 任务 ID：P1 共 **15 项**（B2、C1–C4、D1–D3、E2、H1–H3、A7、I3、J1）  
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [P0-Core 契约](03-p0-core-interface-contract.md) ｜ [P0-World 报告](06-p0-world-report.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见](09-p0-data-review.md) ｜ [审核会话工作文档](10-review-session-brief.md)
 

@@ -1,6 +1,6 @@
 # P1-Observer 工作文档（H1/H2/H3/A7/J1）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**可开始（从 `p0/data`，基线含 `p0-data` tag）；H1/H2 先行，H3 可接 F1，A7/J1 随 H1**  
+> 日期：2026-12-30 ｜ 状态：**H1/H2 已通过 R1（2026-12-30，见 [docs/16](16-p1-observer-review.md)）；H3（可接 F1）/A7/J1 待交付；`p1` 最终 tag 待 R3**
 > 任务 ID：**H1、H2、H3、A7、J1**（P1-Observer 工作流）  
 > 总任务：[P1 总任务文档](11-p1-brief.md) ｜ 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [P0-World 报告](06-p0-world-report.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [审核会话文档](10-review-session-brief.md)
 
