@@ -1,6 +1,6 @@
 # P1-Pop 工作文档（D1–D3/E2）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**可开始：P0-Data 已验收（`p0-data` = `b90f846`）；从 `p0/data` 建 `p1/pop`，先冻结 P1 接口契约**  
+> 日期：2026-12-30 ｜ 状态：**已执行：实现/自测完成（`p1/pop`，自 `p1/eco` `2fcacec` 建；代码 `acac4d6` + `8f74108` + `78c247f` + `132ac2f`；接口 docs/20、报告 docs/21；P0 760 + Eco 154 + Pop 129 = 1043/0；待 R2/R3 独立审核；`p1` tag 未创建）**
 > 任务 ID：**D1、D2、D3、E2**（P1-Pop 工作流）  
 > 总任务：[P1 总任务文档](11-p1-brief.md) ｜ 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [P0-Core 契约](03-p0-core-interface-contract.md) ｜ [P0-World 报告](06-p0-world-report.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [审核会话文档](10-review-session-brief.md)
 

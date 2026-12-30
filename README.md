@@ -15,7 +15,7 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1 总任务与 Observer/Eco/Pop 三份工作文档已就绪**；**P1-Eco（B2/C1–C4）已实现并通过 R2-Eco 复审（Eco 层通过；E-R2-1 关闭；P0 760/0 + Eco 154/0 = 914/0；docs/17 已冻结 v1.0-frozen）**；E-R2-2 建筑清地归因（跨工作流 Major）与 Pop D1 等转入 **R2 综合**（见 [Eco 报告](docs/18-p1-eco-report.md)、[R2-Eco 审核 §7](docs/19-p1-eco-review.md)）；**6 区大世界/势力/种族目前只存在于数据与模拟层（Eco 数据层已实现，无画面表现）**，玩家看到的仍是 legacy 48×30 v1。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1-Eco（B2/C1–C4）已实现并通过 R2-Eco 复审（Eco 层通过；E-R2-1 关闭；docs/17 已冻结 v1.0-frozen）**；**P1-Pop（D1–D3/E2）已实现/自测（`p1/pop`，`acac4d6` + `8f74108` + `78c247f` + `132ac2f`；P0 760 + Eco 154 + Pop 129 = 1043/0；docs/20/21；待 R2/R3 独立审核）**；E-R2-2 建筑清地归因与 E-R2-6 死亡携带物已由 Pop 接线；P1-Observer H1/H2 已通过 R1（H3/A7/J1 待续）；**6 区大世界/势力/种族目前只在数据与模拟层（含 Eco/Pop 模拟；`main.gd` 仍 legacy 48×30，无 Pop UI）**，R2 综合/R3 未完成。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
@@ -35,6 +35,8 @@
 - [P1-Eco 接口/数据/存档补充契约（v1.0-frozen）](docs/17-p1-eco-interface-addendum.md)：数据 schema、日历/气候/水文、账本、演替、C4、只读 API 与 v4 存档；2026-12-30 R2-Eco E-R2-1 复审后已冻结。
 - [P1-Eco 工作报告（B2/C1–C4）](docs/18-p1-eco-report.md)：实现、测试（914/0）、基准、2 年长跑、存档 v4、已知限制与交接。
 - [P1-Eco 审核记录（R2-Eco）](docs/19-p1-eco-review.md)：初审暂缓；§7 E-R2-1 最小复审通过（Eco 层通过，E-R2-2 转 R2 综合）。
+- [P1-Pop 接口/数据/存档补充契约](docs/20-p1-pop-interface-addendum.md)：D1–D3/E2 数据/API/家庭/职业/配方/种族效果/多势力/v4 可选 `population` 块。
+- [P1-Pop 工作报告（D1/D2/D3/E2）](docs/21-p1-pop-report.md)：实现、129 项自测、500 人基准、5Hz 长跑（含冬季食物储备与 200 日结果）、存档/确定性、E-R2 接线、风险与交接；待独立审核。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
@@ -582,6 +584,17 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 ```
 
 覆盖 F1 默认映射/全局转发/多势力与多聚落（1/3/20）/区域领土与 F1-R1 区域归属不变量（创建/放弃/迁移/读档交叉校验）/F1-R2 `create_settlement` 失败原子性（负库存失败不抢占无主区域、next_id/聚落数不变）/500 人夹具映射/存档 v3 与 v1/v2 兼容；E1 `data/races.json` 三族数据/校验/多族成员/无行为。接口补充与交接见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md)。
+
+### P1-Pop 新增测试/基准（headless；需在显式 `population_systems=true` 下运行）
+
+```powershell
+$env:APPDATA='D:\creative\tmp\godot_appdata'
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_population.gd'
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_population.gd' -- --seconds=60 --population=500 --seed=20261229 --hz=5 --polities=3
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/longrun_population.gd' -- --days=200 --population=500 --seed=20261229 --hz=5 --polities=3 --report=25
+```
+
+`test_population` 最近结果 **129/0**（约 48s）；P0 760/0 + Eco 154/0 + Pop 129/0 = **1043/0**（含 UI 126；详见 [docs/21](docs/21-p1-pop-report.md)）。`bench_population` 500 人/6 区/5Hz + Pop 1Hz + Eco 1Hz：1 势力 mean 2.7082ms、3 势力 mean 2.4885ms（PASS ≤8ms）。大世界/Pop 仍无玩家 UI；启用方式与观测 API 见 [docs/20](docs/20-p1-pop-interface-addendum.md)（需显式 `configure_big_world({"population_systems":true,...})` 或 `sim.enable_population()`；启用 Pop 会自动启用 Eco）。**P1-Pop 尚未经过 R2/R3 独立审核，不创建 tag、不合并 main。**
 
 ### 帧率
 
