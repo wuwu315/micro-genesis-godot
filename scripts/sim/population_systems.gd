@@ -89,12 +89,14 @@ static func _new_state() -> Dictionary:
 		"counters": {
 			"births": 0, "deaths": 0, "marriages": 0, "adult_transitions": 0,
 			"elder_transitions": 0, "orphan_guardianships": 0, "migrations": 0,
+			"berries_foraged": 0, "berry_stock_consumed": 0,
 		},
 		"stats": {
 			"work_batches": 0, "work_blocked_events": 0, "wood_gathered": 0.0,
 			"wood_delivered": 0.0, "planks_made": 0, "tools_made": 0, "meals_made": 0,
 			"meals_consumed": 0, "animal_food_eaten": 0.0, "research_done": 0.0,
 			"heating_consumed": 0.0, "heating_shortfall_days": 0,
+			"berries_foraged": 0.0, "berry_stock_eaten": 0.0,
 		},
 		"causes": [],
 		"histories": {},
@@ -206,23 +208,20 @@ static func _setup_polities(sim, n: int) -> Dictionary:
 		if not bool(fr.get("ok", false)):
 			return {"ok": false, "reason": "创建势力失败：%s" % String(fr.get("reason", ""))}
 		var fid: int = int(fr["id"])
-		var anchor: int = int((groups[g] as Array)[0])
 		var sr: Dictionary = sim.create_settlement({
-			"faction_id": fid, "name": "聚落 %d" % (g + 1), "region_id": anchor,
+			"faction_id": fid, "name": "聚落 %d" % (g + 1), "region_id": -1,
 			"wood": 8, "stone": 2, "iron": 0,
 		})
 		if not bool(sr.get("ok", false)):
 			return {"ok": false, "reason": "创建聚落失败：%s" % String(sr.get("reason", ""))}
 		fids.append(fid)
 		sids.append(int(sr["id"]))
-	# 默认势力的区域声明与默认聚落区域。
+	# 区域领土由势力持有；各聚落跨区（region_id=-1），人口/住宅/资源分散在其势力各区，
+	# Eco 工作选项按“本聚落成员所在区域”汇总（F1：-1 = 无单一区域/跨区）。
 	var g0: Array = groups[0]
 	var claim0: Dictionary = sim.set_faction_region(int(fids[0]), int(g0[0]), true)
 	if not bool(claim0.get("ok", false)):
 		return claim0
-	var ssr: Dictionary = sim.set_settlement_region(int(sids[0]), int(g0[0]))
-	if not bool(ssr.get("ok", false)):
-		return ssr
 	for i in range(1, g0.size()):
 		var c0: Dictionary = sim.set_faction_region(int(fids[0]), int(g0[i]), true)
 		if not bool(c0.get("ok", false)):
@@ -230,7 +229,7 @@ static func _setup_polities(sim, n: int) -> Dictionary:
 	# 新势力的其它区域。
 	for g in range(1, n):
 		var gg: Array = groups[g]
-		for i in range(1, gg.size()):
+		for i in range(0, gg.size()):
 			var cg: Dictionary = sim.set_faction_region(int(fids[g]), int(gg[i]), true)
 			if not bool(cg.get("ok", false)):
 				return cg
@@ -468,6 +467,24 @@ static func _new_household(sim, head: Person, settlement_id: int, house_id: int)
 	return hh
 
 
+## 搬家/入籍后把成员实际安置到新家门口（避免“人还在旧区域、家在另一区域”导致夜间无法回家/长期通勤耗尽精力）。
+static func _settle_member_at_house(sim, p, house) -> void:
+	if p == null or house == null:
+		return
+	p.inside = false
+	p.path.clear()
+	p.food_target = Vector2i(-1, -1)
+	p.target_house_id = -1
+	p.px = float(house.hx + 1) * float(Cfg.TILE) + float(Cfg.TILE) * 0.5
+	p.py = float(house.hy + 3) * float(Cfg.TILE) + float(Cfg.TILE) * 0.5
+	p.state = "idle"
+	p.idle_timer = 0.05
+	p.work_phase = ""
+	p.work_target = Vector2i(-1, -1)
+	p.work_timer = 0.0
+	p.work_blocked = ""
+
+
 static func _init_households(sim) -> void:
 	var st: Dictionary = sim.population_state
 	var sorted_persons: Array = sim.persons.duplicate()
@@ -645,14 +662,15 @@ static func _refresh_runtime(sim) -> void:
 			meat = float(sim.ecology_food_stock(sid_i))
 			opt_out[str(sid_i)] = sim.ecology_work_options(sid_i)
 		var meals: int = _item_count(sim, sid_i, "meal")
+		var stored_berries: int = _item_count(sim, sid_i, "berries")
 		var popn: int = sim.settlement_population(sid_i)
-		var supply: float = float(berries) + meat + float(meals)
+		var supply: float = float(berries) + meat + float(meals) + float(stored_berries)
 		var percap: float = supply / float(maxi(1, popn))
 		var threshold: float = _life("food_per_person_min", 1.0)
 		food_out[str(sid_i)] = {
 			"supply": supply, "per_capita": percap, "threshold": threshold,
 			"ok": percap >= threshold,
-			"components": {"berries_on_tiles": berries, "animal_food": meat, "meals": meals, "population": popn},
+			"components": {"berries_on_tiles": berries, "berries_stocked": stored_berries, "animal_food": meat, "meals": meals, "population": popn},
 		}
 	rt["food"] = food_out
 	rt["options"] = opt_out
@@ -971,6 +989,7 @@ static func _lifecycle_person(sim, p, dt_days: float) -> void:
 	var elder_age: float = lifespan * _life("elder_ratio", 0.72)
 	if p.life_stage == "child" and p.age_days >= adult_age:
 		p.life_stage = "adult"
+		p.guardian_id = -1
 		_inc_counter(sim, "adult_transitions")
 		var t1: String = "%s 成年了（%d 日）。" % [p.name, adult_age]
 		_add_history(sim, p, "adult", t1)
@@ -1126,31 +1145,54 @@ static func _single_ready(sim, p) -> bool:
 static func _auto_pair(sim) -> void:
 	if not is_active(sim):
 		return
-	var by_sid: Dictionary = {}
+	# 先在同聚落、同区域内的单身者中配对：初始 500 人分布 6 区（每区约 83 人），
+	# 若跨区任意配对会把人口全部吸进少数区域（旧实现按 id 小者留房→全部集中到偶数区），
+	# 导致其余区域的住房/浆果/野羊/鱼闲置，冬季局部过载与食物追逐。跨区配对仅作兜底。
+	var by_area: Dictionary = {}
 	for p in sim.persons:
 		if not _single_ready(sim, p):
 			continue
 		var sid: int = int(p.settlement_id)
-		if not by_sid.has(sid):
-			by_sid[sid] = {"female": [], "male": []}
-		(by_sid[sid][p.sex] as Array).append(p)
-	for sid in by_sid.keys():
-		var g: Dictionary = by_sid[sid]
-		var females: Array = g["female"]
-		var males: Array = g["male"]
-		females.sort_custom(func(a, b): return int(a.id) < int(b.id))
-		males.sort_custom(func(a, b): return int(a.id) < int(b.id))
-		for f in females:
-			if not f.alive or f.spouse_id != -1:
+		var ridx: int = sim.region_at_point(p.px, p.py)
+		var key: int = sid * 1000 + ridx
+		if not by_area.has(key):
+			by_area[key] = {"female": [], "male": []}
+		(by_area[key][p.sex] as Array).append(p)
+	var keys: Array = by_area.keys()
+	keys.sort()
+	for key2 in keys:
+		_pair_lists(sim, by_area[key2]["female"], by_area[key2]["male"])
+	# 兜底：同聚落内剩余的单身者跨区域补齐（同族/无近亲/不同户仍由 _pair 校验）。
+	var by_sid: Dictionary = {}
+	for p2 in sim.persons:
+		if not _single_ready(sim, p2):
+			continue
+		var sid2: int = int(p2.settlement_id)
+		if not by_sid.has(sid2):
+			by_sid[sid2] = {"female": [], "male": []}
+		(by_sid[sid2][p2.sex] as Array).append(p2)
+	var sid_keys: Array = by_sid.keys()
+	sid_keys.sort()
+	for sid3 in sid_keys:
+		_pair_lists(sim, by_sid[sid3]["female"], by_sid[sid3]["male"])
+
+
+static func _pair_lists(sim, females_in: Array, males_in: Array) -> void:
+	var females: Array = females_in.duplicate()
+	var males: Array = males_in.duplicate()
+	females.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	males.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	for f in females:
+		if not f.alive or f.spouse_id != -1:
+			continue
+		for m in males:
+			if not m.alive or m.spouse_id != -1:
 				continue
-			for m in males:
-				if not m.alive or m.spouse_id != -1:
-					continue
-				if int(f.household_id) == int(m.household_id):
-					continue
-				var r: Dictionary = _pair(sim, f, m, true)
-				if bool(r.get("ok", false)):
-					break
+			if int(f.household_id) == int(m.household_id):
+				continue
+			var r: Dictionary = _pair(sim, f, m, true)
+			if bool(r.get("ok", false)):
+				break
 
 
 static func marry(sim, a, b) -> Dictionary:
@@ -1195,7 +1237,25 @@ static func _pair(sim, a, b, auto_mode: bool) -> Dictionary:
 		mover = a
 		target_hh = hhb
 	elif ha and hb:
-		if int(b.id) < int(a.id):
+		# 自动婚配时按区域现有人口均衡选择婚房所在区：默认夹具每个区域初始为单一性别，
+		# 若总是保留 id 较小者的房屋，全部新婚户会被吸进半数区域（其余区域房屋/浆果/野羊闲置）。
+		var prefer_a: bool = int(a.id) < int(b.id)
+		if auto_mode:
+			var ra: int = sim.region_at_tile(sim.house_by_id[int(hha["house_id"])].hx + 1, sim.house_by_id[int(hha["house_id"])].hy + 1)
+			var rb: int = sim.region_at_tile(sim.house_by_id[int(hhb["house_id"])].hx + 1, sim.house_by_id[int(hhb["house_id"])].hy + 1)
+			if ra != rb:
+				var load_a: int = 0
+				var load_b: int = 0
+				for q in sim.persons:
+					if not q.alive or int(q.settlement_id) != int(a.settlement_id):
+						continue
+					var qr: int = sim.region_at_point(q.px, q.py)
+					if qr == ra:
+						load_a += 1
+					elif qr == rb:
+						load_b += 1
+				prefer_a = load_a < load_b or (load_a == load_b and int(a.id) < int(b.id))
+		if not prefer_a:
 			target_p = b
 			mover = a
 			target_hh = hhb
@@ -1216,10 +1276,14 @@ static func _pair(sim, a, b, auto_mode: bool) -> Dictionary:
 	mover.spouse_id = int(target_p.id)
 	var hid_house: int = int(target_hh.get("house_id", -1))
 	if hid_house != -1:
+		var target_house: House = sim.house_by_id.get(hid_house)
 		for pid in target_hh["member_ids"]:
 			var mp = sim.person_by_id.get(int(pid))
 			if mp != null:
 				mp.home_id = hid_house
+		# 迁入方实际搬到新家（尤其跨区域成家）；否则仍按旧区域工作，夜间可能来不及回家。
+		if target_house != null:
+			_settle_member_at_house(sim, mover, target_house)
 	_inc_counter(sim, "marriages")
 	var txt: String = "%s 与 %s 结为同族伴侣。" % [a.name, b.name]
 	_add_history(sim, a, "marriage", txt, {"spouse_id": int(b.id)})
@@ -1510,6 +1574,7 @@ static func on_house_built(sim, p, house, had_home: bool) -> void:
 		var mp = sim.person_by_id.get(int(mid))
 		if mp != null:
 			mp.home_id = int(house.id)
+			_settle_member_at_house(sim, mp, house)
 	_add_history(sim, p, "home", "有了自己的房子（房屋 #%d）。" % int(house.id), {"house_id": int(house.id)})
 
 
@@ -1529,6 +1594,7 @@ static func on_house_claimed(sim, p, house) -> void:
 		var mp = sim.person_by_id.get(int(mid))
 		if mp != null:
 			mp.home_id = int(house.id)
+			_settle_member_at_house(sim, mp, house)
 	_add_history(sim, p, "home", "搬进了房屋 #%d。" % int(house.id), {"house_id": int(house.id)})
 
 
@@ -1706,6 +1772,23 @@ static func prepare_death(sim, p, cause: String) -> void:
 	for cid2 in p.child_ids:
 		if sim.person_by_id.has(int(cid2)):
 			_add_history(sim, int(cid2), "parent_death", "失去了亲代 %s。" % p.name, {"deceased_id": int(p.id)})
+	# 若死者是某未成年人的监护人：改派同族合格监护人；已成年者清空 guardian_id（避免悬空/跨族引用）。
+	for q in sim.persons:
+		if not q.alive or int(q.guardian_id) != int(p.id):
+			continue
+		if q.life_stage == "child":
+			var qhh2: Dictionary = _household_of(sim, q)
+			var new_gid: int = _find_guardian(sim, q, int(p.id), qhh2)
+			q.guardian_id = new_gid
+			if new_gid != -1:
+				_inc_counter(sim, "orphan_guardianships")
+				var ngp = sim.person_by_id.get(new_gid)
+				_add_history(sim, q, "guardian", "原监护人 %s 去世，改由 %s 监护。" % [p.name, ngp.name if ngp != null else "同族成人"], {"guardian_id": new_gid})
+				_add_cause(sim, "guardianship", "%s 改由 %s 担任同族监护人。" % [q.name, ngp.name if ngp != null else "同族成人"], {"child_id": int(q.id), "guardian_id": new_gid}, int(q.id), int(q.settlement_id), String(q.race_id))
+			else:
+				_add_history(sim, q, "guardian", "原监护人 %s 去世，暂由聚落监护。" % p.name, {"guardian_id": -1})
+		else:
+			q.guardian_id = -1
 
 
 # ------------------------------------------------------------
@@ -1778,6 +1861,7 @@ static func _migrate_household_impl(sim, household_id: int, settlement_id: int, 
 		hh["head_id"] = int(head.id)
 		for mp4 in members:
 			mp4.home_id = int(new_house.id)
+			_settle_member_at_house(sim, mp4, new_house)
 		for site in sim.sites:
 			if int(site.owner_id) == int(head.id):
 				FactionModule.assign_site(sim, site, settlement_id)
@@ -1874,11 +1958,18 @@ static func try_start_meal(sim, p) -> bool:
 	var source: String = ""
 	if _item_count(sim, int(p.settlement_id), "meal") > 0:
 		source = "meal"
+	elif _item_count(sim, int(p.settlement_id), "berries") > 0:
+		source = "berries"
 	elif Ecology.is_active(sim) and sim.ecology_food_stock(int(p.settlement_id)) >= 1.0:
 		source = "eco"
 	if source == "":
 		return false
 	var target: Vector2i = Vector2i(house.hx + 1, house.hy + 3)
+	# 只在家附近才为餐食/动物食物回家：木工在远处林带时先就近吃浆果，
+	# 避免长途回家却发现食物已被吃光（反复空跑→饥饿/夜间无眠/精力耗尽）。
+	var here0: Vector2i = sim.person_tile(p)
+	if absi(here0.x - target.x) + absi(here0.y - target.y) > int(_need("meal_search_radius_tiles", 6.0)):
+		return false
 	var path: Array[Vector2i] = []
 	if sim.person_tile(p) != target:
 		var here: Vector2i = sim.person_tile(p)
@@ -1926,6 +2017,12 @@ static func update_meal(sim, p, dt: float) -> void:
 			p.hunger = maxf(0.0, p.hunger - _need("meal_relief", 55.0))
 			_inc_counter(sim, "meals_consumed")
 			_add_stat(sim, "meals_consumed", 1.0)
+			ate = true
+	elif p.eat_source == "berries":
+		if _sub_item(sim, sid, "berries", 1):
+			p.hunger = maxf(0.0, p.hunger - _need("berry_stock_relief", 42.0))
+			_inc_counter(sim, "berry_stock_consumed")
+			_add_stat(sim, "berry_stock_eaten", 1.0)
 			ate = true
 	elif p.eat_source == "eco":
 		if Ecology.is_active(sim):
@@ -2012,6 +2109,50 @@ static func _start_woodcut(sim, p, house: House) -> bool:
 	return true
 
 
+## 采集者的可采集区域：优先势力领土；默认势力（无领土列表）用本聚落成员所在区域。
+static func _forage_regions(sim, p) -> Dictionary:
+	var allowed: Dictionary = {}
+	var f = sim.factions.get(int(p.faction_id))
+	if f != null and not (f.region_ids as Array).is_empty():
+		for r in f.region_ids:
+			allowed[int(r)] = true
+	else:
+		var rbs: Dictionary = sim._pop_runtime.get("regions_by_sid", {}).get(int(p.settlement_id), {})
+		for r2 in rbs.keys():
+			allowed[int(r2)] = true
+	if allowed.is_empty():
+		for r3 in range(sim.regions.size()):
+			allowed[r3] = true
+	return allowed
+
+
+## D3 采集：到本势力区域的浆果丛采集并存入聚落浆果库（原型简化：采集后直接记入库存；
+## 木材已有完整搬运链）。浆果库上限见 needs.berry_storage_cap。
+static func _start_forage(sim, p, house: House) -> bool:
+	p.work_blocked = ""
+	var sid: int = int(p.settlement_id)
+	if _item_count(sim, sid, "berries") >= int(_need("berry_storage_cap", 2400.0)):
+		_block_work(sim, p, "浆果库已满")
+		return true
+	var here: Vector2i = sim.person_tile(p)
+	var res: Dictionary = Paths._search(sim, here.x, here.y, 1, -1, -1, _forage_regions(sim, p))
+	if res.is_empty():
+		_block_work(sim, p, "本势力区域没有可采集的浆果")
+		return true
+	var tx: int = int(res["x"])
+	var ty: int = int(res["y"])
+	p.state = "popWork"
+	p.work_target = Vector2i(tx, ty)
+	p.path = Paths._copy_path(sim, res["path"])
+	if p.path.is_empty():
+		p.work_phase = "forage"
+		p.work_timer = _job_duration(sim, p, Content.pop_job_def(String(p.profession)))
+	else:
+		p.work_phase = "commute"
+	p.work_blocked = ""
+	return true
+
+
 static func _begin_haul(sim, p, house: House) -> void:
 	var target: Vector2i = Vector2i(house.hx + 1, house.hy + 3)
 	p.state = "popWork"
@@ -2056,6 +2197,8 @@ static func try_start_work(sim, p) -> bool:
 	var action: String = String(jdef.get("action", ""))
 	if action == "woodcut":
 		return _start_woodcut(sim, p, house)
+	if action == "forage":
+		return _start_forage(sim, p, house)
 	if action == "eco":
 		var pick: Dictionary = _pick_eco_option(sim, p, String(jdef.get("eco_work", "")))
 		if pick.is_empty():
@@ -2141,6 +2284,13 @@ static func update_work(sim, p, dt: float) -> void:
 					p.work_timer = _job_duration(sim, p, jdef)
 				else:
 					Population.reset_to_idle(sim, p, 0.03)
+			elif String(jdef.get("action", "")) == "forage":
+				var tf: Tile = sim.world[p.work_target.y][p.work_target.x] if sim._in_bounds(p.work_target.x, p.work_target.y) else null
+				if tf != null and tf.berries > 0:
+					p.work_phase = "forage"
+					p.work_timer = _job_duration(sim, p, jdef)
+				else:
+					Population.reset_to_idle(sim, p, 0.03)
 			else:
 				var home: House = sim.house_by_id.get(p.home_id) if p.home_id != -1 else null
 				if home == null or p.work_target != Vector2i(home.hx + 1, home.hy + 3):
@@ -2177,6 +2327,26 @@ static func update_work(sim, p, dt: float) -> void:
 					Population.reset_to_idle(sim, p, 0.04)
 			else:
 				p.work_timer = _job_duration(sim, p, jdef)
+		"forage":
+			var tf2: Tile = sim.world[p.work_target.y][p.work_target.x] if sim._in_bounds(p.work_target.x, p.work_target.y) else null
+			if tf2 == null or tf2.berries <= 0 or sim.person_tile(p) != p.work_target:
+				Population.reset_to_idle(sim, p, 0.04)
+				return
+			p.work_timer -= dt
+			if p.work_timer > 0.0:
+				return
+			var sidf: int = int(p.settlement_id)
+			if _item_count(sim, sidf, "berries") >= int(_need("berry_storage_cap", 2400.0)):
+				_block_work(sim, p, "浆果库已满")
+				return
+			tf2.berries -= 1
+			sim.total_berries = maxi(0, sim.total_berries - 1)
+			_add_item(sim, sidf, "berries", 1)
+			_add_stat(sim, "berries_foraged", 1.0)
+			_inc_counter(sim, "berries_foraged")
+			_gain_skill(sim, p, String(jdef.get("skill", "gathering")), 0.5)
+			p.work_blocked = ""
+			Population.reset_to_idle(sim, p, 0.05)
 		"haul":
 			if p.path.size() > 0:
 				var rh: String = Paths.advance_path(sim, p, dt)
@@ -2915,7 +3085,7 @@ static func parse_person_into(sim, p, pop: Variant, errors: Array[String], pf: S
 	p.next_birth_at = _p_num(d, "next_birth_at", pf, errors, 0.0, 1.0e12)
 	p.pregnant_until = _p_num(d, "pregnant_until", pf, errors, -1.0, 1.0e12)
 	var wp: String = _p_str(d, "work_phase", pf, errors)
-	if not ["", "commute", "work", "cut", "haul", "warm", "blocked"].has(wp):
+	if not ["", "commute", "work", "cut", "forage", "haul", "warm", "blocked"].has(wp):
 		errors.append("%s.pop.work_phase 未知：%s" % [pf, wp])
 	p.work_phase = wp
 	var wt: Variant = d.get("work_target", null)
@@ -2926,7 +3096,7 @@ static func parse_person_into(sim, p, pop: Variant, errors: Array[String], pf: S
 	p.work_timer = _p_num(d, "work_timer", pf, errors, 0.0, 1.0e9)
 	p.work_blocked = _p_str(d, "work_blocked", pf, errors)
 	var es: String = _p_str(d, "eat_source", pf, errors)
-	if not ["", "meal", "eco"].has(es):
+	if not ["", "meal", "berries", "eco"].has(es):
 		errors.append("%s.pop.eat_source 未知：%s" % [pf, es])
 	p.eat_source = es
 

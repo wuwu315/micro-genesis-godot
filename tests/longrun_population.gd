@@ -105,6 +105,59 @@ func _init() -> void:
 				str({"deceased": int(ov.get("deceased_count", 0))}),
 				str(lc.get("ok", false)), int(sim.ecology_state.get("tick_count", 0)), int(sim.total_berries), str(stage_counts),
 			])
+			var sid_lines: Array = []
+			for sid in sim.settlements.keys():
+				var sid_i: int = int(sid)
+				var s_fs: Dictionary = sim.population_food_security(sid_i)
+				var s_st: Dictionary = sim.population_stock(sid_i)
+				var s_heat: Dictionary = sim.population_state["heating"].get(str(sid_i), {})
+				var comp: Dictionary = s_fs.get("components", {})
+				sid_lines.append("sid%d pop=%d/%.0f food=%.0f/%.2f(ok=%s)[tile=%d stock=%d meat=%.1f meals=%d] wood=%d woodcap=%d short=%.1f" % [
+					sid_i, sim.settlement_population(sid_i), float(sim.population_overview().get("by_settlement", {}).get(str(sid_i), {}).get("capacity", 0.0)),
+					float(s_fs.get("supply", 0.0)), float(s_fs.get("per_capita", 0.0)), str(s_fs.get("ok", false)),
+					int(comp.get("berries_on_tiles", 0)), int(comp.get("berries_stocked", 0)), float(comp.get("animal_food", 0.0)), int(comp.get("meals", 0)),
+					int(s_st.get("raw", {}).get("wood", 0)), int(s_st.get("raw_wood_cap", 0)), float(s_heat.get("shortfall", 0.0)),
+				])
+			print("    settlements: %s" % " | ".join(PackedStringArray(sid_lines)))
+			var starv: int = 0
+			var lowhp: int = 0
+			var inside_n: int = 0
+			var states: Dictionary = {}
+			for p in sim.persons:
+				if p.hunger >= 90.0:
+					starv += 1
+				if p.health < 30.0:
+					lowhp += 1
+				if p.inside:
+					inside_n += 1
+				states[p.state] = int(states.get(p.state, 0)) + 1
+			print("    at_risk: hunger>=90 %d, health<30 %d, inside %d, states=%s" % [starv, lowhp, inside_n, str(states)])
+			var erg: Array = []
+			for ri in range(sim.regions.size()):
+				var rv: Dictionary = sim.ecology_state["regions"][ri]
+				erg.append("r%d[fish=%.0f sheep_w=%.1f sheep_d=%.1f cap=%.1f]" % [ri, float(rv.get("fish", 0.0)), float(rv.get("sheep_wild", 0.0)), float(rv.get("sheep_domestic", 0.0)), float(rv.get("sheep_capacity", 0.0))])
+			var sids_desc: Array = []
+			for sid in sim.settlements.keys():
+				var sn = sim.settlements[sid]
+				sids_desc.append("sid%d region=%d pops_in_region=%s" % [int(sid), int(sn.region_id), str(sim._pop_runtime.get("regions_by_sid", {}).get(int(sid), {}).keys())])
+			print("    eco_regions: %s" % " | ".join(PackedStringArray(erg)))
+			print("    settlement_regions: %s" % " | ".join(PackedStringArray(sids_desc)))
+			if starv > 0 or lowhp > 0:
+				var shown: int = 0
+				for p in sim.persons:
+					if p.hunger < 90.0 and p.health >= 30.0:
+						continue
+					var tile: Vector2i = sim.person_tile(p)
+					var fberr: int = -1
+					if p.food_target.x >= 0 and p.food_target.y >= 0:
+						fberr = int(sim.world[p.food_target.y][p.food_target.x].berries)
+					print("      risk id=%d %s/%s %s sid=%d stage=%s job=%s state=%s phase=%s hunger=%.1f hp=%.1f energy=%.1f temp=%.2f home=%d tile=(%d,%d) target=(%d,%d) target_berries=%d path=%d blocked=%s" % [
+						int(p.id), p.name, p.race_id, p.sex, int(p.settlement_id), p.life_stage, p.profession, p.state, p.work_phase,
+						p.hunger, p.health, p.energy, p.body_temp, p.home_id, tile.x, tile.y, p.food_target.x, p.food_target.y, fberr, p.path.size(), p.work_blocked,
+					])
+					shown += 1
+					if shown >= 8:
+						break
 			_check_invariants(sim, ov, lc)
 			next_report_sim += float(report_every) * 72.0
 	var t_all1: int = Time.get_ticks_usec()
@@ -136,7 +189,7 @@ func _check_invariants(sim, ov: Dictionary, lc: Dictionary) -> void:
 	check("无跨族配偶/混血（同族婚育）", _no_cross_race(sim))
 	check("无跨族收养（guardian 与 child 同族）", _guardians_ok(sim))
 	check("无人在 A、家在 B", _home_settlement_ok(sim))
-	check("岗位/库存/食物安全可读", sim.population_employment(1).get("jobs", {}).size() == 8 and sim.population_food_security(1).has("ok") and sim.population_stock(1).has("items"))
+	check("岗位/库存/食物安全可读", sim.population_employment(1).get("jobs", {}).size() == 9 and sim.population_food_security(1).has("ok") and sim.population_stock(1).has("items"))
 
 
 func _all_alive_unique(sim) -> bool:

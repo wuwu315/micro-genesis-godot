@@ -1672,6 +1672,9 @@ static func _normalize_population(data: Variant) -> Dictionary:
 			["illness_chance_per_day", 0.0, 1.0], ["illness_days", 0.0, 100.0], ["illness_hp_per_day", 0.0, 100.0],
 			["injury_chance_per_day", 0.0, 1.0], ["injury_hp", 0.0, 100.0], ["injury_days", 0.0, 100.0],
 			["warmup_temp_threshold", 20.0, 45.0], ["meal_relief", 0.0, 100.0], ["eco_food_relief", 0.0, 100.0],
+			["meal_search_radius_tiles", 0.0, 200.0],
+			["berry_stock_relief", 0.0, 100.0], ["berry_storage_cap", 0.0, 100000.0],
+			["rest_energy_threshold", 0.0, 100.0],
 			["unheated_shelter_temp_penalty", 0.0, 10.0],
 		]:
 			need_out[String(spec[0])] = _eco_num(n, String(spec[0]), "needs", errors, float(spec[1]), float(spec[2]))
@@ -1838,8 +1841,8 @@ static func _normalize_population(data: Variant) -> Dictionary:
 				else:
 					name3 = String(jdef["name"])
 				var action: String = String(jdef.get("action", ""))
-				if not ["woodcut", "recipe", "eco", "research"].has(action):
-					errors.append("%s.action 必须是 woodcut/recipe/eco/research" % jp)
+				if not ["woodcut", "forage", "recipe", "eco", "research"].has(action):
+					errors.append("%s.action 必须是 woodcut/forage/recipe/eco/research" % jp)
 				var skill3: String = String(jdef.get("skill", ""))
 				if skill3 == "":
 					errors.append("%s.skill 必须是非空字符串" % jp)

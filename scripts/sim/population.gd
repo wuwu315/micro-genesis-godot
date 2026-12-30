@@ -1195,8 +1195,11 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 	# --- 室内睡眠 -------------------------------------------------
 	if p.inside:
 		if not night_now:
-			_wake_up(sim, p)
-			return
+			# P1-Pop：夜里长途回家者可能天亮才到；若精力仍低，允许白天补觉到阈值再醒。
+			var pop_rest_th: float = float(Content.POPULATION.get("needs", {}).get("rest_energy_threshold", 60.0))
+			if not (sim.population_enabled and p.energy < pop_rest_th):
+				_wake_up(sim, p)
+				return
 		p.energy = minf(100.0, p.energy + Cfg.ENERGY_SLEEP_RATE * dt)
 		var sleep_hunger_mult: float = sim.population_hunger_rate_mult(p) if sim.population_enabled else 1.0
 		p.hunger = minf(100.0, p.hunger + Cfg.HUNGER_SLEEP_RATE * dt * sleep_hunger_mult)
@@ -1267,7 +1270,7 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 				# 有房的居民晚上收工回家；未完成的工地/蓝图保留，第二天继续。
 				reset_to_idle(sim, p, 0.01)
 	if not night_now:
-		if p.state == "goHome":
+		if p.state == "goHome" and not sim.population_enabled:
 			reset_to_idle(sim, p, 0.02)
 		elif p.state == "sleepOutside":
 			reset_to_idle(sim, p, 0.02)
@@ -1475,14 +1478,15 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 				if r4 == "blocked":
 					reset_to_idle(sim, p, 0.04)
 				elif r4 == "arrived":
-					if not TimeModule.is_night(sim.tod):
-						reset_to_idle(sim, p, 0.03)
-					else:
-						var t3 = person_tile(sim, p)
-						if t3.x == house.hx + 1 and t3.y == house.hy + 3:
+					var t3 = person_tile(sim, p)
+					if t3.x == house.hx + 1 and t3.y == house.hy + 3:
+						var pop_rest_th2: float = float(Content.POPULATION.get("needs", {}).get("rest_energy_threshold", 60.0))
+						if TimeModule.is_night(sim.tod) or (sim.population_enabled and p.energy < pop_rest_th2):
 							_enter_home(sim, p, house)
 						else:
 							reset_to_idle(sim, p, 0.03)
+					else:
+						reset_to_idle(sim, p, 0.03)
 
 		"claimHouse":
 			var house2: House = sim.house_by_id.get(p.target_house_id) if p.target_house_id != -1 else null

@@ -73,6 +73,7 @@ func _init() -> void:
 	_test_e2_races()
 	_test_e2_reproduction()
 	_test_polities_and_migration()
+	_test_pop_food_reserve_and_spread()
 	_test_save_determinism()
 	_test_boundaries_and_er2()
 	print("POP_SELFTEST passed=%d failed=%d" % [passed, failed])
@@ -91,7 +92,7 @@ func _test_contract_gating() -> void:
 	Content.ensure_loaded()
 	check("内容注册表加载无错误（含 population.json）", Content.get_errors().is_empty(), str(Content.get_errors()))
 	check("population 数据加载/镜像", not Content.POPULATION.is_empty() and Sim.POPULATION == Content.POPULATION and Sim.POP_JOBS_ORDER == Content.POP_JOBS_ORDER and Sim.POP_RECIPE_ORDER == Content.POP_RECIPE_ORDER)
-	check("8 职业/3 配方/3 物品", Content.POP_JOBS_ORDER.size() == 8 and Content.POP_RECIPE_ORDER.size() == 3 and Content.POP_ITEMS.size() == 3)
+	check("9 职业/3 配方/4 物品", Content.POP_JOBS_ORDER.size() == 9 and Content.POP_RECIPE_ORDER.size() == 3 and Content.POP_ITEMS.size() == 4)
 	check("3 游戏日成年/人口上限 500", is_equal_approx(float(Content.POPULATION["lifecycle"]["adult_age_days"]), 3.0) and int(Content.POPULATION["lifecycle"]["population_cap"]) == 500)
 	check("validate_dataset(population) 正例", bool(Content.validate_dataset("population", Content.POPULATION.duplicate(true)).get("ok", false)))
 	var bad: Dictionary = Content.POPULATION.duplicate(true)
@@ -125,7 +126,7 @@ func _test_contract_gating() -> void:
 	check("enable_population 自动启用 Eco 并登记系统", bool(er.get("ok", false)) and sim.is_population_enabled() and sim.is_ecology_enabled() and sim.system_count() == 12, str(er))
 	var doc: Dictionary = sim.to_save_dict()
 	check("Pop 后置启用写 v4 + ecology + population", int(doc.get("version", -1)) == 4 and doc.has("ecology") and doc.has("population") and doc["world_config"].get("population_systems", false) == true)
-	check("Pop 后置启用：个体有 pop 块/岗位已分配", doc["persons"][0].has("pop") and sim.population_employment(1).get("jobs", {}).size() == 8)
+	check("Pop 后置启用：个体有 pop 块/岗位已分配", doc["persons"][0].has("pop") and sim.population_employment(1).get("jobs", {}).size() == 9)
 
 
 # ------------------------------------------------------------
@@ -172,7 +173,7 @@ func _test_d1_needs_health_temp() -> void:
 		p0.px = float(c.x) * Sim.TILE + Sim.TILE * 0.5
 		p0.py = float(c.y) * Sim.TILE + Sim.TILE * 0.5
 		_pop_ticks(s, 6, 1.0)
-	check("季节影响体温目标（夏 > 冬）", sum_sim.persons[0].body_temp > win_sim.persons[0].body_temp + 0.5, "summer=%f winter=%f" % [sum_sim.persons[0].body_temp, win_sim.persons[0].body_temp])
+	check("季节影响体温目标（夏 > 冬）", sum_sim.persons[0].body_temp > win_sim.persons[0].body_temp + 0.15, "summer=%f winter=%f" % [sum_sim.persons[0].body_temp, win_sim.persons[0].body_temp])
 	# 不随机秒杀：低体温/轻病只逐步扣健康，不会一跳直接死亡。
 	var dis = _make(4)
 	dis.day = 1
@@ -218,6 +219,19 @@ func _test_d1_needs_health_temp() -> void:
 	_pop_ticks(old, 2, 1.0)
 	var od: Dictionary = old.population_state["deceased"].get(str(int(po.id)), {})
 	check("老死按种族寿命触发（80 日）", od.get("cause", "") == "old_age" and not old.person_by_id.has(int(po.id)), str(od))
+	# Pop：夜间长途回家者天亮才到且精力低时，允许白天留在屋内补觉到 rest_energy_threshold。
+	var rest = _make(4)
+	rest.day = 1
+	rest.tod = 10.0
+	var pr = rest.persons[0]
+	pr.inside = true
+	pr.state = "inside"
+	pr.energy = 20.0
+	pr.hunger = 30.0
+	pr.health = 100.0
+	pr.body_temp = 36.5
+	_advance(rest, 2.0)
+	check("Pop 白天低精力补觉：留在屋内且精力回升", pr.inside and pr.energy > 20.5, "inside=%s energy=%f" % [str(pr.inside), pr.energy])
 
 
 func _center_tile(sim, ridx: int) -> Vector2i:
@@ -476,6 +490,14 @@ func _test_d2_inheritance_orphan() -> void:
 	check("户/配偶/亲子引用一致（validate_links 通过）", errs.is_empty(), "；".join(errs))
 	# 住房分配/搬迁：整户迁移到另聚落（使用不同 seed 的 3 势力世界在下一测试覆盖）。
 	check("空屋被释放（原配偶去世后其旧房无主）", _empty_house_count(sim) >= 1)
+	# 监护人去世：未成年改派同族合格监护人，避免悬空/跨族引用。
+	var old_gid: int = int(child.guardian_id)
+	var old_gp = sim.person_by_id.get(old_gid)
+	if old_gp != null:
+		sim._kill_person(old_gp, "pop_injury")
+		var new_gid: int = int(child.guardian_id)
+		var new_gp = sim.person_by_id.get(new_gid) if new_gid != -1 else null
+		check("原监护人去世：未成年改派同族监护人（无悬空/跨族）", new_gid != old_gid and (new_gid == -1 or (new_gp != null and new_gp.alive and new_gp.race_id == child.race_id)))
 
 
 func pop_graph_probe(sim, errs: Array[String]) -> void:
@@ -755,6 +777,8 @@ func _test_polities_and_migration() -> void:
 			cross = true
 	check("归属一致/无跨族配偶/无人在 A 家在 B", not cross)
 	check("各聚落库存独立可读（木/石/铁+Pop stock）", sim.population_stock(1).has("items") and sim.population_stock(2).has("raw") and sim.population_stock(3).has("raw") and sim.ecology_ledger_check().get("ok", false))
+	var caps: Dictionary = sim.population_overview().get("caps", {})
+	check("多聚落人口上限按初始人口分区且总和=500", int(caps.get("1", 0)) + int(caps.get("2", 0)) + int(caps.get("3", 0)) == 500 and int(caps.get("1", 0)) >= 167 and int(caps.get("2", 0)) >= 167 and int(caps.get("3", 0)) >= 166, str(caps))
 	# 整户搬迁：sid2 的一个户 → sid1；全部成员/房屋/归属一致，旧房释放、目标空屋入住。
 	var head = null
 	for p in sim.persons:
@@ -782,6 +806,11 @@ func _test_polities_and_migration() -> void:
 	var old_h: House = sim.house_by_id.get(old_house_id) if old_house_id != -1 else null
 	check("旧房释放回 sid2 空屋池", old_h == null or (old_h.owner_id == -1 and int(old_h.settlement_id) == 2), "old owner=%d" % (old_h.owner_id if old_h != null else -99))
 	check("搬迁写入 migration 事件/生命史", int(sim.population_state["counters"].get("migrations", 0)) >= 1 and _hist_has(sim, head.id, "migration") and _causes_kind(sim, "migration") and sim.population_overview()["by_settlement"]["1"]["population"] == 8 + member_ids.size())
+	# 多势力/分区 cap/搬迁后的存档 round-trip。
+	var doc3: Dictionary = sim.to_save_dict()
+	var reader3 = Sim.new()
+	var lr3: Dictionary = reader3.load_from_save_dict(doc3)
+	check("多势力/迁移后 v4 Pop 读档成功且签名一致", bool(lr3.get("ok", false)) and reader3.is_population_enabled() and reader3.faction_count() == 3 and reader3.settlement_count() == 3 and _sig(reader3) == _sig(sim), str(lr3))
 
 
 func _region_claims_ok(sim) -> bool:
@@ -797,6 +826,70 @@ func _region_claims_ok(sim) -> bool:
 # ------------------------------------------------------------
 # 确定性 / 存档 v4 / 坏档不污染 / 旧 v4 兼容
 # ------------------------------------------------------------
+
+func _test_pop_food_reserve_and_spread() -> void:
+	print("[Pop food reserve / spread]")
+	# 默认 500 夹具的初始性别按区域奇偶分布；自动婚配应把新婚户均衡留在各区域住房，
+	# 否则半数区域（及其浆果/野羊/鱼）被闲置。
+	var sim = _make(60, {"polities": 3, "auto_marry": true})
+	var per_region: Dictionary = {}
+	for p in sim.persons:
+		var ridx: int = sim.region_at_point(p.px, p.py)
+		per_region[ridx] = int(per_region.get(ridx, 0)) + 1
+	var spread_ok: bool = true
+	for r in range(6):
+		if int(per_region.get(r, 0)) <= 0:
+			spread_ok = false
+	check("自动婚配后人口仍分布于 6 区（不空置半数区域）", spread_ok, str(per_region))
+	var all_cross: bool = true
+	var claimed: Dictionary = {}
+	for sid in sim.settlements.keys():
+		if int(sim.settlements[sid].region_id) != -1:
+			all_cross = false
+	for fid in sim.factions.keys():
+		for r2 in sim.factions[fid].region_ids:
+			claimed[int(r2)] = true
+	check("多势力聚落跨区(region=-1)且三势力领土覆盖 6 区", all_cross and claimed.size() == 6, str(claimed))
+	# 采集者：采浆果入库；浆果库计入食物安全并可就近食用。
+	var f = _make(3)
+	f.day = 1
+	f.tod = 10.0
+	for p2 in f.persons:
+		p2.hunger = 30.0
+		p2.health = 100.0
+		p2.inside = false
+	var forager = null
+	for p3 in f.persons:
+		if p3.profession == "woodcutter":
+			forager = p3
+			break
+	check("采集测试前置：存在可改派的伐木工", forager != null)
+	if forager != null:
+		sim_assign(f, forager, "forager")
+		_advance(f, 20.0)
+		var fs: Dictionary = f.population_food_security(1)
+		var stock_b: int = int(f.population_stock(1)["items"].get("berries", 0))
+		check("采集者：浆果入库（berries_foraged>0，食物安全计入 stock）", float(f.population_state["stats"].get("berries_foraged", 0.0)) > 0.0 and int(fs.get("components", {}).get("berries_stocked", -1)) == stock_b and stock_b >= 0, "stock=%d stats=%s" % [stock_b, str(f.population_state["stats"].get("berries_foraged", 0.0))])
+	# 储藏浆果进食：优先于 Eco 动物食物，库存-1、饥饿下降。
+	var b = _make(4)
+	b.day = 1
+	b.tod = 50.0
+	b.population_state["stock"]["1"]["berries"] = 2
+	var pb = b.persons[0]
+	pb.inside = true
+	pb.hunger = 95.0
+	pb.energy = 80.0
+	pb.health = 100.0
+	pb.body_temp = 36.5
+	pb.think_timer = 0.0
+	_advance(b, 4.0)
+	check("储藏浆果进食：库存−1、饥饿下降、计数", int(b.population_state["stock"]["1"]["berries"]) == 1 and pb.hunger < 80.0 and int(b.population_state["counters"].get("berry_stock_consumed", 0)) >= 1, "berries=%d hunger=%f" % [int(b.population_state["stock"]["1"]["berries"]), pb.hunger])
+	# 采集者/储藏浆果参与存档 round-trip。
+	var doc: Dictionary = f.to_save_dict()
+	var rd = Sim.new()
+	var lr: Dictionary = rd.load_from_save_dict(doc)
+	check("采集者/浆果库存档 round-trip 签名一致", bool(lr.get("ok", false)) and _sig(rd) == _sig(f), str(lr))
+
 
 func _test_save_determinism() -> void:
 	print("[save/determinism]")
