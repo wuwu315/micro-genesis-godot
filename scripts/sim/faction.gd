@@ -181,6 +181,7 @@ static func unregister_person(sim, p) -> void:
 
 ## 创建势力。opts: name(可选)、culture(可选)、region_ids(可选)。
 ## 新势力没有聚落；第一个 create_settlement(faction_id) 会自动成为首都。
+## region_ids 中的区域必须无主且没有聚落（不做静默抢占/重复拥有）。
 ## 返回 {"ok", "faction", "id", "reason"}。
 static func create_faction(sim, opts: Dictionary = {}) -> Dictionary:
 	var fid: int = int(sim.next_faction_id)
@@ -197,6 +198,12 @@ static func create_faction(sim, opts: Dictionary = {}) -> Dictionary:
 			var ridx: int = int(r)
 			if not _region_valid(sim, ridx):
 				return {"ok": false, "reason": "区域索引无效：%s" % str(r)}
+			var check: Dictionary = _check_region_claim(sim, fid, ridx)
+			if not bool(check.get("ok", false)):
+				return check
+			var owner_fid: int = region_owner(sim, ridx)
+			if owner_fid != 0:
+				return {"ok": false, "reason": "区域 %d 已归属势力 %d，新势力创建时不能直接指定该区域。" % [ridx, owner_fid]}
 			if not f.region_ids.has(ridx):
 				f.region_ids.append(ridx)
 	sim.next_faction_id = fid + 1
@@ -216,9 +223,17 @@ static func create_settlement(sim, opts: Dictionary = {}) -> Dictionary:
 	if region_id != -1 and not _region_valid(sim, region_id):
 		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
 	if region_id != -1:
+		var claim_check: Dictionary = _check_region_claim(sim, fid, region_id)
+		if not bool(claim_check.get("ok", false)):
+			return claim_check
 		var region_fid: int = region_owner(sim, region_id)
 		if region_fid != 0 and region_fid != fid:
 			return {"ok": false, "reason": "区域 %d 已归属势力 %d，不能用于势力 %d 的聚落。" % [region_id, region_fid, fid]}
+		if region_fid == 0:
+			# 无主区域在创建聚落前先归属其势力；失败则整体不创建。
+			var claim: Dictionary = set_faction_region(sim, fid, region_id, true)
+			if not bool(claim.get("ok", false)):
+				return claim
 	for key in ["wood", "stone", "iron"]:
 		if int(opts.get(key, 0)) < 0:
 			return {"ok": false, "reason": "%s 库存不能为负数。" % key}
@@ -232,8 +247,6 @@ static func create_settlement(sim, opts: Dictionary = {}) -> Dictionary:
 	s.iron = int(opts.get("iron", 0))
 	sim.next_settlement_id = sid + 1
 	sim.settlements[sid] = s
-	if region_id != -1 and region_owner(sim, region_id) == 0:
-		set_faction_region(sim, fid, region_id, true)
 	var f: Faction = sim.factions[fid]
 	f.settlement_ids.append(sid)
 	if f.capital_id == -1:
@@ -317,17 +330,39 @@ static func _region_valid(sim, region_id: int) -> bool:
 	return region_id >= 0 and region_id < sim.regions.size()
 
 
-## 势力宣称/放弃某个区域。owned=false 时移除；同一区域只能属于一个势力。
+## 返回位于该区域、且属于非 exclude_faction 势力的聚落 id；没有则 -1。
+## exclude_faction = -1 表示任何势力的聚落都算冲突。
+static func _settlement_in_region(sim, region_id: int, exclude_faction: int = -1) -> int:
+	for sid in sim.settlements.keys():
+		var s: Settlement = sim.settlements[sid]
+		if int(s.region_id) == region_id and int(s.faction_id) != exclude_faction:
+			return int(sid)
+	return -1
+
+
+## 统一区域归属校验：区域有效，且区域内没有他势力聚落。
+static func _check_region_claim(sim, faction_id: int, region_id: int) -> Dictionary:
+	if not _region_valid(sim, region_id):
+		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
+	var conflict_sid: int = _settlement_in_region(sim, region_id, faction_id)
+	if conflict_sid != -1:
+		var cs: Settlement = sim.settlements[conflict_sid]
+		return {"ok": false, "reason": "区域 %d 已有势力 %d 的聚落 %d，不能归属势力 %d。" % [region_id, int(cs.faction_id), conflict_sid, faction_id]}
+	return {"ok": true, "reason": ""}
+
+
+## 势力宣称/放弃某个区域。同一区域只能属于一个势力：
+## - owned=true：区域有效且没有他势力聚落；有主时独占转移（不重复拥有），无主时自动归属；
+## - owned=false：区域上仍有本势力聚落时拒绝放弃。
 static func set_faction_region(sim, faction_id: int, region_id: int, owned: bool = true) -> Dictionary:
 	if not sim.factions.has(faction_id):
 		return {"ok": false, "reason": "势力不存在：%d" % faction_id}
 	if not _region_valid(sim, region_id):
 		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
 	if owned:
-		for sid2 in sim.settlements.keys():
-			var s2: Settlement = sim.settlements[sid2]
-			if int(s2.region_id) == region_id and int(s2.faction_id) != faction_id:
-				return {"ok": false, "reason": "区域 %d 已有势力 %d 的聚落 %d，不能直接改属势力 %d。" % [region_id, int(s2.faction_id), int(s2.id), faction_id]}
+		var check: Dictionary = _check_region_claim(sim, faction_id, region_id)
+		if not bool(check.get("ok", false)):
+			return check
 		for other_id in sim.factions.keys():
 			var other: Faction = sim.factions[other_id]
 			if int(other_id) != faction_id:
@@ -336,6 +371,10 @@ static func set_faction_region(sim, faction_id: int, region_id: int, owned: bool
 		if not f.region_ids.has(region_id):
 			f.region_ids.append(region_id)
 	else:
+		for sid in sim.settlements.keys():
+			var s: Settlement = sim.settlements[sid]
+			if int(s.region_id) == region_id and int(s.faction_id) == faction_id:
+				return {"ok": false, "reason": "势力 %d 在区域 %d 仍有聚落 %d，不能放弃该区域归属；请先迁移或移除聚落。" % [faction_id, region_id, int(s.id)]}
 		(sim.factions[faction_id] as Faction).region_ids.erase(region_id)
 	return {"ok": true, "reason": ""}
 
@@ -359,11 +398,16 @@ static func set_settlement_region(sim, settlement_id: int, region_id: int) -> Di
 	if not _region_valid(sim, region_id):
 		return {"ok": false, "reason": "区域索引无效：%d" % region_id}
 	var s: Settlement = sim.settlements[settlement_id]
+	var check: Dictionary = _check_region_claim(sim, int(s.faction_id), region_id)
+	if not bool(check.get("ok", false)):
+		return check
 	var owner_fid: int = region_owner(sim, region_id)
 	if owner_fid != 0 and owner_fid != int(s.faction_id):
 		return {"ok": false, "reason": "区域 %d 已归属势力 %d，不能分配给聚落 %d。" % [region_id, owner_fid, settlement_id]}
 	if owner_fid == 0:
-		set_faction_region(sim, int(s.faction_id), region_id, true)
+		var claim: Dictionary = set_faction_region(sim, int(s.faction_id), region_id, true)
+		if not bool(claim.get("ok", false)):
+			return claim
 	s.region_id = region_id
 	return {"ok": true, "reason": ""}
 

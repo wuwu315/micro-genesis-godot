@@ -725,8 +725,10 @@ static func _parse_factions_and_settlements(doc: Dictionary, is_big_save: bool, 
 				if ri < 0 or ri >= region_count:
 					errors.append("%s.region_ids 区域索引无效：%d" % [ff, ri])
 					continue
-				if not f.region_ids.has(ri):
-					f.region_ids.append(ri)
+				if f.region_ids.has(ri):
+					errors.append("%s.region_ids 重复：%d" % [ff, ri])
+					continue
+				f.region_ids.append(ri)
 		# 科技/时代
 		f.knowledge = _read_float(fd, "knowledge", ff, errors)
 		f.era = _read_int(fd, "era", ff, errors)
@@ -778,6 +780,24 @@ static func _parse_factions_and_settlements(doc: Dictionary, is_big_save: bool, 
 		var s2 = settlements_out[sid]
 		if not factions_out.has(int(s2.faction_id)):
 			errors.append("settlements[%d].faction_id 引用未知势力：%d" % [int(sid), int(s2.faction_id)])
+	# F1-R1：区域归属交叉校验（与 faction.gd 的 API 不变量保持一致）：
+	# 1) 同一区域最多被一个势力声明；2) 聚落区域必须归属其势力，不能无主或属他势力。
+	var region_claims: Dictionary = {}
+	for fid_k in factions_out.keys():
+		var f2: FactionModule.Faction = factions_out[fid_k]
+		for rid in f2.region_ids:
+			if region_claims.has(rid):
+				errors.append("factions 中多个势力声明了同一区域 %d（势力 %d 与势力 %d）" % [int(rid), int(region_claims[rid]), int(fid_k)])
+			else:
+				region_claims[rid] = int(fid_k)
+	for sid_k in settlements_out.keys():
+		var s3: FactionModule.Settlement = settlements_out[sid_k]
+		if int(s3.region_id) != -1:
+			var owner_fk: int = int(region_claims.get(int(s3.region_id), 0))
+			if owner_fk == 0:
+				errors.append("settlement %d 的 region_id 区域 %d 无主，但聚落属于势力 %d" % [int(s3.id), int(s3.region_id), int(s3.faction_id)])
+			elif owner_fk != int(s3.faction_id):
+				errors.append("settlement %d 的 region_id 区域 %d 归属势力 %d，与聚落所属势力 %d 不一致" % [int(s3.id), int(s3.region_id), owner_fk, int(s3.faction_id)])
 	return {"factions": factions_out, "settlements": settlements_out}
 
 

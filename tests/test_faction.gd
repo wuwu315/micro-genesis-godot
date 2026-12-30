@@ -52,6 +52,7 @@ func _init() -> void:
 	_test_twenty()
 	_test_legacy_save_v3()
 	_test_big_regions_and_fixture()
+	_test_region_ownership_invariants()
 	_test_compat_and_errors()
 	print("FACTION_SELFTEST passed=%d failed=%d" % [passed, failed])
 	if failed > 0:
@@ -433,6 +434,103 @@ func _test_big_regions_and_fixture() -> void:
 	_advance(sim2, 0.5)
 	check("大世界 v3 读档后继续模拟一致", _signature(sim2) == _signature(sim))
 	_cleanup(SAVE_BIG)
+
+
+# ------------------------------------------------------------
+# v1/v2 兼容读取 + 拒绝路径
+# ------------------------------------------------------------
+
+func _test_region_ownership_invariants() -> void:
+	print("[F1-R1 region ownership invariants]")
+	var sim = Sim.new()
+	sim.configure_big_world({"seed": 20261229, "population": 0})
+	check("F1-R1 大世界（0 人）生成", sim.is_big_world() and sim.region_count() == 6)
+
+	# F1-R1-a：create_faction 的 region_ids 必须走区域独占/占用校验
+	var a = sim.create_faction({"name": "甲势力", "region_ids": [0]})
+	var fa = a.get("faction")
+	check("create_faction 无主区域自动归属", bool(a.get("ok", false)) and int(a.get("id", -1)) == 2
+		and sim.region_owner(0) == 2 and fa.region_ids == [0])
+	var b = sim.create_faction({"name": "乙势力", "region_ids": [0]})
+	check("create_faction 已属他势力区域被拒绝且不创建势力", not bool(b.get("ok", true))
+		and sim.faction_count() == 2 and not sim.factions.has(3) and sim.region_owner(0) == 2 and fa.region_ids == [0])
+	var rs_c = sim.create_settlement({"faction_id": 2, "name": "甲聚落", "region_id": 2})
+	var s_c = rs_c.get("settlement")
+	check("create_settlement 无主区域自动归属且唯一", bool(rs_c.get("ok", false)) and sim.region_owner(2) == 2
+		and fa.region_ids.has(2) and s_c != null and s_c.region_id == 2)
+	var d = sim.create_faction({"name": "丙势力", "region_ids": [2]})
+	check("create_faction 区域上有他势力聚落被拒绝", not bool(d.get("ok", true))
+		and sim.faction_count() == 2 and sim.region_owner(2) == 2)
+	var d2 = sim.create_faction({"name": "丙势力", "region_ids": [1]})
+	check("create_faction 无主且无聚落区域成功", bool(d2.get("ok", false)) and int(d2.get("id", -1)) == 3
+		and sim.region_owner(1) == 3 and sim.faction_count() == 3)
+	var e = sim.create_faction({"name": "丁势力", "region_ids": [3, 2]})
+	check("create_faction 混合无主/冲突区域整体失败（不部分创建）", not bool(e.get("ok", true))
+		and sim.faction_count() == 3 and sim.region_owner(3) == 0 and sim.region_owner(2) == 2)
+	var e2 = sim.create_faction({"name": "戊势力", "region_ids": [3, 99]})
+	check("create_faction 含无效区域被拒绝", not bool(e2.get("ok", true)) and sim.faction_count() == 3 and sim.region_owner(3) == 0)
+
+	# F1-R1-b：区域仍有本势力聚落时不能放弃归属；无聚落时可放弃
+	var ab = sim.set_faction_region(2, 2, false)
+	check("set_faction_region(false) 区域仍有本势力聚落时拒绝且状态不变", not bool(ab.get("ok", true))
+		and fa.region_ids.has(2) and sim.region_owner(2) == 2 and s_c.region_id == 2)
+	var move = sim.set_settlement_region(int(s_c.id), 4)
+	check("聚落迁移到无主区域自动归属", bool(move.get("ok", false)) and s_c.region_id == 4 and sim.region_owner(4) == 2)
+	var ab2 = sim.set_faction_region(2, 2, false)
+	check("区域无本势力聚落时可放弃归属", bool(ab2.get("ok", false)) and not fa.region_ids.has(2) and sim.region_owner(2) == 0)
+	var move2 = sim.set_settlement_region(int(s_c.id), 1)
+	check("聚落不能迁入他势力区域且状态不变", not bool(move2.get("ok", true)) and s_c.region_id == 4
+		and sim.region_owner(1) == int(d2["id"]))
+	var steal = sim.set_faction_region(3, 4)
+	check("set_faction_region 不能抢占有他势力聚落的区域", not bool(steal.get("ok", true))
+		and sim.region_owner(4) == 2 and sim.settlement(int(s_c.id)).region_id == 4)
+
+	# F1-R1-c：一致状态可 v3 round-trip；损坏区域归属的 v3 读档被拒绝且不污染状态
+	var doc: Dictionary = sim.to_save_dict()
+	check("区域不变量一致的扩展状态写 v3", int(doc.get("version", -1)) == 3)
+	var loaded = Sim.new()
+	var lr: Dictionary = loaded.load_from_save_dict(doc)
+	check("区域不变量一致的 v3 读档成功", bool(lr.get("ok", false)) and loaded.region_owner(0) == 2
+		and loaded.region_owner(1) == int(d2["id"]) and loaded.region_owner(4) == 2
+		and loaded.settlement(int(s_c.id)).region_id == 4, str(lr.get("reason", "")))
+	var base_sig: String = _signature(loaded)
+
+	var bad_dup: Dictionary = doc.duplicate(true)
+	for fd in bad_dup["factions"]:
+		if int(fd["id"]) == int(d2["id"]):
+			(fd["region_ids"] as Array).append(0)
+	var r_dup: Dictionary = loaded.load_from_save_dict(bad_dup)
+	check("v3 读档拒绝多势力重复声明同一区域", not bool(r_dup.get("ok", true)) and _signature(loaded) == base_sig, str(r_dup.get("reason", "")))
+
+	var bad_owner: Dictionary = doc.duplicate(true)
+	for sd in bad_owner["settlements"]:
+		if int(sd["id"]) == int(s_c.id):
+			sd["region_id"] = 1
+	var r_owner: Dictionary = loaded.load_from_save_dict(bad_owner)
+	check("v3 读档拒绝聚落区域属他势力", not bool(r_owner.get("ok", true)) and _signature(loaded) == base_sig, str(r_owner.get("reason", "")))
+
+	var bad_unowned: Dictionary = doc.duplicate(true)
+	for sd in bad_unowned["settlements"]:
+		if int(sd["id"]) == int(s_c.id):
+			sd["region_id"] = 5
+	var r_unowned: Dictionary = loaded.load_from_save_dict(bad_unowned)
+	check("v3 读档拒绝聚落区域无主", not bool(r_unowned.get("ok", true)) and _signature(loaded) == base_sig, str(r_unowned.get("reason", "")))
+
+	var bad_other_settle: Dictionary = doc.duplicate(true)
+	for fd in bad_other_settle["factions"]:
+		if int(fd["id"]) == 2:
+			(fd["region_ids"] as Array).erase(4)
+		if int(fd["id"]) == int(d2["id"]):
+			(fd["region_ids"] as Array).append(4)
+	var r_other: Dictionary = loaded.load_from_save_dict(bad_other_settle)
+	check("v3 读档拒绝区域存在他势力聚落", not bool(r_other.get("ok", true)) and _signature(loaded) == base_sig, str(r_other.get("reason", "")))
+
+	var bad_dup2: Dictionary = doc.duplicate(true)
+	for fd in bad_dup2["factions"]:
+		if int(fd["id"]) == 2:
+			(fd["region_ids"] as Array).append(4)
+	var r_dup2: Dictionary = loaded.load_from_save_dict(bad_dup2)
+	check("v3 读档拒绝同势力 region_ids 重复", not bool(r_dup2.get("ok", true)) and _signature(loaded) == base_sig, str(r_dup2.get("reason", "")))
 
 
 # ------------------------------------------------------------
