@@ -620,6 +620,15 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 
 `test_population` 最近结果 **129/0**（约 48s）；合并后 P0 760/0 + Eco 154/0 + Pop 129/0 + Observer `test_ui_big` 51/0 = **1094/0**（详见 [docs/21](docs/21-p1-pop-report.md)、[docs/24](docs/24-p1-lead-report.md)）。`bench_population` 500 人/6 区/5Hz + Pop 1Hz + Eco 1Hz：1 势力 mean 2.7082ms、3 势力 mean 2.4885ms（PASS ≤8ms）；合并后复测见 [docs/24](docs/24-p1-lead-report.md)。大世界/Pop 仍无玩家 UI（H1/H2 入口默认只生成 P0 大世界，尚未启用 Eco+Pop）；启用方式与观测 API 见 [docs/20](docs/20-p1-pop-interface-addendum.md)（需显式 `configure_big_world({"population_systems":true,...})` 或 `sim.enable_population()`；启用 Pop 会自动启用 Eco）。**R2-Pop 通过（[docs/22](docs/22-p1-pop-review.md)）；P1-Pop 已合入 `p1/integration`；R2 综合/R3 未完成，不创建 `p1` tag、不合并 main。**
 
+### P1-I3 旧档迁移/兼容（headless；显式迁移 API）
+
+```powershell
+$env:APPDATA='D:\creative\tmp\godot_appdata'
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_legacy_migration.gd'
+```
+
+`test_legacy_migration` 当前 **132 项全部通过**（约 90–125s，随机器负载；新增文件，不改既有套件/断言）。覆盖：默认读档矩阵（v1 legacy / v2 大世界 / v3 大世界+F1 / v3 legacy / v4 Eco-only / v4 Pop；不迁移、不自动启用 Eco/Pop）；显式迁移 `sim.migrate_save_document(doc, options)`（v2/v3 大世界 → v4：默认 Eco-only，`population_systems:true` 为 Eco+Pop；v1、v3 legacy、v4 原样保留）与读档选项 `sim.load_from_save_dict(doc, {"migrate": true, ...})` / `sim.load_game(path, {"migrate": true, ...})`；迁移后载入/续跑确定性；旧档读入 Eco/Pop 运行时的 P1 RNG 流清理与读档签名一致（F-1）；`world_config` 畸形类型干净拒绝且不污染当前状态（F-2）；坏档/未知版本/version<1 拒绝且不改当前状态；E-R2-5 文案保持。I3 只通过显式 API/选项升级旧档，默认读档行为与既有错误文案不变（唯一文案清理：version<1 →“存档版本 N 无效（当前支持版本 1–4）。”）；迁移是“迁移时刻的期初建立”（账本期初=当时实际库存、每个既有聚落新建 8 食物、鱼/羊与 Pop 户/岗位新建），不是历史重建。**合并回归总数 = 1094（P0 760 + Eco 154 + Pop 129 + UI big 51，均不变）+ 132 = 1226/0**；接口/语义/选项/已知限制见 [docs/25](docs/25-p1-interface-contract.md) §7 与 [docs/24](docs/24-p1-lead-report.md)。
+
 ### 帧率
 
 在 1440×900 窗口、关闭 VSync 的条件下实测约 **103–110 FPS**（约 9.1–9.7 ms/帧；本机 RTX 4060 Laptop，Godot 4.7.2 `gl_compatibility`）。这个单帧预算足以覆盖 60 Hz 显示器；开启 VSync 时最终帧率由系统/显示器刷新率决定。山地/矿点绘制、加权寻路、矿场与采矿状态都在 17 ms 预算内；寻路在 48×30 的小地图上用二叉堆 Dijkstra/A*，尚未成为瓶颈。

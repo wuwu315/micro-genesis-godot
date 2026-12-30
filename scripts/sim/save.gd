@@ -1,8 +1,8 @@
 extends RefCounted
-## 版本化存档/读档模块（P0-Core A4）。
+## 版本化存档/读档模块（P0-Core A4；P1-Eco v4；P1-Pop 可选 population；I3 显式迁移）。
 ##
 ## 格式：
-##   - 文档：{"format": "micro-genesis-sim-save", "version": 1/2/3, "content_schema": 1,
+##   - 文档：{"format": "micro-genesis-sim-save", "version": 1/2/3/4, "content_schema": 1,
 ##            "world": {cols, rows, tiles}, "time": {...}, "resources": {...}, "ids": {...},
 ##            "houses": [...], "structures": [...], "sites": [...], "persons": [...],
 ##            "logs": [...], "pending_toasts": [...], "rng": {...}, "scheduler": {...}}
@@ -12,19 +12,31 @@ extends RefCounted
 ##     额外含 factions/settlements、实体归属字段（race_id/settlement_id/faction_id）与
 ##     ids.next_faction_id/next_settlement_id。默认 legacy/大世界单势力单聚落且全员人类时
 ##     仍写 v1/v2（保持旧版本断言）；存在扩展状态才写 v3。
-##     version 4 = P1-Eco 扩展（大世界 + ecology 字段；Eco 显式启用时写 v4）；
+##     version 4 = P1 当前版本（大世界 + ecology 字段；Eco 或 Pop 显式启用时写 v4）；
 ##     仍包含 factions/settlements 与 big 字段。v4 必须带 ecology；缺 ecology 的 v4 被拒绝。
+##     v4 可选顶层 population（Eco+Pop 时写出）；缺 population 的 v4 读入后 Pop 关闭。
+##     写版本规则：Eco/Pop active → v4；否则 F1 扩展 → v3；否则 big → v2；否则 legacy → v1。
+##     常量语义（E-R2-5）：VERSION=3 是“非生态写版本”，**不是**最大支持版本；
+##     ECOLOGY_VERSION=4 才是 P1 当前版本/读上限（读档接受 1–4）。
 ##   - 文件：UTF-8 JSON；浮点用 {"$float": "8 字节 IEEE754 double 的 base64"}、超 2^53 整数用
 ##     {"$int": "十进制字符串"}、Vector2i 用 {"$vec2i": [x,y]} 包装，避免 JSON
 ##     数字精度丢失；读档时恢复为 int/float/Vector2i。
 ##   - 派生状态（house_map/structure_map/site_map）不入档，读档后由
 ##     rebuild_occupancy() 重建。
 ##
-## 版本策略（详见 docs/03 第 7 节与 docs/06 §9）：
-##   - 支持 version=1（legacy）与 version=2（P0-World 大世界）；更高版本拒绝；
-##   - P0-Data 起接受 version 1/2/3；旧版本迁移留给 P1 I3：v1/v2 直接读取并补齐默认
-##     势力/聚落/人类默认值，不做字段迁移；
-##   - content_schema 必须与当前内容注册表一致，否则拒绝（内容 ID 稳定性由 A2 保证）。
+## 版本策略（E-R2-5 定稿，详见 docs/17 §9、docs/20 §8、docs/25 §7）：
+##   - 默认读档不迁移、不自动启用 Eco/Pop：v1 保持 legacy/v1；v2/v3 大世界读入后仍非生态
+##     （写回 v2/v3）；v4 eco-only 读入后 Pop 关闭；只有显式 migrate API/读档选项才升级到 v4。
+##   - 显式迁移（I3）：Save.migrate_document(scratch, doc, options) / Sim.migrate_save_document；
+##     v2/v3 大世界 → v4（默认 eco-only；population_systems=true 为 full）；v1、v3 legacy、v4
+##     原样保留（校验后返回原档）。迁移在 scratch Sim 上进行：先按既有规则读档，再显式
+##     enable_ecology()/enable_population() 后导出（期初建立，非历史重建；详见 docs/25 §7）。
+##   - content_schema 必须与当前内容注册表一致，否则拒绝（内容 ID 稳定性由 A2 保证），
+##     且不随存档版本递增（v4 仍为 1）。
+##   - P1 命名流清理：任何读档都会移除存档 rng.streams 中不存在的 ecology/animals/
+##     population/lifecycle 流，使旧档读入 Eco/Pop 运行时后重存签名与源档一致。
+##   - world_config 已知字段类型校验：畸形类型 clean reject（存档校验失败：world_config.X …），
+##     不触发脚本错误、不改当前状态。
 ##
 ## 读档流程：先完整校验并构造新对象，再替换 Sim 状态（校验失败不污染当前存档状态）。
 
@@ -42,7 +54,9 @@ const Structure = Entities.Structure
 const Site = Entities.Site
 
 const FORMAT := "micro-genesis-sim-save"
+## 非生态/P0 兼容写版本（legacy=1 / 默认大世界=2 / F1 扩展=3）；**不是**最大支持版本。
 const VERSION := 3
+## P1 当前版本/读上限：Eco-only 或 Eco+Pop 均写 4；读档接受 1–4。
 const ECOLOGY_VERSION := 4
 const BIG_VERSION := 2
 const LEGACY_VERSION := 1
@@ -215,7 +229,8 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		# 兼容 P0 测试：缺 ecology 的 v4 仍被拒绝，且原因包含“高于”。
 		return _fail("存档版本 4 高于当前非生态支持的 %d，且缺少 ecology 字段，无法读取。" % VERSION)
 	if version < LEGACY_VERSION:
-		return _fail("暂不支持从存档版本 %d 迁移（当前支持版本 %d–%d；完整迁移见 I3）。" % [version, LEGACY_VERSION, ECOLOGY_VERSION])
+		# O-6（I3 批准）：清理过期文案；不再提“完整迁移见 I3”，0/负数版本视为无效版本。
+		return _fail("存档版本 %d 无效（当前支持版本 %d–%d）。" % [version, LEGACY_VERSION, ECOLOGY_VERSION])
 	var extended_save: bool = version >= VERSION and version <= ECOLOGY_VERSION
 	var is_big_save: bool = version == BIG_VERSION
 	if extended_save:
@@ -249,6 +264,12 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 
 	var errors: Array[String] = []
 	var pop_parsed: Dictionary = {}
+	# --- F-2（I3 批准）：大世界 world_config 已知字段类型校验，先于 ecology/pop 判定与归一化。
+	# 畸形类型 clean reject（不触发 bool()/String() 脚本错误、不改 sim）；规范存档（含全部既有夹具）类型不变。
+	if is_big_save:
+		_validate_world_config_types(doc.get("world_config", null), errors)
+		if not errors.is_empty():
+			return _fail_validation(errors)
 	# --- P1-Eco v4：先完整解析/校验 ecology 字段，再解析世界；失败不改 sim ---
 	var eco_parsed: Dictionary = {}
 	if eco_save:
@@ -265,7 +286,9 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		var wc_peek: Variant = doc.get("world_config", null)
 		var wc_flag: bool = false
 		if wc_peek is Dictionary:
-			wc_flag = bool((wc_peek as Dictionary).get("population_systems", false))
+			# 类型安全：非 bool 的 population_systems 由 _validate_world_config_types 干净拒绝（不在此报脚本错误）。
+			var ps_peek: Variant = (wc_peek as Dictionary).get("population_systems", false)
+			wc_flag = typeof(ps_peek) == TYPE_BOOL and bool(ps_peek)
 		pop_save = doc.has("population") or wc_flag
 	elif doc.has("population"):
 		return _fail("population 字段仅支持 v4 大世界生态存档（当前 version=%d）。" % version)
@@ -613,8 +636,7 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 				PopSystems.validate_links(person_by_id_new, pop_parsed["households"], errors)
 
 	if not errors.is_empty():
-		var shown: PackedStringArray = PackedStringArray(errors.slice(0, 8))
-		return _fail("存档校验失败：" + "；".join(shown) + (("（共 %d 项）" % errors.size()) if errors.size() > 8 else ""))
+		return _fail_validation(errors)
 
 	# 先校验/恢复 RNG（失败不改其他状态；此前不切换模式/不清生态），
 	# 再切换运行模式并注册对应系统，最后按系统 id 恢复调度器累加器/ticks。
@@ -701,15 +723,137 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		PopSystems.apply_state(sim, pop_parsed)
 	else:
 		PopSystems.clear(sim)
-		# 旧 v4/Eco-only/legacy 档不含 Pop 专用 RNG 流：移除运行时多余的流，保证读档签名与源档一致。
-		var saved_streams: Variant = {}
-		var rng_doc_any: Variant = doc.get("rng", null)
-		if rng_doc_any is Dictionary:
-			saved_streams = (rng_doc_any as Dictionary).get("streams", {})
-		for sn in ["population", "lifecycle"]:
-			if not (saved_streams is Dictionary) or not (saved_streams as Dictionary).has(sn):
-				sim._rngs.remove_stream(sn)
+	# F-1（I3 批准）：任何读档都移除存档 rng.streams 中不存在的 P1 命名流
+	# （ecology/animals/population/lifecycle）。这样 v1–v3 旧档读入 Eco/Pop 运行时、
+	# v4 Eco-only 读入 Pop 运行时后，重存 rng.streams 与源档一致（读档签名一致）。
+	# from_dict 已校验 doc["rng"]["streams"] 是 Dictionary；其余（非 P1）流不动。
+	var saved_streams: Dictionary = (doc["rng"] as Dictionary)["streams"]
+	for sn in ["ecology", "animals", "population", "lifecycle"]:
+		if not saved_streams.has(sn):
+			sim._rngs.remove_stream(sn)
 	return {"ok": true, "reason": ""}
+
+
+# ------------------------------------------------------------
+# I3：显式迁移（v2/v3 大世界 → v4；v1/v3-legacy 保持；v4 原样校验不改写）
+# ------------------------------------------------------------
+#
+# 公开入口：Sim.migrate_save_document(doc, options)（内部创建全新 scratch Sim 并调用本函数，
+# 改写结果返回前再重载自检）；读档选项：Sim.load_from_save_dict/load_game(..., {"migrate": true})。
+# 本函数不读写文件；只修改传入的 scratch（调用方当前 Sim 不被触碰）；失败不返回 value。
+# 语义（docs/25 §7，Lead 批准）：
+#   - 先按既有 apply_document 完整校验/载入 scratch（坏档 reason 原样透传，既有文案不变）；
+#   - v1 legacy / v3 legacy（48×30，非大世界）：保持原版本，原档逐字节返回（migrated=false）；
+#   - v4（eco-only 或 Pop）：只校验，不改写（migrated=false；population_systems 选项对 v4 无效）；
+#   - v2/v3 大世界：enable_ecology() →（population_systems=true 时）enable_population() → to_save_dict()；
+#     默认 eco-only；迁移是“迁移时刻的期初建立”（账本期初=当时实际库存、每既有聚落 8 食物、
+#     鱼/羊新生、Pop 库存 0/户/岗位新建），不是历史重建。
+# options（未知键/polities/类型错/未启用 Pop 却给 Pop 专属键 均 clean fail）：
+#   population_systems(bool=false) / ecology_hz(number>0) /
+#   population_systems_hz(number>0) / auto_marry(bool) / race_mix(Dictionary 已知种族→正数) /
+#   population_cap(int>=1，仅 Pop)。
+# 返回：
+#   改写 {ok:true, reason:"", migrated:true, from_version:2|3, to_version:4, value:<v4 doc>, notes:[...]}
+#   保持 {ok:true, reason:"", migrated:false, from_version, to_version, value:<原 doc 原样>, notes:[...]}
+#   失败 {ok:false, reason:"...", migrated:false}（无 value）
+static func migrate_document(scratch, doc: Dictionary, options: Dictionary = {}) -> Dictionary:
+	var ores: Dictionary = _validate_migrate_options(options)
+	if not bool(ores.get("ok", false)):
+		return _migrate_fail(String(ores.get("reason", "")))
+	var opt: Dictionary = ores["options"]
+	# 所有输入先在 scratch 上走既有读档校验（坏档/未知版本/缺 ecology 等既有文案原样透传；
+	# 失败不触碰调用方 Sim；v1–v3 的“population 字段仅支持 v4…”等也在此拒绝）。
+	var loaded: Dictionary = apply_document(scratch, doc)
+	if not bool(loaded.get("ok", false)):
+		return _migrate_fail(String(loaded.get("reason", "")))
+	var from_version: int = int(doc.get("version", 0))
+	# v1 legacy：保持 v1（v4 仅支持大世界）。
+	if from_version == LEGACY_VERSION:
+		return _migrate_kept(doc, LEGACY_VERSION, LEGACY_VERSION, ["v1 legacy 保持 v1（v4 仅支持 6 区大世界）；未启用 Eco/Pop。"])
+	# v4：当前版本，不改写（不因 population_systems:true 把 eco-only 升为 Pop，也不降级 Pop）。
+	if from_version == ECOLOGY_VERSION:
+		return _migrate_kept(doc, ECOLOGY_VERSION, ECOLOGY_VERSION, ["已是 v4；未改动（迁移不改变既有 v4 的 Eco-only/Pop 状态）。"])
+	# 仅剩 v2/v3。v3 可能是 legacy（48×30 + F1，非大世界）：保持 v3（生态/Pop 仅支持大世界）。
+	if not scratch.is_big_world():
+		return _migrate_kept(doc, from_version, from_version, ["v%d legacy（48×30，非大世界）保持 v%d；未启用 Eco/Pop。" % [from_version, from_version]])
+	# v2/v3 大世界 → v4：显式启用生态（期初账本=当前实际库存；每个既有聚落新建 8.0 食物账户）。
+	var eco_opts: Dictionary = {}
+	if opt.has("ecology_hz"):
+		eco_opts["ecology_hz"] = opt["ecology_hz"]
+	var er: Dictionary = scratch.enable_ecology(eco_opts)
+	if not bool(er.get("ok", false)):
+		return _migrate_fail("迁移失败：启用生态失败：%s" % String(er.get("reason", "")))
+	var pop_on: bool = bool(opt.get("population_systems", false))
+	if pop_on:
+		# 迁移保留既有 F1 势力/聚落：不传用户 polities，内部固定 polities=1（不会调用 _setup_polities 新建势力/聚落）。
+		var pop_opts: Dictionary = {"polities": 1}
+		for k in ["population_systems_hz", "auto_marry", "race_mix", "population_cap"]:
+			if opt.has(k):
+				pop_opts[k] = opt[k]
+		var pr: Dictionary = scratch.enable_population(pop_opts)
+		if not bool(pr.get("ok", false)):
+			return _migrate_fail("迁移失败：启用 Pop 失败：%s" % String(pr.get("reason", "")))
+	var out: Dictionary = scratch.to_save_dict()
+	if int(out.get("version", -1)) != ECOLOGY_VERSION or String(out.get("mode", "")) != "big":
+		return _migrate_fail("迁移结果不是 v4 大世界存档。")
+	if pop_on and not (out.has("population") and out["population"] is Dictionary):
+		return _migrate_fail("迁移结果缺少 population 字段。")
+	var notes: Array = ["已在迁移时刻初始化生态：账本期初=当时实际库存，每个既有聚落新建 8.0 食物账户，鱼/羊为新生种群；" + ("已启用 Pop。" if pop_on else "未启用 Pop。")]
+	if pop_on:
+		notes.append("已初始化 Pop：每聚落库存 0，户/岗位/上限/个体字段按现有聚落与人口生成；既有势力/聚落保持不变。")
+	return {"ok": true, "reason": "", "migrated": true, "from_version": from_version, "to_version": ECOLOGY_VERSION, "value": out, "notes": notes}
+
+
+static func _migrate_fail(reason: String) -> Dictionary:
+	return {"ok": false, "reason": reason, "migrated": false}
+
+
+static func _migrate_kept(doc: Dictionary, from_version: int, to_version: int, notes: Array) -> Dictionary:
+	return {"ok": true, "reason": "", "migrated": false, "from_version": from_version, "to_version": to_version, "value": doc, "notes": notes}
+
+
+## 校验/归一迁移选项。未知键、polities、类型错误、未启用 Pop 却给 Pop 专属键 → clean fail；
+## 成功返回 {"ok":true, "options":{仅已提供的合法键}}（不补默认值，交由 enable_* 的既有默认）。
+static func _validate_migrate_options(options: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var allowed: Array = ["population_systems", "ecology_hz", "population_systems_hz", "auto_marry", "race_mix", "population_cap"]
+	for k in options.keys():
+		var key: String = String(k)
+		if key == "polities":
+			return _fail("迁移不支持 polities 选项：迁移保留既有势力/聚落，不新建多势力；如需多势力请新开大世界。")
+		if not allowed.has(key):
+			return _fail("未知迁移选项：%s（支持：population_systems/ecology_hz/population_systems_hz/auto_marry/race_mix/population_cap）。" % key)
+		out[key] = options[k]
+	if out.has("population_systems") and typeof(out["population_systems"]) != TYPE_BOOL:
+		return _fail("迁移选项 population_systems 必须为布尔值。")
+	for k in ["ecology_hz", "population_systems_hz"]:
+		if out.has(k):
+			var nv: Variant = out[k]
+			if not _is_number(nv) or is_nan(float(nv)) or is_inf(float(nv)) or float(nv) <= 0.0:
+				return _fail("迁移选项 %s 必须为正数。" % k)
+			out[k] = float(nv)
+	if out.has("auto_marry") and typeof(out["auto_marry"]) != TYPE_BOOL:
+		return _fail("迁移选项 auto_marry 必须为布尔值。")
+	if out.has("population_cap"):
+		if not _is_int_like(out["population_cap"]) or int(out["population_cap"]) < 1:
+			return _fail("迁移选项 population_cap 必须为正整数。")
+		out["population_cap"] = int(out["population_cap"])
+	if out.has("race_mix"):
+		var rm: Variant = out["race_mix"]
+		if not (rm is Dictionary) or (rm as Dictionary).is_empty():
+			return _fail("迁移选项 race_mix 必须为非空对象（已知种族→正数权重）。")
+		for rk in (rm as Dictionary).keys():
+			if not (rk is String) or not Content.has_race(String(rk)):
+				return _fail("迁移选项 race_mix 含未知种族：%s。" % str(rk))
+			var rv: Variant = (rm as Dictionary)[rk]
+			if not _is_number(rv) or is_nan(float(rv)) or is_inf(float(rv)) or float(rv) <= 0.0:
+				return _fail("迁移选项 race_mix.%s 必须为正数。" % str(rk))
+		out["race_mix"] = (rm as Dictionary).duplicate(true)
+	var pop_on: bool = bool(out.get("population_systems", false))
+	for k in ["population_systems_hz", "auto_marry", "race_mix", "population_cap"]:
+		if out.has(k) and not pop_on:
+			return _fail("迁移选项 %s 仅在 population_systems=true 时有效。" % k)
+	return {"ok": true, "reason": "", "options": out}
 
 
 # ------------------------------------------------------------
@@ -1010,6 +1154,48 @@ static func _b64_to_float(text: String) -> float:
 
 static func _fail(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+## 汇总校验错误（与既有“存档校验失败：…”文案一致；前 8 条 + 总数）。
+static func _fail_validation(errors: Array[String]) -> Dictionary:
+	var shown: PackedStringArray = PackedStringArray(errors.slice(0, 8))
+	return _fail("存档校验失败：" + "；".join(shown) + (("（共 %d 项）" % errors.size()) if errors.size() > 8 else ""))
+
+
+## F-2（I3 批准）：大世界 world_config 已知字段类型校验。
+## 仅校验“存在且类型不合法”的字段；未知键忽略（保持 P0 宽松扩展性）。
+## 规范存档类型（configure_big_world/_normalize_world_config 写出）：bool=ecology/population_systems/
+## auto_marry/track_person_ticks；number=ecology_hz/population_hz/population_systems_hz；
+## int=seed/population/population_cap/polities；string=housing；object=race_mix（已知种族→正数权重）。
+static func _validate_world_config_types(wc: Variant, errors: Array[String]) -> void:
+	if not (wc is Dictionary):
+		return  # world_config 非对象由调用方已有的“world_config/biomes 类型无效”清理
+	var d: Dictionary = wc
+	for k in ["ecology", "population_systems", "auto_marry", "track_person_ticks"]:
+		if d.has(k) and typeof(d[k]) != TYPE_BOOL:
+			errors.append("world_config.%s 必须为布尔值" % k)
+	for k in ["ecology_hz", "population_hz", "population_systems_hz"]:
+		if d.has(k):
+			var nv: Variant = d[k]
+			if not _is_number(nv) or is_nan(float(nv)) or is_inf(float(nv)):
+				errors.append("world_config.%s 必须为数字" % k)
+	for k in ["seed", "population", "population_cap", "polities"]:
+		if d.has(k) and not _is_int_like(d[k]):
+			errors.append("world_config.%s 必须为整数" % k)
+	if d.has("housing") and not (d["housing"] is String):
+		errors.append("world_config.housing 必须为字符串")
+	if d.has("race_mix"):
+		var rm: Variant = d["race_mix"]
+		if not (rm is Dictionary):
+			errors.append("world_config.race_mix 必须为对象")
+		else:
+			for rk in (rm as Dictionary).keys():
+				if not (rk is String) or not Content.has_race(String(rk)):
+					errors.append("world_config.race_mix 含未知种族：%s" % str(rk))
+					continue
+				var rv: Variant = (rm as Dictionary)[rk]
+				if not _is_number(rv) or is_nan(float(rv)) or is_inf(float(rv)) or float(rv) <= 0.0:
+					errors.append("world_config.race_mix.%s 必须为正数" % str(rk))
 
 
 static func _normalize_world_config(cfg_v: Variant) -> Dictionary:

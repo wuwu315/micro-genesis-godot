@@ -2124,8 +2124,34 @@ func to_save_dict() -> Dictionary:
 
 
 ## 从内存态存档文档恢复模拟状态；返回 {"ok": bool, "reason": String}。
-func load_from_save_dict(doc: Dictionary) -> Dictionary:
-	return Save.apply_document(self, doc)
+## 默认（不传 options）行为与既有读档完全一致：不迁移、不自动启用 Eco/Pop。
+## options = {"migrate": true, ...迁移选项...}：先在内存显式迁移再载入（见 migrate_save_document）；
+## 成功时结果额外含 migrated/from_version/to_version。失败不改当前状态。
+func load_from_save_dict(doc: Dictionary, options: Dictionary = {}) -> Dictionary:
+	if options.is_empty():
+		return Save.apply_document(self, doc)
+	var mig: Variant = options.get("migrate", false)
+	if typeof(mig) != TYPE_BOOL:
+		return {"ok": false, "reason": "读档选项 migrate 必须为布尔值。"}
+	if not bool(mig):
+		var extra: Array = []
+		for k in options.keys():
+			if String(k) != "migrate":
+				extra.append(k)
+		if extra.is_empty():
+			return Save.apply_document(self, doc)  # {"migrate": false} 等同默认读档
+		return {"ok": false, "reason": "读档选项 %s 仅在 migrate=true 时生效。" % str(extra)}
+	var mopts: Dictionary = options.duplicate(true)
+	mopts.erase("migrate")
+	var m: Dictionary = migrate_save_document(doc, mopts)
+	if not bool(m.get("ok", false)):
+		return {"ok": false, "reason": String(m.get("reason", ""))}
+	var r: Dictionary = Save.apply_document(self, m["value"])
+	if bool(r.get("ok", false)):
+		r["migrated"] = bool(m.get("migrated", false))
+		r["from_version"] = int(m.get("from_version", 0))
+		r["to_version"] = int(m.get("to_version", 0))
+	return r
 
 
 ## 写入版本化存档文件（UTF-8 JSON，精度安全编码）；返回 {"ok","reason",...}。
@@ -2134,8 +2160,29 @@ func save_game(path: String) -> Dictionary:
 
 
 ## 读取版本化存档文件并恢复状态；返回 {"ok","reason"}。
-func load_game(path: String) -> Dictionary:
+## options 同 load_from_save_dict（默认不变；{"migrate": true} 时显式内存迁移，不写回文件）。
+func load_game(path: String, options: Dictionary = {}) -> Dictionary:
 	var r: Dictionary = Save.read_file(path)
 	if not bool(r.get("ok", false)):
 		return {"ok": false, "reason": String(r.get("reason", ""))}
-	return Save.apply_document(self, r["value"])
+	return load_from_save_dict(r["value"], options)
+
+
+## I3：显式迁移一份内存态存档（v2/v3 大世界 → v4；v1/v3-legacy 保持原版本；v4 原样校验不改写）。
+## 不读写文件、不修改 self；内部用全新 scratch Sim 走“既有读档校验 → enable_ecology()/
+## enable_population() → to_save_dict()”，改写结果返回前再重载自检。
+## options：population_systems(bool=false；false=v4 eco-only，true=v4 full) / ecology_hz /
+##   population_systems_hz / auto_marry(默认 true) / race_mix / population_cap；未知键与 polities 拒绝。
+## 返回：改写 {ok:true, migrated:true, from_version, to_version:4, value, notes}；
+##       保持 {ok:true, migrated:false, from_version, to_version, value:<原档>, notes}；
+##       失败 {ok:false, reason, migrated:false}（无 value）。详见 docs/25 §7。
+func migrate_save_document(doc: Dictionary, options: Dictionary = {}) -> Dictionary:
+	var m: Dictionary = Save.migrate_document(get_script().new(), doc, options)
+	if not bool(m.get("ok", false)):
+		return m
+	if bool(m.get("migrated", false)):
+		var verify = get_script().new()
+		var vr: Dictionary = Save.apply_document(verify, m["value"])
+		if not bool(vr.get("ok", false)):
+			return {"ok": false, "reason": "迁移结果自检失败：%s" % String(vr.get("reason", "")), "migrated": false}
+	return m
