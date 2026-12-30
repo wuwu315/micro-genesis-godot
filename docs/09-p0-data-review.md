@@ -1,7 +1,7 @@
-# P0-Data Lead 审核意见 v1.0
+# P0-Data Lead 审核意见 v1.1（含 2026-12-30 复审）
 
-> 日期：2026-12-29 ｜ 审核对象：`p0/data` 分支（`6be8c39` / tag `p0d-m5-handoff`），[docs/08 报告](08-p0-data-report.md) v1.0  
-> 审核人：Lead ｜ **结论：暂缓验收（Conditional hold）**；不创建 `p0-data` tag；I-D01～I-D05、I-D07 原则通过，**I-D06 待 F1 区域归属不变量修复后复审**。  
+> 日期：2026-12-29 初审；**2026-12-30 复审** ｜ 审核对象：`p0/data`（初审 `6be8c39` / `p0d-m5-handoff`；复审 `69cb1d0` + 报告 `8c75b8f` v1.1）  
+> 审核人：Lead ｜ **复审结论：F1-R1 修复通过；仍暂缓验收——残留 F1-R2（`create_settlement` 失败原子性）；不创建 `p0-data` tag。** I-D01～I-D05、I-D07 原则通过，I-D06 随 F1-R1 修复通过（待 F1-R2 一并复审后合并 docs/03）。  
 > 依据：[P0-Data 任务文档](07-p0-data-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Core 报告](04-p0-core-report.md) ｜ [P0-World 报告](06-p0-world-report.md)
 
 ## 1. 审核结论摘要
@@ -15,7 +15,8 @@
 | E1 三族数据 | **通过**：human/fairy/orc 数据、校验、默认 human、多种族成员/势力；未接入行为；原型数值标注待平衡 |
 | 存档 v3/兼容 | **策略通过，但读档校验缺区域归属交叉校验**（见 §2） |
 | 范围守门/文档 | **通过**（`.uid` 小项见 §3） |
-| **最终** | **暂缓验收**：修 F1-R1（区域归属不变量）并补测试后复审；通过后再建 `p0-data` tag、合并 I-D01～I-D07 到 `docs/03` |
+| **最终（初审）** | **暂缓验收**：修 F1-R1（区域归属不变量）并补测试后复审；通过后再建 `p0-data` tag、合并 I-D01～I-D07 到 `docs/03` |
+| **复审（2026-12-30）** | **F1-R1 通过；仍暂缓验收**：残留 F1-R2（`create_settlement` 失败原子性，见 §7）；修复并补测试后通过 |
 
 ## 2. 阻塞发现：F1-R1 区域归属不变量未在所有入口/读档强制
 
@@ -102,3 +103,49 @@
 - [ ] `.uid` 策略处理（跟踪或忽略）；`docs/08` 更新（§3 措辞、I-D06、测试数、`.uid`、已知限制补 `assign_person` 家/房）。
 - [ ] Lead 复审通过后：创建 `p0-data` tag；I-D01～I-D07 并入 `docs/03`；通知 P1/P2。  
 - **本次结论**：**暂缓验收**；不创建 `p0-data` tag；P1 可继续做不依赖 F1/E1 的区域（H1/H2/C1/C2），E2/D2/F1 接入等修复复审通过。
+
+## 7. 复审记录（2026-12-30）
+
+### 7.1 审核范围与验证
+
+- 复审对象：`p0/data` `69cb1d0`（`p0d-f1r1-fix`）+ 报告 v1.1 提交 `8c75b8f`；对照本文件初审意见与 [docs/08 §3/§9/§12](08-p0-data-report.md)。
+- 修复提交范围：`ba3ce6c..HEAD`（`69cb1d0` + `8c75b8f`）仅改 `scripts/sim/faction.gd`、`scripts/sim/save.gd`、`tests/test_faction.gd`、4 个 `.uid`、`docs/08`、`docs/README.md`、根 `README.md`；`scripts/main.gd`、旧测试、`docs/00`–`docs/06`、`docs/03`、素材/场景/工具/预览均未改；`git diff --check` 通过；工作树干净。
+- 测试（Lead 复跑，2026-12-30，`APPDATA=D:\creative\tmp\godot_appdata`）：`test_sim` 206/0、`test_core` 131/0、`test_world` 97/0、`test_faction` **130/0**、`test_data` 63/0、`test_ui` 126/0 = **753/0**。新增 20 项断言在 `tests/test_faction.gd` `_test_region_ownership_invariants`。
+- `.uid`：`faction.gd`、`race.gd`、`test_faction.gd`、`test_data.gd` 的 `.uid` 已随 `69cb1d0` 跟踪，工作树无未跟踪 `.uid`；符合 P0-Core/P0-World 策略。
+
+### 7.2 F1-R1 修复核验：**通过**
+
+- `create_faction({"region_ids": ...})`：
+  - 无主且无聚落区域 → 归属新势力；
+  - 已属他势力/区域上存在聚落/含无效区域/混合冲突 → 整体失败，不创建势力、不推进 `next_faction_id`、不部分写入；
+  - 代码：`faction.gd` 共享 `_settlement_in_region()`/`_check_region_claim()` + `create_faction` 额外 `region_owner` 检查。
+- `set_faction_region(..., owned=false)`：区域仍有本势力聚落时拒绝；迁移聚落后可放弃；与 `set_settlement_region`/`create_settlement` 语义一致。
+- v3 读档：`save.gd` 新增交叉校验——同区域多势力声明、同势力 `region_ids` 重复、聚落区域无主/属他势力、区域存在他势力聚落 → 拒绝且不污染当前状态；合法状态 round-trip 通过，v1/v2 兼容保持。
+- Lead 探针复核：重复区域 v3 存档 `load_from_save_dict` 现返回 `ok=false`，原因含“多个势力声明了同一区域”/“聚落区域归属不一致”；F1-R1-a/b 探针均被拒绝且状态不变。
+
+### 7.3 残留问题 F1-R2（阻塞验收，范围窄）：`create_settlement` 失败后仍抢占无主区域
+
+- 位置：`scripts/sim/faction.gd` `create_settlement()`：在 `for key in ["wood","stone","iron"]` 的负库存校验**之前**，对无主 `region_id` 调用了 `set_faction_region(sim, fid, region_id, true)`。
+- 复现（Lead 探针，`configure_big_world(population=0)`；势力 A id=2；区域 3 原无主）：
+  ```
+  create_settlement({"faction_id": 2, "region_id": 3, "wood": -1})
+  → ok=false, reason="wood 库存不能为负数。"
+  → 但 region_owner(3)=2，faction(2).region_ids=[3]；聚落未创建。
+  ```
+- 影响：**API 返回失败却留下区域归属副作用**；违反“失败不污染”的 API 一致性。它没有破坏“同一区域只属一个势力/聚落区域有主”不变量（区域可属于尚无聚落的势力），因此严重度低于 F1-R1，但仍不应带入 `p0-data` 验收；现有负库存测试只用默认 `region_id=-1`，未覆盖。
+- 修复要求：
+  1. 把 `wood/stone/iron` 等所有可能失败的校验移到区域归属/创建动作**之前**；或任何 claim/写入后失败时回滚；确保失败后 `region_owner`、`faction.region_ids`、`next_settlement_id`、`settlements` 均不变化。
+  2. `tests/test_faction.gd` 增加负例：无主区域 + 负库存（或其它失败项）→ 返回失败且区域无主/势力区域列表不变/无新聚落。
+  3. 更新 `docs/08` §7/§9/§12 的测试数与“失败不污染”表述；复跑 206+131+97+130+63+126（及新增后总数）；报告更新；提交后交复审。
+  4. 复审通过后：创建 `p0-data` tag；I-D01～I-D07 并入 `docs/03` addendum；通知 P1/P2。
+
+### 7.4 其他复审意见
+
+- `assign_person_to_settlement` 不迁移 `home_id`/房屋、`Faction.culture="human"` 占位、多势力运行时 tick 未实现、`compute_stats` 世界视角等，P0-Data 已在报告 §3/§10/§11 披露；作为 P1/P2 已知限制接受，不阻塞。
+- 黄金轨迹仍未复现（P0-Core 遗留风险），与 P0-Data 无关。
+- I-D01～I-D05、I-D07：初审原则通过，复审无新问题，**保留通过意见**；I-D06 的 F1-R1 部分修复通过，待 F1-R2 这小修后与其余 I 项统一并入 `docs/03`。
+- 未发现新的范围/契约/兼容问题；`main.gd` 零改动、旧测试未改、753/0 与基准结论可信。
+
+### 7.5 复审结论
+
+**F1-R1 修复通过；整体仍暂缓验收，仅剩 F1-R2。** 不创建 `p0-data` tag；P1 可继续做不依赖 F1/E1 的 H1/H2/C1/C2；E2/D2/F1 接入待 F1-R2 修复并复审通过。修复量很小（调整 `create_settlement` 校验顺序 + 1–2 项断言 + 报告同步），建议尽快小修后关闭。

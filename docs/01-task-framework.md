@@ -115,7 +115,7 @@
 | --- | --- | --- | --- |
 | **P0-Core**（第一个实现会话） | A0、A1、A2、A3、A4、I1 | **已完成并通过 Lead 验收**（`p0/core`、tag `p0-core` = `bee3c52`） | [任务文档](02-p0-core-brief.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [交接报告](04-p0-core-report.md) |
 | **P0-World** | A5、A6、B1、B3、I2 | **已完成并通过 Lead 验收**（`p0/world`、tag `p0-world` = `8867bdb`；接口见 docs/03 §13） | [P0-World 任务文档](05-p0-world-brief.md) ｜ [交接报告](06-p0-world-report.md) |
-| **P0-Data** | F1、E1 | **实现完成，Lead 审核暂缓**：F1-R1 区域归属不变量待修；修完复审后建 `p0-data` tag | [任务文档](07-p0-data-brief.md) ｜ [交接报告](08-p0-data-report.md) ｜ [Lead 审核意见](09-p0-data-review.md) |
+| **P0-Data** | F1、E1 | **复审：F1-R1 通过；残留 F1-R2（`create_settlement` 失败原子性）待修，暂缓验收**；修完复审后建 `p0-data` tag | [任务文档](07-p0-data-brief.md) ｜ [交接报告](08-p0-data-report.md) ｜ [Lead 审核意见](09-p0-data-review.md) |
 
 ### 5.2 下一步（P1：生态 + 个体循环垂直切片）— 15 项
 
@@ -193,7 +193,7 @@ A0 版本控制
 
 1. 评审并定稿 `00-design-outline.md` 与本文档；
 2. **P0-Core 与 P0-World 均已完成并通过 Lead 验收**（分别见 [04 报告](04-p0-core-report.md)、[06 报告](06-p0-world-report.md)；tag `p0-core`、`p0-world`）；P0 接口契约（含 §13）已冻结；
-3. **P0-Data 已实现（分支 `p0/data`，733/0 通过），Lead 审核暂缓**：按 [审核意见](09-p0-data-review.md) 修 F1-R1 区域归属不变量后复审；通过后创建 `p0-data` tag、合并 I-D01～I-D07；
+3. **P0-Data 复审：F1-R1 通过、F1-R2 待修**（`create_settlement` 先抢占无主区域再因负库存失败；753/0 通过）；按 [审核意见](09-p0-data-review.md) §7.3 调整校验顺序并补测试后复审；通过后创建 `p0-data` tag、合并 I-D01～I-D07；
 4. **P1** 可并行做不依赖 F1/E1 的 H1/H2/C1/C2；E2/D2/F1 接入等 P0-Data 复审；建议先做 H1/H2 让 6 区世界可读，同时做 C1/C2 小原型并复测 I2 预算；P1 与 P0-Data 并行时由 Lead 限定写入范围；
 5. 每个阶段结束做验收与报告；黄金轨迹暂不复现，按 206+131+126+97 回归 + 新测试作为当前基线（是否由 P0-Core 重跑由 Lead 决定）。
 
