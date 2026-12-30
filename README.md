@@ -15,7 +15,7 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1-Eco（B2/C1–C4）通过 R2-Eco（Eco 层通过；docs/17 冻结）**；**P1-Pop（D1–D3/E2）通过 R2-Pop 必要审核（Pop 层通过；`p1/pop`，`acac4d6` + `8f74108` + `78c247f` + `132ac2f`；P0 760 + Eco 154 + Pop 129 = 1043/0；探针 28/28；2 年 5Hz 3 势力长跑 96/0、年末 496；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](docs/22-p1-pop-review.md)）**；**P1-Observer H1/H2 大世界 UI 已通过 R1 审核**（2026-12-30；入口/镜头/缩放/小地图/区域切换/基础地图模式，见 [R1 审核记录](docs/16-p1-observer-review.md) 与下文「P1-Observer H1/H2 大世界 UI」）；**`p1-lead` 已将 `p1/pop`（含 Eco）与 `p1/observer` 合入集成分支 `p1/integration`，完成契约整合（docs/25）、I3 迁移与合并回归/基准（docs/24），并通过集成交付审核（PASS，[docs/26](docs/26-p1-lead-review.md)：独立复跑 1226/0、探针 43/43、全部基准通过；按用户要求本轮未复跑 2 年长跑）**；6 区大地图 UI 可见，但 **H1/H2 入口尚未启用 Eco+Pop、H2 生态/种族/职业模式与 H3/A7/J1 待 `p1-observer`**，势力 AI/外交/种族行为/生态/个体循环仍只在数据与模拟层推进；默认仍为 legacy 48×30 v1。R2 综合/R3 未完成，`p1` tag 未创建。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1-Eco（B2/C1–C4）通过 R2-Eco（Eco 层通过；docs/17 冻结）**；**P1-Pop（D1–D3/E2）通过 R2-Pop 必要审核（Pop 层通过；`p1/pop`，`acac4d6` + `8f74108` + `78c247f` + `132ac2f`；P0 760 + Eco 154 + Pop 129 = 1043/0；探针 28/28；2 年 5Hz 3 势力长跑 96/0、年末 496；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](docs/22-p1-pop-review.md)）**；**P1-Observer H1/H2 大世界 UI 已通过 R1 审核**（2026-12-30；入口/镜头/缩放/小地图/区域切换/基础地图模式，见 [R1 审核记录](docs/16-p1-observer-review.md) 与下文「P1-Observer H1/H2 大世界 UI」）；**`p1-lead` 已将 `p1/pop`（含 Eco）与 `p1/observer` 合入集成分支 `p1/integration`，完成契约整合（docs/25）、I3 迁移与合并回归/基准（docs/24），并通过集成交付审核（PASS，[docs/26](docs/26-p1-lead-review.md)：独立复跑 1226/0、探针 43/43、全部基准通过；按用户要求本轮未复跑 2 年长跑）**；**P1-Observer 第二轮已交付：入口启用 Eco+Pop、H2 生态/种族/职业/家庭模式、H3 观察台/因果链/区域面板、A7 调试工具、J1 最小资产**（待 R2 综合/R3 审核，见下文与 [docs/27](docs/27-p1-observer-report-v2.md)）；三族/生态/个体/职业/家庭已可在默认入口大世界中观察，P2 势力 AI/外交/战争/科技/事件/编年史仍未实现；默认仍为 legacy 48×30 v1。R2 综合/R3 未完成，`p1` tag 未创建。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
@@ -592,23 +592,26 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 
 覆盖 F1 默认映射/全局转发/多势力与多聚落（1/3/20）/区域领土与 F1-R1 区域归属不变量（创建/放弃/迁移/读档交叉校验）/F1-R2 `create_settlement` 失败原子性（负库存失败不抢占无主区域、next_id/聚落数不变）/500 人夹具映射/存档 v3 与 v1/v2 兼容；E1 `data/races.json` 三族数据/校验/多族成员/无行为。接口补充与交接见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md)。
 
-### P1-Observer H1/H2 大世界 UI（窗口模式）
+### P1-Observer 大世界 UI（入口 Eco+Pop、H1/H2/H3/A7/J1，窗口模式）
 
-入口：顶栏 `大世界` 按钮（也可按 `F2`；`-- --big` 启动参数可直接进入大世界）。默认仍是 legacy 48×30；进入大世界会通过 `sim.configure_big_world({seed: 20261229, population: 500, population_hz: 5, ecology_hz: 1})` 生成 6 区/144×60/500 人，顶栏按钮变为 `小世界`，点击即可切回 legacy。
+入口：顶栏 `大世界` 按钮（也可按 `F2`；`-- --big` 启动参数可直接进入）。**默认仍是 legacy 48×30（6 系统 / v1 / 无 Eco/Pop）**。进入大世界显式启用 Eco+Pop：`sim.configure_big_world({"seed": 20261229, "population": 500, "population_hz": 5.0, "ecology": true, "ecology_hz": 1.0, "population_systems": true, "population_systems_hz": 1.0, "polities": 1, "auto_marry": true, "race_mix": {"human": 1.0, "fairy": 1.0, "orc": 1.0}})` → 6 区 / 144×60 / 500 人 / 12 系统 / v4；三族混合（约 167/167/166），单聚落约 251 户。顶栏 `小世界` 切回 legacy（清理 Eco/Pop）。
 
 - **镜头/缩放**：大世界下右键或中键拖动平移（拖动手感），滚轮以光标为锚点缩放（1/3× 整图 → 0.5× → 0.75× → 1× → 1.5× → 2×），方向键/WASD 平移，`+`/`-` 缩放，`Home` 回整图；镜头始终被世界边界钳制。
-- **区域切换**：底部 6 个区域按钮或 `F1`–`F6` 切到对应区域（1× 恰好显示一个 48×30 区域）并高亮；区域标签显示区域名与当前人口；点击小地图跳转到对应位置并选中所在区域。
-- **小地图**：画布右下角显示全图地形 + 房屋/建筑 + 区域边界 + 当前视口框 + 选中区域；点击跳转。
-- **地图模式**：底部 `地形 / 资源 / 群系 / 人口 / 势力`（`G` 循环）。叠加层只读 `sim`：`biome_map/biome_at`、tile 的 `berries/wood_left/ore`、`persons` 位置、F1 `region_owner/faction`；图例在画布左下。分析模式下建筑/居民淡化（人口模式保留居民原色），切换模式不改变模拟；镜头/缩放/模式/选中区域均为 UI 状态，不写入 `sim`/存档。未接入的生态/职业模式由 `scripts/ui/observer_ui.gd` 的 `register_mode()` 留给 Eco/Pop 扩展。
-- **兼容**：`main.gd` 的绘制/输入改用 `sim.cols/rows`；世界层绘制放进裁剪子节点，大世界在 1×/2× 下不会溢出地图卡片；整图视角（<0.6×）启用 LOD 跳过逐格动态细节以保证帧率；legacy 画面/交互保持（除新增顶栏入口按钮）。
+- **区域切换/小地图**：底部 6 个区域按钮或 `F1`–`F6` 切到对应区域（1× 恰好显示一个 48×30 区域）并高亮；区域标签显示区域名与当前人口；小地图（画布右下）显示全图地形 + 房屋/建筑 + 区域边界 + 当前视口框 + 选中区域，点击跳转并选中所在区域。
+- **H2 地图模式（15 个）**：底栏 `◀ 当前模式 ▾ ▶`（点名称打开选择面板，`G` 循环）。内置 地形/资源/群系/人口/势力；深化 生态·阶段/水分/土壤/肥力/承载/鱼群/羊群（`sim.ecology_map_data(kind)`，1s TTL 缓存；阶段用 `ECOLOGY_STAGE_ORDER`；鱼/羊是区域级数值按格复制）与 种族/职业/家庭·户（`sim.persons` 派生的种族色/9 职业色/户数梯度）。图例在画布左下；分析模式建筑/居民淡化（人口/种族/家庭模式保留居民，职业模式淡化）；全部只读、模式状态不入档。
+- **H3 观察台**（大世界默认打开；底栏 `观察台 H` 或 `H` 开关）：右侧抽屉 4 页——**个体**（种族/性别/日龄/阶段、生命/饥饿/精力/体温/庇护、岗位/工作阶段/效率/目标/停工原因/技能、配偶/父母/子女/户/房、生命史新→旧）、**区域**（土壤/水分/肥力/退化/植被/水位、人口/承载/压力、鱼/羊、累计采集、5 资源账本+残差、本区聚落库存按成员归属）、**人口**（人口/上限/户/阶段、三族差异、食物安全拆解、9 岗位在岗/目标/空缺、停工原因、聚落库存）、**因果**（只读推断提示：食物不足←来源拆解、退化/承载/偏干/季节、生产受阻；Eco+Pop 事件流新→旧）。全部读取 `population_*` / `ecology_*` 冻结只读门面，不写 sim/save。
+- **A7 调试工具**（`F9` 或底栏 `调试 F9`）：暂停/1×/2×/4×/8×、单步 1/30s/1s/10s、12 调度系统列表（id/hz/order/ticks）、seed/sim_time、4 条曲线（人口/平均饥饿/浆果总量/生态食物；0.5s 采样，UI 内存）、最近 Eco+Pop 事件、只读状态导出 JSON 到 `user://observer_debug/`（提示路径/字节/版本；不改 sim、不写游戏存档）。
+- **J1 最小资产**（`assets/j1/**`，Aseprite 管线，见 `assets/j1/README.md`）：三族 12×16 小人（地图居民与 H3 头像）、6 群系 20×20 贴花（烘焙进大世界地形底图；legacy 的 `biome_map` 为空不叠加）、鱼/羊图标（区域级数量的示意位置，非个体坐标）、9 职业 12×12 徽记（大世界区域视角户主门廊工作点的“可见工坊”标记）。缺省回退旧绘制、不崩溃；不改 v1 既有资产/预览。
+- **兼容**：`main.gd` 的绘制/输入用 `sim.cols/rows`；世界层在裁剪子节点内；整图视角（<0.6×）LOD 跳过逐格动态细节；legacy 48×30 画面/交互保持（仅多顶栏入口按钮；F9 调试在 legacy 也可用）。
 
 ```powershell
 $env:APPDATA='D:\creative\tmp\godot_appdata'
-& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_ui_big.gd' --quit-after 30000
-& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_ui.gd' --quit-after 90000 -- --frames=180 --seed=20261229
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_ui_big.gd' --quit-after 40000
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_ui_observer2.gd' --quit-after 60000
+& 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_ui.gd' --quit-after 120000 -- --frames=180 --seed=20261229
 ```
 
-`test_ui_big` 当前 **51 项全部通过**（真实鼠标/滚轮/右键拖动/键盘事件；截图 `captures/big-*.png`）；`test_ui` 保持 **126 项全部通过**；合并后 P0 760/0 + Eco 154/0 + Pop 129/0 + `test_ui_big` 51/0 = **1094/0**（合并回归与基准见 [docs/24](docs/24-p1-lead-report.md)）。报告与证据见 [docs/15-p1-observer-report.md](docs/15-p1-observer-report.md)；**R1 审核记录/独立复跑见 [docs/16-p1-observer-review.md](docs/16-p1-observer-review.md)**（2026-12-30 通过）。**注意**：当前 H1/H2 入口只生成 P0 大世界（不启用 Eco/Pop）；入口启用 Eco+Pop、H2 深化、H3/A7/J1 交回 `p1-observer`。
+`test_ui_big` 当前 **55 项全部通过**（真实鼠标/滚轮/右键拖动/键盘事件；截图 `captures/big-*.png`）；新增 `test_ui_observer2` **57 项全部通过**（入口 Eco+Pop、H2 深化、H3、A7、J1、只读/不入档；截图 `captures/p1-*.png`）；`test_ui` 保持 **126 项全部通过**。合计：P0 760 + Eco 154 + Pop 129 + I3 132 + 55 + 57 = **1287/0**。报告见 [docs/15](docs/15-p1-observer-report.md)（R1）与 [docs/27](docs/27-p1-observer-report-v2.md)（H2 深化/H3/A7/J1/入口）；R1 审核见 [docs/16](docs/16-p1-observer-review.md)。
 
 ### P1-Pop 新增测试/基准（headless；需在显式 `population_systems=true` 下运行）
 
@@ -619,7 +622,7 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/longrun_population.gd' -- --days=200 --population=500 --seed=20261229 --hz=5 --polities=3 --report=25
 ```
 
-`test_population` 最近结果 **129/0**（约 48s）；合并后 P0 760/0 + Eco 154/0 + Pop 129/0 + Observer `test_ui_big` 51/0 = **1094/0**，加 I3 `test_legacy_migration` 132/0 = **1226/0**（详见 [docs/21](docs/21-p1-pop-report.md)、[docs/24](docs/24-p1-lead-report.md)）。`bench_population` 500 人/6 区/5Hz + Pop 1Hz + Eco 1Hz：1 势力 mean 2.7082ms、3 势力 mean 2.4885ms（PASS ≤8ms）；合并后复测（1 势力 2.7785ms / 3 势力 2.7445ms，PASS）与 `bench_world`/`bench_ecology`/`bench_ui`/2 年长跑见 [docs/24](docs/24-p1-lead-report.md) §8/§9。大世界/Pop 仍无玩家 UI（H1/H2 入口默认只生成 P0 大世界，尚未启用 Eco+Pop；启用后 UI 60 FPS/H3 交回 `p1-observer`）；启用方式与观测 API 见 [docs/20](docs/20-p1-pop-interface-addendum.md)（需显式 `configure_big_world({"population_systems":true,...})` 或 `sim.enable_population()`；启用 Pop 会自动启用 Eco）。**R2-Pop 通过（[docs/22](docs/22-p1-pop-review.md)）；P1-Pop 已合入 `p1/integration`（合并 `77ce3a9`、I3 `d99a691`）；R2 综合/R3 未完成，不创建 `p1` tag、不合并 main。**
+`test_population` 最近结果 **129/0**（约 48s）；合并后 P0 760/0 + Eco 154/0 + Pop 129/0 + Observer `test_ui_big` 51/0 = **1094/0**，加 I3 `test_legacy_migration` 132/0 = **1226/0**（详见 [docs/21](docs/21-p1-pop-report.md)、[docs/24](docs/24-p1-lead-report.md)）。`bench_population` 500 人/6 区/5Hz + Pop 1Hz + Eco 1Hz：1 势力 mean 2.7082ms、3 势力 mean 2.4885ms（PASS ≤8ms）；合并后复测（1 势力 2.7785ms / 3 势力 2.7445ms，PASS）与 `bench_world`/`bench_ecology`/`bench_ui`/2 年长跑见 [docs/24](docs/24-p1-lead-report.md) §8/§9。大世界入口现已启用 Eco+Pop 并提供 H3 观察台（见上文 P1-Observer 第二轮与 [docs/27](docs/27-p1-observer-report-v2.md)）；启用方式与观测 API 见 [docs/20](docs/20-p1-pop-interface-addendum.md)（需显式 `configure_big_world({"population_systems":true,...})` 或 `sim.enable_population()`；启用 Pop 会自动启用 Eco）。**R2-Pop 通过（[docs/22](docs/22-p1-pop-review.md)）；P1-Pop 已合入 `p1/integration`（合并 `77ce3a9`、I3 `d99a691`）；R2 综合/R3 未完成，不创建 `p1` tag、不合并 main。**
 
 ### P1-I3 旧档迁移/兼容（headless；显式迁移 API）
 
@@ -637,6 +640,8 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 > 说明：最初逐帧重绘 1440 个地块时帧率明显偏低，因此改成“基底地形纹理缓存 + 轻量动态叠加层”；建筑改用图集纹理帧后每帧 draw call 更少。水波、浆果、居民、建筑帧、山地矿点、夜景、科技树和所有 UI 仍然是逐帧即时绘制的。
 
 P1-Observer H1/H2 后（`tests/bench_ui.gd`，1440×900、关闭 VSync、RTX 4060 Laptop、Godot 4.7.2 `gl_compatibility`）：legacy 7.2–7.9 ms/帧；大世界 6 区/500 人：整图（1/3×）10.1 ms（约 99 FPS），区域 1× 8.3 ms（约 120 FPS），1.5× 7.4 ms，资源/人口/群系地图模式 8.4–8.6 ms，运行中区域视角 8.7 ms（约 115 FPS）。详细场景、p95/max 与复现命令见 [docs/15-p1-observer-report.md](docs/15-p1-observer-report.md) §7。
+
+P1-Observer 第二轮（入口启用 Eco+Pop，H3 默认打开；`tests/bench_ui.gd` 同一环境）：legacy 7.0–7.8 ms/帧；大世界整图 8.8 ms（约 113 FPS），整图运行中（1× sim）9.4 ms（约 107 FPS，p95 11.2 ms），区域 1× 5.8 ms（约 173 FPS），1.5× 4.5 ms，地图模式（资源/人口/群系/生态阶段/种族/职业）5.7–6.1 ms，运行中区域视角 6.2 ms（约 160 FPS，p95 7.2 ms）。4 次生态/人口 tick 与 H3 刷新尖峰使 max 达 25–58 ms（p95 仍 <12 ms）；详见 [docs/27-p1-observer-report-v2.md](docs/27-p1-observer-report-v2.md)。
 
 ### 重新生成预览图（开发用）
 

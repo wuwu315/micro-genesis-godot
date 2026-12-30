@@ -1,7 +1,7 @@
 # 文档索引
 
 > 这里保存 **v2 大世界规划**的设计与任务文档；**当前可玩的 v1** 说明见 [项目 README](../README.md)。  
-> 文档状态：v0.21（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 通过（docs/22；docs/20 冻结；E-R2-2/E-R2-6 关闭）**；**P1-Observer H1/H2 通过 R1**（`p1-observer-r1`；docs/15/16）；**P1-Lead 集成交付审核通过（PASS，docs/26）**：`p1/integration`（合并 `77ce3a9`、I3 `d99a691`）——独立复跑 **1226/0**、独立探针 **43/43**、`bench_population` 1/3 势力、`bench_ecology`、`bench_world`、`bench_ui`（最低 79.2 FPS）全部通过；**按用户要求本轮未复跑 2 年长跑**；I3 默认不迁移/不自动启 Eco+Pop、v4 不改写、坏档不污染经独立复核）；待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1，随后 R2 综合/R3；`p1` tag 未创建）。
+> 文档状态：v0.22（2026-12-31：**P1-Observer 第二轮已交付**：入口启用 Eco+Pop、H2 生态/种族/职业/家庭模式、H3 观察台/因果链/区域面板、A7 调试工具、J1 最小资产；自测 **1287/0**（P0 760 + Eco 154 + Pop 129 + I3 132 + UI big 55 + UI observer2 57），报告 [docs/27](27-p1-observer-report-v2.md)，待 R2 综合/R3。**2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 通过（docs/22；docs/20 冻结；E-R2-2/E-R2-6 关闭）**；**P1-Observer H1/H2 通过 R1**（`p1-observer-r1`；docs/15/16）；**P1-Lead 集成交付审核通过（PASS，docs/26）**：`p1/integration`（合并 `77ce3a9`、I3 `d99a691`）——独立复跑 **1226/0**、独立探针 **43/43**、`bench_population` 1/3 势力、`bench_ecology`、`bench_world`、`bench_ui`（最低 79.2 FPS）全部通过；**按用户要求本轮未复跑 2 年长跑**；I3 默认不迁移/不自动启 Eco+Pop、v4 不改写、坏档不污染经独立复核）；待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1，随后 R2 综合/R3；`p1` tag 未创建）。
 
 ## 阅读顺序
 
@@ -31,6 +31,7 @@
 24. [P1-Lead 集成报告（P1-Integration）](24-p1-lead-report.md) —— 分支/合并提交 `77ce3a9`（父 `3ac330c`+`01cbaf0`）/冲突解决、共享 hook 核对、docs/25 契约整合、I3 迁移 API/测试（`test_legacy_migration` 132/0）、合并回归 1094/0→最终 1226/0、基准与 2 年长跑证据、遗留限制、交回 `p1-observer` 与 R2 综合清单；不创建 `p1` tag。
 25. [P1 接口契约整合总览（P1 Total Interface Contract / Handoff Index）](25-p1-interface-contract.md) —— docs/17（Eco 冻结）+ docs/20（Pop 冻结）+ docs/16（Observer R1）+ docs/03 §14 的整合/索引（不改冻结条款）；E-R2-5 定稿、I3 定稿、共享 hook/版本策略、docs/22 §4 决定、历史表述 errata、H2/H3 只读速查与交接索引；集成交付 v1.0（非冻结契约）。
 26. [P1-Lead 集成交付审核记录（p1/integration / I3 / 契约交接）](26-p1-lead-review.md) —— **通过（PASS）**：提交图/保护路径、独立复跑 1226/0、探针 43/43、Pop/P0/Eco 基准与 UI 基准（最低 79.2 FPS）、I3 策略与失败原子性；三项 Minor 文档勘误（不阻塞）；**按用户要求未复跑 2 年长跑**；下一步交回 `p1-observer`。
+27. [P1-Observer 工作报告 v2（入口 Eco+Pop / H2 深化 / H3 观察台 / A7 调试 / J1 最小资产）](27-p1-observer-report-v2.md) —— 实现/接口/只读保证/测试 1287/0/截图/性能（Eco+Pop 入口下 UI 60 FPS）/范围审查/交接；**待 R2 综合与 R3 最终验收**。
 
 ## 一页速览
 
@@ -39,7 +40,7 @@
 - **外交**：从“特殊资源急需 + 距离 + 战力差”出发，叠加历史/文化/边界，动态、可解释；方向是贸易/同盟/战争/吞并，细节在 P2。
 - **第一优先**：生态循环 + 个体循环。
 - **当前阶段**：P0 地基 13 项（现在）→ P1 垂直切片 15 项（下一步，含最小动物/鱼/牲畜）→ P2/P3 17 项（后续）。
-- **现在最该做的**：`p1-lead` 集成交付**审核通过（PASS，[docs/26](26-p1-lead-review.md)）**，`p1/integration`（合并 `77ce3a9` + I3 `d99a691`；独立复跑 1226/0、探针 43/43、全部基准通过；本轮未复跑 2 年长跑）已就绪；下一步交回 **`p1-observer`** 完成入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链与 A7/J1；再做 **R2 综合**（合并后全量回归、500 人基准、启用 Eco+Pop 的 UI 60 FPS、5Hz 2 年长跑复测）→ **R3 最终验收**（`p1` tag、P2 放行）。交接见 [docs/24 §12](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)。
+- **现在最该做的**：`p1-lead` 集成交付**审核通过（PASS，[docs/26](26-p1-lead-review.md)）**，`p1/integration`（合并 `77ce3a9` + I3 `d99a691`；独立复跑 1226/0、探针 43/43、全部基准通过；本轮未复跑 2 年长跑）已就绪；**P1-Observer 第二轮已完成**（入口启用 Eco+Pop、H2 生态/种族/职业/家庭模式、H3 观察台/因果链/区域面板、A7 调试工具、J1 最小资产；报告 [docs/27](27-p1-observer-report-v2.md)，自测 1287/0，待 R2 综合）；下一步 **R2 综合**（合并后全量回归、500 人基准、启用 Eco+Pop 的 UI 60 FPS、5Hz 2 年长跑复测）→ **R3 最终验收**（`p1` tag、P2 放行）。交接见 [docs/24 §12](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)。
 - **P0-Core 现状（2026-12-29）**：已通过 Lead 评审/验收（分支 `p0/core`、tag `p0-core`；`main.gd` 零改动；v1 206+126 保持；`test_core` 131 通过；黄金轨迹逐字节一致）；接口契约 v0.2 已冻结，P0-World 补充见 §13。
 - **P0-World 边界**：默认保留 legacy 48×30 v1；新增 6 区/144×60 大世界模式；500 个个体全部真实模拟（不聚合、非渲染区仍 tick）；优先降生态 tick/地图细节，不降个体存在性；不实现 P1/P2 玩法/UI/资产。
 - **P0-World 现状（2026-12-29）**：**已通过 Lead 验收**；`p0/world`，tag `p0-world`/`p0w-m1…m5`；`test_world` **97/0**，`test_sim` **206/0**、`test_core` **131/0**、`test_ui` **126/0**；500 人/6 区/144×60 基准：默认 5Hz 个体 60s 均值 **1.43ms**、p95 **5.44ms**，900s 长跑均值 **2.54ms**、p95 **6.08ms** 且 500 人全部存活；30Hz 个体 60s 均值 **4.20ms**、p95 **7.53ms**（最坏 storehouse 选址/长跑寻路峰值 68–282ms，P1 复测时优化）。§9 接口补充已并入 docs/03 §13（默认 5Hz、一人一房夹具、大世界局部选址均已批准）。
