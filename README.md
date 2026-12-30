@@ -15,7 +15,7 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core 与 P0-World 均已通过 Lead 验收**（`p0-core` / `p0-world` tag）；**P0-Data（F1 势力/聚落模型、E1 三族数据）复审：F1-R1 已通过，残留 F1-R2（`create_settlement` 失败原子性）待修，暂缓验收**（分支 `p0/data`；见 [交接报告](docs/08-p0-data-report.md) 与 [审核意见](docs/09-p0-data-review.md)）；**6 区大世界/势力/种族目前只存在于数据与模拟层（无画面表现）**，玩家看到的仍是 legacy 48×30 v1；P1 可并行做不依赖 F1/E1 的 H1/H2/C1/C2。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表当前 v1 已实现**；当前可玩内容以本 README 与测试为准。**P0-Core 与 P0-World 均已通过 Lead 验收**（`p0-core` / `p0-world` tag）；**P0-Data（F1 势力/聚落模型、E1 三族数据）复审：F1-R1 通过；F1-R2（`create_settlement` 失败原子性）已修复并补测（760/0），待 Lead 复审**（分支 `p0/data`；见 [交接报告](docs/08-p0-data-report.md) 与 [审核意见](docs/09-p0-data-review.md)）；**6 区大世界/势力/种族目前只存在于数据与模拟层（无画面表现）**，玩家看到的仍是 legacy 48×30 v1；P1 可并行做不依赖 F1/E1 的 H1/H2/C1/C2。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
 - [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
@@ -25,8 +25,8 @@
 - [P0-World 任务文档](docs/05-p0-world-brief.md)：第二个实现会话的工作须知、必要文件、工作范围/目标（A5/A6/B1/B3/I2：6 区/144×60、500 全图个体、空间索引/层级寻路、群系/资源数据、性能预算）。
 - [P0-World 交接报告 v1.1](docs/06-p0-world-report.md)：世界层接口补充、全图个体证据、性能基准、存档扩展与 P1/P0-Data 交接；已通过 Lead 验收。
 - [P0-Data 任务文档](docs/07-p0-data-brief.md)：第三个实现会话（F1 势力/聚落状态模型、E1 三族数据定义）：工作须知、必要文件、范围/目标、验收与检查点。
-- [P0-Data 交接报告 v1.1（待 F1-R2 修复后复审）](docs/08-p0-data-report.md)：势力/聚落/种族数据、全局状态兼容、存档 v3、F1-R1 区域归属不变量修复、接口补充 I-D01～I-D07 与 P1/P2 交接。
-- [P0-Data Lead 审核意见 v1.1（含复审）](docs/09-p0-data-review.md)：F1-R1 通过；F1-R2（`create_settlement` 失败后仍抢占区域）待修；仍暂缓验收；I-D01～I-D05/I-D07 原则通过、I-D06 待 F1-R2 后统一生效。
+- [P0-Data 交接报告 v1.2（待复审）](docs/08-p0-data-report.md)：势力/聚落/种族数据、全局状态兼容、存档 v3、F1-R1 区域归属不变量与 F1-R2 创建聚落失败原子性修复、接口补充 I-D01～I-D07 与 P1/P2 交接。
+- [P0-Data Lead 审核意见 v1.1（含复审）](docs/09-p0-data-review.md)：F1-R1 通过；F1-R2（`create_settlement` 失败后仍抢占区域）待修；**P0-Data 已修复 F1-R2（`7bffd06`），待 Lead 复审**；I-D01～I-D05/I-D07 原则通过、I-D06 待 F1-R2 复审后统一生效。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
@@ -563,7 +563,7 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'   # DSH 沙箱下保证 user:// 存
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/bench_world.gd' -- --seconds=60 --population=500 --seed=20261229 --hz=5
 ```
 
-`test_world` 最近结果：**97 项全部通过**（约 10 秒）；旧完整基线为 **206 模拟 + 131 Core + 126 UI + 97 World = 560 项**。P0-Data 新增 `test_faction` **130 项**（110 + F1-R1 20）、`test_data` **63 项**，当前合计 **753 项**（命令与结果见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md) §7）。`bench_world` 的 500 人/6 区基准：默认 5Hz 个体 60s 均值 1.43ms、p95 5.44ms；900s 长跑均值 2.54ms、p95 6.08ms（最坏 storehouse 选址/寻路峰值 68–282ms，留待 P1 优化）。**大世界目前没有 UI 画面**：`main.gd` 仍绘制 legacy 48×30；6 区/144×60/500 人只通过 `sim.configure_big_world(...)`、`test_world` 与 `bench_world` 使用，大世界 UI 属 P1 H1/H2。详见 [docs/06-p0-world-report.md](docs/06-p0-world-report.md)。
+`test_world` 最近结果：**97 项全部通过**（约 10 秒）；旧完整基线为 **206 模拟 + 131 Core + 126 UI + 97 World = 560 项**。P0-Data 新增 `test_faction` **137 项**（110 + F1-R1 20 + F1-R2 7）、`test_data` **63 项**，当前合计 **760 项**（命令与结果见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md) §7）。`bench_world` 的 500 人/6 区基准：默认 5Hz 个体 60s 均值 1.43ms、p95 5.44ms；900s 长跑均值 2.54ms、p95 6.08ms（最坏 storehouse 选址/寻路峰值 68–282ms，留待 P1 优化）。**大世界目前没有 UI 画面**：`main.gd` 仍绘制 legacy 48×30；6 区/144×60/500 人只通过 `sim.configure_big_world(...)`、`test_world` 与 `bench_world` 使用，大世界 UI 属 P1 H1/H2。详见 [docs/06-p0-world-report.md](docs/06-p0-world-report.md)。
 
 ### P0-Data 新增测试（headless）
 
@@ -573,7 +573,7 @@ $env:APPDATA='D:\creative\tmp\godot_appdata'
 & 'D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path 'D:\creative\micro-genesis-godot' --script 'res://tests/test_data.gd'
 ```
 
-覆盖 F1 默认映射/全局转发/多势力与多聚落（1/3/20）/区域领土与 F1-R1 区域归属不变量（创建/放弃/迁移/读档交叉校验）/500 人夹具映射/存档 v3 与 v1/v2 兼容；E1 `data/races.json` 三族数据/校验/多族成员/无行为。接口补充与交接见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md)。
+覆盖 F1 默认映射/全局转发/多势力与多聚落（1/3/20）/区域领土与 F1-R1 区域归属不变量（创建/放弃/迁移/读档交叉校验）/F1-R2 `create_settlement` 失败原子性（负库存失败不抢占无主区域、next_id/聚落数不变）/500 人夹具映射/存档 v3 与 v1/v2 兼容；E1 `data/races.json` 三族数据/校验/多族成员/无行为。接口补充与交接见 [docs/08-p0-data-report.md](docs/08-p0-data-report.md)。
 
 ### 帧率
 
