@@ -143,10 +143,10 @@
 
 | 工作流 | 任务 | 分支/基线 | 执行包 |
 | --- | --- | --- | --- |
-| **P1-Observer** | H1、H2、H3、A7、J1 | `p1/observer`（从 `p0/data` HEAD，基线含 `p0-data`） | [Observer 工作文档](12-p1-observer-brief.md) |
-| **P1-Eco** | B2、C1、C2、C3、C4 | `p1/eco`（从 `p0/data` HEAD）；实现 `1014765` + E-R2-1 修复 `789f2b5` + 报告 `b7e94ae`；**R2-Eco E-R2-1 复审通过，Eco 层通过；docs/17 已冻结；E-R2-2 转 R2 综合（见 [docs/19 §7](19-p1-eco-review.md)）** | [Eco 工作文档](13-p1-eco-brief.md) ｜ [报告](18-p1-eco-report.md) |
-| **P1-Pop** | D1、D2、D3、E2 | `p1/pop`（从 `p1/eco` `2fcacec` 建）；实现 `acac4d6` + `8f74108` + `78c247f` + `132ac2f` + 报告 `1c6a66b`；**R2-Pop 必要审核通过（Pop 层通过；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](22-p1-pop-review.md)）**；待 `p1-lead` 合并 | [Eco 工作文档](13-p1-eco-brief.md) ｜ [Pop 工作文档](14-p1-pop-brief.md) ｜ [报告](21-p1-pop-report.md) |
-| **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支/审核会话；p1-lead 集成工作文档 [docs/23](23-p1-lead-brief.md)（可开始） | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) ｜ [P1-Lead 工作文档](23-p1-lead-brief.md) |
+| **P1-Observer** | H1、H2、H3、A7、J1 | `p1/observer`（从 `p0/data` HEAD，基线含 `p0-data`）；**H1/H2 已通过 R1（2026-12-30，tag `p1-observer-r1`；记录见 [docs/16](16-p1-observer-review.md)）**；**已合入 `p1/integration`**；H3/A7/J1 继续（交回 `p1-observer`） | [Observer 工作文档](12-p1-observer-brief.md) ｜ [报告](15-p1-observer-report.md) |
+| **P1-Eco** | B2、C1、C2、C3、C4 | `p1/eco`（从 `p0/data` HEAD）；实现 `1014765` + E-R2-1 修复 `789f2b5` + 报告 `b7e94ae`；**R2-Eco E-R2-1 复审通过，Eco 层通过；docs/17 已冻结；E-R2-2 转 R2 综合（见 [docs/19 §7](19-p1-eco-review.md)）**；已含在 `p1/pop` 并合入 `p1/integration` | [Eco 工作文档](13-p1-eco-brief.md) ｜ [报告](18-p1-eco-report.md) |
+| **P1-Pop** | D1、D2、D3、E2 | `p1/pop`（从 `p1/eco` `2fcacec` 建）；实现 `acac4d6` + `8f74108` + `78c247f` + `132ac2f` + 报告 `1c6a66b`；**R2-Pop 必要审核通过（Pop 层通过；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](22-p1-pop-review.md)）**；**已合入 `p1/integration`** | [Eco 工作文档](13-p1-eco-brief.md) ｜ [Pop 工作文档](14-p1-pop-brief.md) ｜ [报告](21-p1-pop-report.md) |
+| **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支 `p1/integration`（已合并 `p1/pop`+`p1/observer`）/审核会话；p1-lead 集成工作文档 [docs/23](23-p1-lead-brief.md)、报告 [docs/24](24-p1-lead-report.md)、契约 [docs/25](25-p1-interface-contract.md) | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) ｜ [P1-Lead 工作文档](23-p1-lead-brief.md) |
 
 ### 5.3 后续（P2/P3：势力循环、外交、内容与打磨）— 17 项
 
@@ -203,7 +203,7 @@ A0 版本控制
 1. 评审并定稿 `00-design-outline.md` 与本文档；
 2. **P0-Core 与 P0-World 均已完成并通过 Lead 验收**（分别见 [04 报告](04-p0-core-report.md)、[06 报告](06-p0-world-report.md)；tag `p0-core`、`p0-world`）；P0 接口契约（含 §13）已冻结；
 3. **P0-Data 已完成并通过审核会话 R0 验收**（`p0-data` tag；760/0；独立探针 29/29；基准 PASS；I-D01～I-D07 并入 `docs/03` §14；记录见 [审核意见 §9](09-p0-data-review.md)）；
-4. **P1 进行中 / 下一步 `p1-lead` 集成**：P1-Observer H1/H2 已在 `p1/observer` 通过 R1；**P1-Eco Eco 层通过（E-R2-1 关闭；docs/17 冻结）**；**P1-Pop R2-Pop 通过（Pop 层通过；docs/20 冻结；E-R2-2/E-R2-6 关闭；2 年 5Hz 长跑 96/0、年末 496）**；`p1-lead` 自 `p1/pop` 建集成分支合入 `p1/observer`、处理 I3 迁移；`p1-observer` 完成 H1/H2 入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链/A7/J1；再做 R2 综合（合并回归/500 人基准/UI 60 FPS/5Hz 2 年长跑复测）与 R3（`p1` tag、P2 放行）；
+4. **P1 进行中/进入综合**：P1-Observer H1/H2 已通过 R1（811/0；大世界可读）；**P1-Eco Eco 层通过（E-R2-1 关闭；docs/17 冻结）**；**P1-Pop R2-Pop 通过（Pop 层通过；docs/20 冻结；E-R2-2/E-R2-6 关闭；2 年 5Hz 长跑 96/0、年末 496）**；**`p1-lead` 已把 `p1/pop`（含 Eco）+`p1/observer` 合入 `p1/integration`，完成契约整合、I3 迁移与合并回归/基准（[docs/24](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)）**；下一步交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链/A7/J1；再做 R2 综合（合并回归/500 人基准/UI 60 FPS/5Hz 2 年长跑复测）与 R3（`p1` tag、P2 放行）；
 5. 每个阶段结束做验收与报告；黄金轨迹暂不复现，按当前 **760** 回归 + P1 新测试作为基线（是否由 P0-Core 重跑由 Lead 决定）。
 
 ## 7. 任务流转与验收规则

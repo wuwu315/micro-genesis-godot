@@ -1,10 +1,39 @@
 extends Control
+
+
+## 大世界裁剪容器：clip_contents 只作用于子节点，因此世界画在子节点里。
+class WorldClip extends Control:
+	pass
+
+
+class WorldPaint extends Control:
+	var main = null
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		if main != null:
+			main._draw_world_layer(self)
+
+
+class OverlayPaint extends Control:
+	var main = null
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		if main != null:
+			main._draw_overlay_layer(self)
 ## 微缩神明 · Godot 复刻版：界面、输入与渲染
 ##
 ## 使用 1440×900 的固定设计坐标（配合 project.godot 的 canvas_items + keep
 ## 拉伸模式），所有面板、按钮、地图和提示都由本脚本即时绘制。
 
 const Sim = preload("res://scripts/sim.gd")
+const Content = preload("res://scripts/sim/content_registry.gd")
+const ObserverUI = preload("res://scripts/ui/observer_ui.gd")
 
 # ------------------------------------------------------------
 # 布局（对应网页版的最终 1440×900 设计稿）
@@ -45,6 +74,7 @@ const SPEED_BTN_XS := [1021.0, 1063.0, 1101.0, 1139.0]
 const SPEED_BTN_WS := [42.0, 38.0, 38.0, 38.0]
 const SKIP_RECT := Rect2(1186.0, 86.8, 92.0, 34.0)
 const RESET_RECT := Rect2(1286.0, 86.8, 92.0, 34.0)
+const WORLD_BTN_RECT := Rect2(912.0, 87.0, 104.0, 32.0)
 
 const TOOL_LABELS := ["查看", "草地", "森林", "水域", "蓝图", "食物", "居民", "山地"]
 const TOOL_HINTS := [
@@ -277,6 +307,15 @@ var _args: PackedStringArray = PackedStringArray()
 var _capture_mode: bool = false
 var _my_seed: int = 0
 
+# P1-Observer H1/H2：大世界镜头 / 小地图 / 地图模式（UI 状态，不入存档）
+var _observer = null
+var _big_seed: int = 20261229
+var _terrain_dims_seen: Vector2i = Vector2i(-1, -1)
+var _world_clip: Control = null
+var _world_paint: Control = null
+var _overlay_paint: Control = null
+var _draw_ci: CanvasItem = null
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -290,7 +329,9 @@ func _ready() -> void:
 	_load_mine_sprites()
 	_load_tech_art()
 	_build_icon_specs()
+	_observer = ObserverUI.new()
 	_build_btn_rects()
+	_setup_world_views()
 
 	sim = Sim.new()
 	_capture_mode = "--capture" in _args
@@ -300,6 +341,9 @@ func _ready() -> void:
 		DisplayServer.window_set_title("微缩神明 · Pixel Genesis (Godot)")
 
 	reset_game(true)
+
+	if "--big" in _args and not _capture_mode:
+		_toggle_world_mode()
 
 	if _capture_mode:
 		_paused = true
@@ -451,7 +495,8 @@ func _style(bg: Color, border: Color, radius: int = 4, border_width: int = 1) ->
 
 
 func _panel(rect: Rect2, radius: int = 8) -> void:
-	draw_style_box(_style(C_PANEL, C_LINE, radius, 1), rect)
+	var ci: CanvasItem = _draw_ci if _draw_ci != null else self
+	ci.draw_style_box(_style(C_PANEL, C_LINE, radius, 1), rect)
 
 
 func _fit_window() -> void:
@@ -497,6 +542,20 @@ func _build_btn_rects() -> void:
 	_btn_rects["skip"] = SKIP_RECT
 	_btn_rects["reset"] = RESET_RECT
 	_btn_rects["tech"] = TECH_BUTTON_RECT
+	_btn_rects["world"] = WORLD_BTN_RECT
+	# 大世界底部控制条：地图模式与区域切换（仅大世界模式显示/生效）。
+	var mode_defs: Array = _observer.mode_defs()
+	for i in range(mode_defs.size()):
+		var mid := String(mode_defs[i]["id"])
+		_btn_rects["mode_" + mid] = Rect2(
+			ObserverUI.MODE_BTN_X + float(i) * (ObserverUI.MODE_BTN_W + ObserverUI.MODE_BTN_GAP),
+			ObserverUI.FOOTER_Y, ObserverUI.MODE_BTN_W, ObserverUI.MODE_BTN_H
+		)
+	for i in range(_observer.region_button_count()):
+		_btn_rects["region_%d" % i] = Rect2(
+			ObserverUI.REGION_BTN_X + float(i) * (ObserverUI.REGION_BTN_W + ObserverUI.REGION_BTN_GAP),
+			ObserverUI.FOOTER_Y, ObserverUI.REGION_BTN_W, ObserverUI.REGION_BTN_H
+		)
 
 
 func _brush_enabled() -> bool:
@@ -517,6 +576,8 @@ func _button_is_enabled(key: String) -> bool:
 
 func _button_at(pos: Vector2) -> String:
 	for key in _btn_rects:
+		if (key.begins_with("mode_") or key.begins_with("region_")) and not _is_big():
+			continue
 		if key.begins_with("brush_") and (not _brush_enabled() or _current_tool == "mountain"):
 			continue
 		if key.begins_with("bp_") and _current_tool != "house":
@@ -530,6 +591,56 @@ func _button_at(pos: Vector2) -> String:
 # ------------------------------------------------------------
 # 游戏状态 / 播放控制
 # ------------------------------------------------------------
+
+func _is_big() -> bool:
+	return sim != null and sim.is_big_world()
+
+
+func _world_px_size() -> Vector2:
+	return Vector2(float(sim.cols) * float(Sim.TILE), float(sim.rows) * float(Sim.TILE))
+
+
+## H1 大世界入口：在 legacy 48×30 与 6 区 144×60（500 人）之间切换。
+## UI 观察状态只保存在 main/_observer，不写入 sim / save。
+func _toggle_world_mode() -> void:
+	if sim == null:
+		return
+	if sim.is_big_world():
+		sim.configure_world_mode("legacy")
+		_observer.end_big()
+		_show_toast("已切回小世界（legacy 48×30）：可重新体验 v1 地图。", "info")
+	else:
+		var res: Dictionary = sim.configure_big_world({
+			"seed": _big_seed,
+			"population": 500,
+			"population_hz": 5.0,
+			"ecology_hz": 1.0,
+		})
+		_observer.begin_big(sim)
+		_show_toast("已进入大世界：6 区 · 144×60 · %d 位居民。右键拖动平移 · 滚轮缩放 · 点小地图跳转。" % int(res.get("persons", 0)), "info")
+	_after_world_switch()
+	queue_redraw()
+
+
+func _after_world_switch() -> void:
+	_current_tool = "inspect"
+	_brush_size = 1
+	_speed = 1
+	_last_speed = 1
+	_paused = false
+	_sim_accumulator = 0.0
+	_selected_type = ""
+	_selected_id = -1
+	_painting = false
+	_drag_tool = ""
+	_last_paint_key = ""
+	_hover_button = ""
+	_hover_canvas = false
+	_reset_armed_until = 0
+	_tech_open = false
+	_tech_hover = ""
+	_last_cursor_shape = -1
+
 
 func reset_game(initial: bool) -> void:
 	sim.reset()
@@ -553,7 +664,15 @@ func reset_game(initial: bool) -> void:
 	_tech_hover = ""
 	_last_toast_text = ""
 	_last_toast_ms = 0
-	_show_toast("新世界已生成。点「查看」认识一下居民吧。" if initial else "世界已重新生成。", "info")
+	if _observer != null:
+		if sim.is_big_world():
+			_observer.begin_big(sim)
+		else:
+			_observer.end_big()
+	var msg := "新世界已生成。点「查看」认识一下居民吧。" if initial else "世界已重新生成。"
+	if sim.is_big_world():
+		msg = "大世界已重新生成：6 区 · 144×60 · %d 位居民。" % sim.persons.size()
+	_show_toast(msg, "info")
 	_last_cursor_shape = -1
 	queue_redraw()
 
@@ -642,6 +761,14 @@ func _handle_button(key: String) -> void:
 		_jump_time()
 	elif key == "reset":
 		_handle_reset_click()
+	elif key == "world":
+		_toggle_world_mode()
+	elif key.begins_with("mode_"):
+		if _is_big():
+			_observer.set_mode(sim, key.substr(5))
+	elif key.begins_with("region_"):
+		if _is_big():
+			_observer.center_on_region(sim, int(key.substr(7)))
 	queue_redraw()
 
 
@@ -762,9 +889,30 @@ func _gui_input(event: InputEvent) -> void:
 	if _capture_mode:
 		return
 	if event is InputEventMouseMotion:
+		if _is_big() and not _tech_open and (event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)) != 0:
+			# 拖动手感：向右拖，地图内容跟着向右走（镜头向左移）。
+			_observer.pan_screen(sim, event.relative)
+			_update_hover(event.position)
+			_painting = false
+			queue_redraw()
+			accept_event()
+			return
 		_on_pointer_motion(event.position, event.button_mask)
 		accept_event()
 	elif event is InputEventMouseButton:
+		if _is_big() and not _tech_open and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			if event.pressed:
+				_observer.zoom_at(sim, 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1, event.position)
+				_update_hover(event.position)
+				queue_redraw()
+			accept_event()
+			return
+		if _is_big() and not _tech_open and (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE):
+			_update_hover(event.position)
+			_painting = false
+			queue_redraw()
+			accept_event()
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_on_pointer_press(event.position)
@@ -814,10 +962,34 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_tech_modal()
 			KEY_ESCAPE:
 				_clear_selection()
+			KEY_F2:
+				_toggle_world_mode()
 			KEY_F11:
 				_toggle_fullscreen()
 			_:
-				handled = false
+				if _is_big() and event.keycode >= KEY_F1 and event.keycode <= KEY_F6:
+					_observer.center_on_region(sim, int(event.keycode - KEY_F1))
+				elif _is_big() and event.keycode == KEY_G:
+					_observer.cycle_mode(sim, 1)
+				elif _is_big() and event.keycode == KEY_HOME:
+					_observer.fit_world(sim)
+				elif _is_big() and event.keycode == KEY_EQUAL:
+					_observer.zoom_at(sim, 1, CANVAS_RECT.get_center())
+				elif _is_big() and event.keycode == KEY_MINUS:
+					_observer.zoom_at(sim, -1, CANVAS_RECT.get_center())
+				elif _is_big() and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_A, KEY_D, KEY_W, KEY_S]:
+					var pan := Vector2.ZERO
+					if event.keycode == KEY_LEFT or event.keycode == KEY_A:
+						pan.x -= 40.0
+					elif event.keycode == KEY_RIGHT or event.keycode == KEY_D:
+						pan.x += 40.0
+					elif event.keycode == KEY_UP or event.keycode == KEY_W:
+						pan.y -= 40.0
+					elif event.keycode == KEY_DOWN or event.keycode == KEY_S:
+						pan.y += 40.0
+					_observer.pan_world(sim, pan)
+				else:
+					handled = false
 		if handled:
 			queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -845,23 +1017,32 @@ func _canvas_local(pos: Vector2) -> Vector2:
 	return pos - CANVAS_POS
 
 
+func _screen_to_world(pos: Vector2) -> Vector2:
+	if _observer != null and _observer.active:
+		return _observer.screen_to_world(sim, pos)
+	return pos - CANVAS_POS
+
+
 func _tile_from_canvas_local(local: Vector2) -> Vector2i:
 	return Vector2i(
-		clampi(int(floor(local.x / float(Sim.TILE))), 0, Sim.COLS - 1),
-		clampi(int(floor(local.y / float(Sim.TILE))), 0, Sim.ROWS - 1)
+		clampi(int(floor(local.x / float(Sim.TILE))), 0, sim.cols - 1),
+		clampi(int(floor(local.y / float(Sim.TILE))), 0, sim.rows - 1)
 	)
 
 
 func _update_hover(pos: Vector2) -> void:
 	_hover_button = _button_at(pos)
-	var inside_canvas := CANVAS_RECT.has_point(pos)
+	var over_minimap: bool = _is_big() and ObserverUI.MINIMAP_FRAME.has_point(pos)
+	var inside_canvas := CANVAS_RECT.has_point(pos) and not over_minimap
 	_hover_canvas = inside_canvas
 	if inside_canvas:
-		_hover_px = _canvas_local(pos)
+		_hover_px = _screen_to_world(pos)
 		_hover_tile = _tile_from_canvas_local(_hover_px)
 
 	var shape := Input.CURSOR_ARROW
 	if _hover_button != "" and _button_is_enabled(_hover_button):
+		shape = Input.CURSOR_POINTING_HAND
+	elif over_minimap:
 		shape = Input.CURSOR_POINTING_HAND
 	elif _hover_canvas:
 		shape = Input.CURSOR_POINTING_HAND if _current_tool == "inspect" else Input.CURSOR_CROSS
@@ -901,6 +1082,11 @@ func _on_pointer_press(pos: Vector2) -> void:
 	if _hover_button != "":
 		_painting = false
 		_handle_button(_hover_button)
+		return
+
+	if _is_big() and ObserverUI.MINIMAP_INNER.has_point(pos):
+		_observer.center_on_world(sim, _observer.minimap_screen_to_world(sim, pos))
+		queue_redraw()
 		return
 
 	if not _hover_canvas:
@@ -1006,48 +1192,48 @@ func _tech_pill_colors(state: String) -> Array:
 
 func _draw_tech_pill(text: String, right_x: float, top_y: float, bg: Color, border: Color, fg: Color, size: int = 9) -> void:
 	var w := _tw(text, font_ui, size) + 14.0
-	draw_style_box(_style(bg, border, 2, 1), Rect2(right_x - w, top_y, w, 20.0))
-	draw_string(font_ui, Vector2(right_x - w + 7.0, top_y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fg)
+	_draw_ci.draw_style_box(_style(bg, border, 2, 1), Rect2(right_x - w, top_y, w, 20.0))
+	_draw_ci.draw_string(font_ui, Vector2(right_x - w + 7.0, top_y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fg)
 
 
 func _draw_tech_modal() -> void:
-	draw_rect(Rect2(0.0, 0.0, DESIGN_W, DESIGN_H), Color(3.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.80))
+	_draw_ci.draw_rect(Rect2(0.0, 0.0, DESIGN_W, DESIGN_H), Color(3.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.80))
 	_panel(TECH_MODAL_RECT, 10)
 	# 顶部光带
-	draw_rect(Rect2(180.0, 92.0, 1080.0, 2.0), Color(0.62, 0.53, 0.94, 0.22))
-	draw_string(font_bold, Vector2(180.0, 129.0), "时代与科技", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, C_TEXT)
-	draw_string(font_ui, Vector2(180.0, 151.0), "科技树 · 知识由居民与知识塔自动产出；没有选择研究时也会持续累积。", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#9fb2ca"))
+	_draw_ci.draw_rect(Rect2(180.0, 92.0, 1080.0, 2.0), Color(0.62, 0.53, 0.94, 0.22))
+	_draw_ci.draw_string(font_bold, Vector2(180.0, 129.0), "时代与科技", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, C_TEXT)
+	_draw_ci.draw_string(font_ui, Vector2(180.0, 151.0), "科技树 · 知识由居民与知识塔自动产出；没有选择研究时也会持续累积。", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#9fb2ca"))
 
 	# 知识 / 当前研究
 	var book_tex: ImageTexture = _tech_icons.get("book")
 	if book_tex != null:
-		draw_texture_rect(book_tex, Rect2(854.0, 103.0, 38.0, 38.0), false)
-	draw_string(font_ui, Vector2(900.0, 119.0), "知识", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#9b8fc6"))
-	draw_string(font_mono_bold, Vector2(900.0, 143.0), str(int(floor(sim.knowledge))), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color("#e8ddff"))
+		_draw_ci.draw_texture_rect(book_tex, Rect2(854.0, 103.0, 38.0, 38.0), false)
+	_draw_ci.draw_string(font_ui, Vector2(900.0, 119.0), "知识", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#9b8fc6"))
+	_draw_ci.draw_string(font_mono_bold, Vector2(900.0, 143.0), str(int(floor(sim.knowledge))), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color("#e8ddff"))
 	if sim.current_research != "":
 		var rdef: Dictionary = Sim.TECH_DEFS[sim.current_research]
 		var rtime := maxf(1.0, float(rdef["time"]))
 		var rp := clampf(sim.research_progress / rtime, 0.0, 1.0)
-		draw_string(font_ui, Vector2(1002.0, 119.0), "当前研究", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#9b8fc6"))
-		draw_string(font_bold, Vector2(1002.0, 139.0), "%s  %d%%" % [String(rdef["name"]), int(round(rp * 100.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e8ddff"))
-		draw_rect(Rect2(1002.0, 148.0, 190.0, 4.0), Color("#26304f"))
-		draw_rect(Rect2(1002.0, 148.0, 190.0 * rp, 4.0), Color("#bca6ff"))
+		_draw_ci.draw_string(font_ui, Vector2(1002.0, 119.0), "当前研究", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#9b8fc6"))
+		_draw_ci.draw_string(font_bold, Vector2(1002.0, 139.0), "%s  %d%%" % [String(rdef["name"]), int(round(rp * 100.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e8ddff"))
+		_draw_ci.draw_rect(Rect2(1002.0, 148.0, 190.0, 4.0), Color("#26304f"))
+		_draw_ci.draw_rect(Rect2(1002.0, 148.0, 190.0 * rp, 4.0), Color("#bca6ff"))
 	else:
-		draw_string(font_ui, Vector2(1002.0, 130.0), "未选择研究", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c7d3e3"))
-		draw_string(font_ui, Vector2(1002.0, 147.0), "知识会自动累积，等待投入科技。", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7f94ad"))
+		_draw_ci.draw_string(font_ui, Vector2(1002.0, 130.0), "未选择研究", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c7d3e3"))
+		_draw_ci.draw_string(font_ui, Vector2(1002.0, 147.0), "知识会自动累积，等待投入科技。", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7f94ad"))
 
 	# 关闭按钮
 	var close_hover := _tech_hover == "close"
-	draw_style_box(_style(Color("#2a2030") if close_hover else Color("#101d31"), Color("#b07a6a") if close_hover else Color("#344b68"), 5, 1), TECH_MODAL_CLOSE)
-	draw_string(font_bold, Vector2(TECH_MODAL_CLOSE.position.x, TECH_MODAL_CLOSE.position.y + 20.0), "×", HORIZONTAL_ALIGNMENT_CENTER, TECH_MODAL_CLOSE.size.x, 18, Color("#f0d9d0") if close_hover else Color("#a9bbd3"))
-	draw_dashed_line(Vector2(176.0, 164.0), Vector2(1264.0, 164.0), C_LINE_SOFT, 1.0, 4.0, true)
+	_draw_ci.draw_style_box(_style(Color("#2a2030") if close_hover else Color("#101d31"), Color("#b07a6a") if close_hover else Color("#344b68"), 5, 1), TECH_MODAL_CLOSE)
+	_draw_ci.draw_string(font_bold, Vector2(TECH_MODAL_CLOSE.position.x, TECH_MODAL_CLOSE.position.y + 20.0), "×", HORIZONTAL_ALIGNMENT_CENTER, TECH_MODAL_CLOSE.size.x, 18, Color("#f0d9d0") if close_hover else Color("#a9bbd3"))
+	_draw_ci.draw_dashed_line(Vector2(176.0, 164.0), Vector2(1264.0, 164.0), C_LINE_SOFT, 1.0, 4.0, true)
 
 	for era in range(1, 4):
 		_draw_tech_era_column(era)
 
 	# 底部提示
-	draw_string(font_ui, Vector2(180.0, 780.0), "点击“研究”卡片开始研究；同一时间只能研究一项。未选择研究时，知识仍会由居民自动产出。", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8098b5"))
-	draw_string(font_mono, Vector2(1264.0 - _tw("T / Esc 关闭", font_mono, 10), 780.0), "T / Esc 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8098b5"))
+	_draw_ci.draw_string(font_ui, Vector2(180.0, 780.0), "点击“研究”卡片开始研究；同一时间只能研究一项。未选择研究时，知识仍会由居民自动产出。", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8098b5"))
+	_draw_ci.draw_string(font_mono, Vector2(1264.0 - _tw("T / Esc 关闭", font_mono, 10), 780.0), "T / Esc 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8098b5"))
 
 
 func _draw_tech_era_column(era: int) -> void:
@@ -1056,14 +1242,14 @@ func _draw_tech_era_column(era: int) -> void:
 	var is_current: bool = era == sim.era
 	var is_past: bool = era < sim.era
 	# 列背景
-	draw_style_box(_style(Color(8.0 / 255.0, 17.0 / 255.0, 30.0 / 255.0, 0.62) if not is_current else Color(14.0 / 255.0, 24.0 / 255.0, 42.0 / 255.0, 0.78),
+	_draw_ci.draw_style_box(_style(Color(8.0 / 255.0, 17.0 / 255.0, 30.0 / 255.0, 0.62) if not is_current else Color(14.0 / 255.0, 24.0 / 255.0, 42.0 / 255.0, 0.78),
 		Color("#5d4f9d") if is_current else Color("#22364f"), 6, 1), Rect2(col_x - 10.0, 178.0, TECH_COL_W + 20.0, 586.0))
 
 	var era_tex: ImageTexture = _era_images.get(era)
 	if era_tex != null:
-		draw_texture_rect(era_tex, Rect2(col_x + 2.0, 190.0, 58.0, 58.0), false)
-	draw_string(font_bold, Vector2(col_x + 70.0, 215.0), String(def["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, C_TEXT)
-	draw_string(font_mono, Vector2(col_x + 70.0, 232.0), String(def["kicker"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#9b8fc6"))
+		_draw_ci.draw_texture_rect(era_tex, Rect2(col_x + 2.0, 190.0, 58.0, 58.0), false)
+	_draw_ci.draw_string(font_bold, Vector2(col_x + 70.0, 215.0), String(def["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, C_TEXT)
+	_draw_ci.draw_string(font_mono, Vector2(col_x + 70.0, 232.0), String(def["kicker"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#9b8fc6"))
 
 	var pill_text := "未解锁"
 	if is_current:
@@ -1073,17 +1259,17 @@ func _draw_tech_era_column(era: int) -> void:
 	var pill_cols: Array = [Color("#1e1838"), Color("#5d4f9d"), Color("#e1d6ff")] if is_current else ([Color("#162b25"), Color("#3e6a52"), Color("#b8efcf")] if is_past else [Color("#112033"), Color("#2b405d"), Color("#7e95b0")])
 	_draw_tech_pill(pill_text, col_x + TECH_COL_W, 194.0, pill_cols[0], pill_cols[1], pill_cols[2], 9)
 
-	draw_dashed_line(Vector2(col_x, 256.0), Vector2(col_x + TECH_COL_W, 256.0), C_LINE_SOFT, 1.0, 3.0, true)
+	_draw_ci.draw_dashed_line(Vector2(col_x, 256.0), Vector2(col_x + TECH_COL_W, 256.0), C_LINE_SOFT, 1.0, 3.0, true)
 
 	if era > sim.era:
-		draw_string(font_ui, Vector2(col_x, 274.0), "进入条件", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fa7c3"))
+		_draw_ci.draw_string(font_ui, Vector2(col_x, 274.0), "进入条件", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fa7c3"))
 		var reqs: Array = sim.get_era_requirements(era)
 		for i in range(reqs.size()):
 			var req: Dictionary = reqs[i]
 			var ry := 290.0 + float(i) * 15.0
 			var ok := bool(req["ok"])
-			draw_circle(Vector2(col_x + 5.0, ry - 3.5), 3.2, C_GREEN_BRIGHT if ok else Color("#ff9f8f"))
-			draw_string(font_ui, Vector2(col_x + 16.0, ry), String(req["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#e6dfd3") if ok else Color("#c0b1aa"))
+			_draw_ci.draw_circle(Vector2(col_x + 5.0, ry - 3.5), 3.2, C_GREEN_BRIGHT if ok else Color("#ff9f8f"))
+			_draw_ci.draw_string(font_ui, Vector2(col_x + 16.0, ry), String(req["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#e6dfd3") if ok else Color("#c0b1aa"))
 		# 时代推进 / 锁定按钮
 		var btn := _tech_advance_rect(era)
 		if era == sim.era + 1:
@@ -1094,20 +1280,20 @@ func _draw_tech_era_column(era: int) -> void:
 			if hover_go:
 				go_bg = Color("#5a4720")
 				go_border = Color("#ffe4a5")
-			draw_style_box(_style(go_bg, go_border, 4, 1), btn)
+			_draw_ci.draw_style_box(_style(go_bg, go_border, 4, 1), btn)
 			var go_label := ("进入%s" % String(def["name"])) if can_go else "条件未满足"
-			draw_string(font_bold, Vector2(btn.position.x, btn.position.y + 17.5), go_label, HORIZONTAL_ALIGNMENT_CENTER, btn.size.x, 12, C_GOLD_PALE if can_go else Color("#7187a3"))
+			_draw_ci.draw_string(font_bold, Vector2(btn.position.x, btn.position.y + 17.5), go_label, HORIZONTAL_ALIGNMENT_CENTER, btn.size.x, 12, C_GOLD_PALE if can_go else Color("#7187a3"))
 		else:
-			draw_style_box(_style(Color("#0c1727"), Color("#243953"), 4, 1), btn)
-			draw_string(font_ui, Vector2(btn.position.x, btn.position.y + 17.0), "需先进入%s" % String(Sim.ERA_NAMES[era - 1]), HORIZONTAL_ALIGNMENT_CENTER, btn.size.x, 10, Color("#667e9b"))
+			_draw_ci.draw_style_box(_style(Color("#0c1727"), Color("#243953"), 4, 1), btn)
+			_draw_ci.draw_string(font_ui, Vector2(btn.position.x, btn.position.y + 17.0), "需先进入%s" % String(Sim.ERA_NAMES[era - 1]), HORIZONTAL_ALIGNMENT_CENTER, btn.size.x, 10, Color("#667e9b"))
 	else:
-		draw_string(font_ui, Vector2(col_x, 274.0), "时代状态", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fa7c3"))
+		_draw_ci.draw_string(font_ui, Vector2(col_x, 274.0), "时代状态", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fa7c3"))
 		var status_line := "起始时代 · 已开启" if era == 1 and is_current else ("当前时代 · 已开启" if is_current else "已达成并走过")
-		draw_circle(Vector2(col_x + 5.0, 290.5), 3.2, C_GREEN_BRIGHT)
-		draw_string(font_ui, Vector2(col_x + 16.0, 294.0), status_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#e6dfd3"))
+		_draw_ci.draw_circle(Vector2(col_x + 5.0, 290.5), 3.2, C_GREEN_BRIGHT)
+		_draw_ci.draw_string(font_ui, Vector2(col_x + 16.0, 294.0), status_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#e6dfd3"))
 		var tag_lines := _wrap_text(String(def["tagline"]), font_ui, 10, TECH_COL_W - 16.0)
 		for i in range(mini(tag_lines.size(), 2)):
-			draw_string(font_ui, Vector2(col_x + 16.0, 311.0 + float(i) * 15.0), tag_lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#94a9c3"))
+			_draw_ci.draw_string(font_ui, Vector2(col_x + 16.0, 311.0 + float(i) * 15.0), tag_lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#94a9c3"))
 
 	var ids: Array = sim.techs_for_era(era)
 	for idx in range(ids.size()):
@@ -1135,42 +1321,42 @@ func _draw_tech_card(era: int, idx: int, id: String) -> void:
 	elif state == "locked_era" or state == "locked":
 		bg = Color("#091421")
 		border = Color("#1d3048")
-	draw_style_box(_style(bg, border, 6, 1), rect)
+	_draw_ci.draw_style_box(_style(bg, border, 6, 1), rect)
 
 	# 图标
 	var icon_tex: ImageTexture = _tech_icons.get(String(def["icon"]))
-	draw_style_box(_style(Color("#091422"), Color("#223650"), 4, 1), Rect2(rect.position.x + 10.0, rect.position.y + 12.0, 48.0, 48.0))
+	_draw_ci.draw_style_box(_style(Color("#091422"), Color("#223650"), 4, 1), Rect2(rect.position.x + 10.0, rect.position.y + 12.0, 48.0, 48.0))
 	if icon_tex != null:
-		draw_texture_rect(icon_tex, Rect2(rect.position.x + 12.0, rect.position.y + 14.0, 44.0, 44.0), false)
+		_draw_ci.draw_texture_rect(icon_tex, Rect2(rect.position.x + 12.0, rect.position.y + 14.0, 44.0, 44.0), false)
 
 	var title_color := C_TEXT
 	if state == "researched":
 		title_color = Color("#d9e9df")
 	elif state == "locked_era" or state == "locked" or state == "no_knowledge" or state == "busy":
 		title_color = Color("#9fb0c6")
-	draw_string(font_bold, Vector2(rect.position.x + 68.0, rect.position.y + 30.0), String(def["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, title_color)
+	_draw_ci.draw_string(font_bold, Vector2(rect.position.x + 68.0, rect.position.y + 30.0), String(def["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, title_color)
 
 	# 状态胶囊
 	var pill_cols: Array = _tech_pill_colors(state)
 	_draw_tech_pill(String(status["label"]), rect.position.x + rect.size.x - 10.0, rect.position.y + 12.0, pill_cols[0], pill_cols[1], pill_cols[2], 9)
 
 	# 消耗与前置
-	draw_string(font_mono, Vector2(rect.position.x + 68.0, rect.position.y + 47.0), "知识 %d · %d 秒" % [int(def["cost"]), int(def["time"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#ffd98f") if state != "locked_era" and state != "locked" else Color("#8b7d68"))
+	_draw_ci.draw_string(font_mono, Vector2(rect.position.x + 68.0, rect.position.y + 47.0), "知识 %d · %d 秒" % [int(def["cost"]), int(def["time"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#ffd98f") if state != "locked_era" and state != "locked" else Color("#8b7d68"))
 	var pre_parts: Array[String] = []
 	for pre in def["prereqs"]:
 		pre_parts.append(String(Sim.TECH_DEFS[pre]["name"]))
 	var pre_text := "前置：无" if pre_parts.is_empty() else "前置：" + "、".join(pre_parts)
-	draw_string(font_ui, Vector2(rect.position.x + 68.0, rect.position.y + 61.0), pre_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7f94ad"))
+	_draw_ci.draw_string(font_ui, Vector2(rect.position.x + 68.0, rect.position.y + 61.0), pre_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7f94ad"))
 
 	# 效果（最多两行）
 	var eff_lines := _wrap_text(String(def["effect"]), font_ui, 10, rect.size.x - 24.0)
 	for i in range(mini(eff_lines.size(), 2)):
-		draw_string(font_ui, Vector2(rect.position.x + 12.0, rect.position.y + 79.0 + float(i) * 14.0), eff_lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#b9c7d9") if state != "locked_era" else Color("#7e8fa6"))
+		_draw_ci.draw_string(font_ui, Vector2(rect.position.x + 12.0, rect.position.y + 79.0 + float(i) * 14.0), eff_lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#b9c7d9") if state != "locked_era" else Color("#7e8fa6"))
 
 	if state == "researching":
 		var pr := clampf(float(status["progress"]), 0.0, 1.0)
-		draw_rect(Rect2(rect.position.x + 12.0, rect.position.y + 98.0, rect.size.x - 24.0, 3.0), Color("#26304f"))
-		draw_rect(Rect2(rect.position.x + 12.0, rect.position.y + 98.0, (rect.size.x - 24.0) * pr, 3.0), Color("#bca6ff"))
+		_draw_ci.draw_rect(Rect2(rect.position.x + 12.0, rect.position.y + 98.0, rect.size.x - 24.0, 3.0), Color("#26304f"))
+		_draw_ci.draw_rect(Rect2(rect.position.x + 12.0, rect.position.y + 98.0, (rect.size.x - 24.0) * pr, 3.0), Color("#bca6ff"))
 
 
 func _select_at_point(local: Vector2) -> void:
@@ -1192,11 +1378,11 @@ func _select_at_point(local: Vector2) -> void:
 	if best != null:
 		_select_person(best)
 		return
-	var hid: int = sim.house_map[tile.y * Sim.COLS + tile.x]
+	var hid: int = sim.house_map[tile.y * sim.cols + tile.x]
 	if hid != 0:
 		_select_house(sim.house_by_id.get(hid))
 		return
-	var stid: int = sim.structure_map[tile.y * Sim.COLS + tile.x]
+	var stid: int = sim.structure_map[tile.y * sim.cols + tile.x]
 	if stid != 0:
 		_select_structure(sim.structure_by_id.get(stid))
 		return
@@ -1547,17 +1733,63 @@ func _energy_tone(e: float) -> String:
 # UI 绘制
 # ------------------------------------------------------------
 
+## 世界层放到被裁剪的子节点（WorldClip）里绘制：大世界在 1×/2× 时不会溢出地图卡片。
+func _setup_world_views() -> void:
+	_world_clip = WorldClip.new()
+	_world_clip.name = "WorldClip"
+	_world_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_clip.position = CANVAS_RECT.position
+	_world_clip.size = CANVAS_RECT.size
+	_world_clip.clip_contents = true
+	add_child(_world_clip)
+	_world_paint = WorldPaint.new()
+	_world_paint.name = "WorldPaint"
+	_world_paint.main = self
+	_world_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_paint.position = Vector2.ZERO
+	_world_paint.size = CANVAS_RECT.size
+	_world_clip.add_child(_world_paint)
+	_overlay_paint = OverlayPaint.new()
+	_overlay_paint.name = "OverlayPaint"
+	_overlay_paint.main = self
+	_overlay_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay_paint.position = Vector2.ZERO
+	_overlay_paint.size = Vector2(DESIGN_W, DESIGN_H)
+	add_child(_overlay_paint)
+
+
 func _draw() -> void:
 	_draw_background()
 	_draw_topbar()
 	_draw_map_card()
 	_draw_side_cards()
 	_draw_footer()
+	if _is_big():
+		# 大世界缩放到整图时视口可能高于世界：画布底色只在有留白时露出。
+		draw_rect(CANVAS_RECT, Color("#06101b"))
+
+
+## 世界层绘制（由 WorldPaint 子节点调用；坐标以画布左上角为原点）。
+func _draw_world_layer(ci: CanvasItem) -> void:
+	if sim == null:
+		return
+	_draw_ci = ci
 	_draw_world(_anim_time)
+	_draw_ci = null
+
+
+## 覆盖层绘制（由 OverlayPaint 子节点调用，屏幕坐标）：大世界 HUD / Toast / 悬停条 / 科技弹窗。
+func _draw_overlay_layer(ci: CanvasItem) -> void:
+	if sim == null:
+		return
+	_draw_ci = ci
+	if _is_big():
+		_draw_big_hud()
 	_draw_toast()
 	_draw_hover_chip()
 	if _tech_open:
 		_draw_tech_modal()
+	_draw_ci = null
 
 
 func _draw_background() -> void:
@@ -1692,6 +1924,32 @@ func _draw_topbar() -> void:
 	else:
 		_draw_pill_button(RESET_RECT, "reset", reset_label, Color("#0d192b"), Color("#2b405d"), Color("#9cb0ca"), Color("#a9bbd3"))
 
+	# 世界模式入口：legacy（默认 48×30）↔ 大世界（6 区 144×60 / 500 人）。
+	var world_hover := _hover_button == "world"
+	var world_label := "小世界" if _is_big() else "大世界"
+	var world_bg := Color("#1b2c22") if _is_big() else Color("#12233a")
+	var world_border := Color("#5d9a6a") if _is_big() else Color("#3b587c")
+	var world_fg := Color("#b7e6bf") if _is_big() else Color("#cfe3fb")
+	if world_hover:
+		world_bg = Color("#243a2e") if _is_big() else Color("#1a2f4b")
+		world_border = Color("#8ec99b") if _is_big() else Color("#6b8fbe")
+	draw_style_box(_style(world_bg, world_border, 4, 1), WORLD_BTN_RECT)
+	var wtw := _tw(world_label, font_bold, 12)
+	var icon_w := 17.0
+	var start_wx := WORLD_BTN_RECT.position.x + (WORLD_BTN_RECT.size.x - (icon_w + 6.0 + wtw)) * 0.5
+	var icon_y := WORLD_BTN_RECT.position.y + 9.0
+	if _is_big():
+		draw_rect(Rect2(start_wx, icon_y, 5.0, 5.0), Color("#7fd08c"))
+		draw_rect(Rect2(start_wx + 7.0, icon_y, 5.0, 5.0), Color("#7fd08c"))
+		draw_rect(Rect2(start_wx, icon_y + 7.0, 5.0, 5.0), Color("#7fd08c"))
+		draw_rect(Rect2(start_wx + 7.0, icon_y + 7.0, 5.0, 5.0), Color("#7fd08c"))
+	else:
+		draw_rect(Rect2(start_wx, icon_y, 12.0, 12.0), Color(0.49, 0.70, 0.93, 0.22))
+		draw_rect(Rect2(start_wx, icon_y, 12.0, 12.0), Color(0.49, 0.70, 0.93, 0.85), false, 1.0)
+		draw_rect(Rect2(start_wx + 3.0, icon_y + 3.0, 6.0, 2.0), Color(0.49, 0.70, 0.93, 0.85))
+		draw_rect(Rect2(start_wx + 3.0, icon_y + 7.0, 6.0, 2.0), Color(0.49, 0.70, 0.93, 0.85))
+	draw_string(font_bold, Vector2(start_wx + icon_w + 6.0, WORLD_BTN_RECT.position.y + 21.2), world_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, world_fg)
+
 
 func _draw_pill_button(rect: Rect2, icon_kind: String, label: String, bg: Color, border: Color, fg: Color, icon_color: Color) -> void:
 	draw_style_box(_style(bg, border, 4, 1), rect)
@@ -1717,6 +1975,9 @@ func _draw_map_card() -> void:
 
 
 func _draw_map_footer() -> void:
+	if _is_big():
+		_draw_big_footer()
+		return
 	# 图例
 	var legend_keys := ["grass", "forest", "mountain", "water", "house", "person", "berry"]
 	var legend_labels := ["草地", "森林", "山地", "水域", "房屋", "居民", "浆果丛"]
@@ -1758,6 +2019,119 @@ func _draw_side_cards() -> void:
 	_draw_tools_card()
 	_draw_inspector_card()
 	_draw_log_card()
+
+
+## 大世界底部控制条：地图模式标签 / 区域切换按钮 / 操作提示。
+func _draw_big_footer() -> void:
+	for m in _observer.mode_defs():
+		var id := String(m["id"])
+		var key := "mode_" + id
+		if not _btn_rects.has(key):
+			continue
+		var rect: Rect2 = _btn_rects[key]
+		var active: bool = _observer.mode == id
+		var hovered: bool = _hover_button == key
+		var bg := Color("#342c1c") if active else (Color("#172840") if hovered else Color("#0c1a2c"))
+		var border := Color("#c99a3e") if active else (Color("#4d6c94") if hovered else Color("#2b405d"))
+		draw_style_box(_style(bg, border, 4, 1), rect)
+		if active:
+			draw_rect(Rect2(rect.position.x + 4.0, rect.position.y + rect.size.y - 3.0, rect.size.x - 8.0, 2.0), C_GOLD)
+		draw_string(font_bold if active else font_ui, Vector2(rect.position.x, rect.position.y + 16.5),
+			String(m["label"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11,
+			C_GOLD_PALE if active else (C_TEXT if hovered else Color("#a9bbd3")))
+
+	for i in range(sim.regions.size()):
+		var key2 := "region_%d" % i
+		if not _btn_rects.has(key2):
+			continue
+		var rect2: Rect2 = _btn_rects[key2]
+		var r: Dictionary = sim.regions[i]
+		var active2: bool = _observer.selected_region == i
+		var hovered2: bool = _hover_button == key2
+		var bg2 := Color("#2f2a1c") if active2 else (Color("#172840") if hovered2 else Color("#0c1a2c"))
+		var border2 := Color("#c99a3e") if active2 else (Color("#4d6c94") if hovered2 else Color("#2b405d"))
+		draw_style_box(_style(bg2, border2, 4, 1), rect2)
+		draw_string(font_bold if active2 else font_ui, Vector2(rect2.position.x, rect2.position.y + 16.5),
+			String(r.get("name", r.get("key", ""))), HORIZONTAL_ALIGNMENT_CENTER, rect2.size.x, 11,
+			C_GOLD_PALE if active2 else (C_TEXT if hovered2 else Color("#a9bbd3")))
+
+	draw_string(font_ui, Vector2(370.0, 780.5), _observer.FOOTER_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7f97b4"))
+
+
+## 大世界 HUD（屏幕空间）：区域标签/高亮、小地图、地图模式图例。
+func _draw_big_hud() -> void:
+	# 区域人口（一次遍历，避免每个区域重复扫全体）
+	var pops: Array = []
+	pops.resize(sim.regions.size())
+	pops.fill(0)
+	for p in sim.persons:
+		if not p.alive:
+			continue
+		var ridx: int = sim.person_region(p)
+		if ridx >= 0 and ridx < pops.size():
+			pops[ridx] = int(pops[ridx]) + 1
+
+	# 区域边框/标签：固定字号，不随缩放变小
+	for i in range(sim.regions.size()):
+		var r: Dictionary = sim.regions[i]
+		var tl: Vector2 = _observer.world_to_screen(Vector2(float(r["x0"]) * Sim.TILE, float(r["y0"]) * Sim.TILE))
+		var br: Vector2 = _observer.world_to_screen(Vector2(float(int(r["x1"]) + 1) * Sim.TILE, float(int(r["y1"]) + 1) * Sim.TILE))
+		var rect := Rect2(tl, br - tl)
+		var clipped := rect.intersection(CANVAS_RECT)
+		if clipped.size.x < 6.0 or clipped.size.y < 6.0:
+			continue
+		var sel: bool = _observer.selected_region == i
+		if sel:
+			_draw_ci.draw_rect(clipped.grow(-1.0), C_GOLD, false, 2.0)
+		else:
+			_draw_ci.draw_rect(clipped.grow(-1.0), Color(1, 1, 1, 0.10), false, 1.0)
+		var label := "%s · %d人" % [String(r.get("name", r.get("key", ""))), int(pops[i])]
+		var lw := _tw(label, font_ui, 10) + 12.0
+		var lx := clampf(rect.position.x + 5.0, CANVAS_RECT.position.x + 5.0, CANVAS_RECT.end.x - lw - 5.0)
+		var ly := clampf(rect.position.y + 5.0, CANVAS_RECT.position.y + 5.0, CANVAS_RECT.end.y - 21.0)
+		_draw_ci.draw_style_box(_style(Color(7.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.78),
+			C_GOLD if sel else Color(1, 1, 1, 0.18), 3, 1), Rect2(lx, ly, lw, 19.0))
+		_draw_ci.draw_string(font_ui, Vector2(lx + 6.0, ly + 13.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+			C_GOLD_PALE if sel else Color("#d7e4f3"))
+
+	# 小地图
+	_draw_ci.draw_style_box(_style(Color(6.0 / 255.0, 12.0 / 255.0, 22.0 / 255.0, 0.92), Color("#3d5c82"), 4, 1), _observer.MINIMAP_FRAME)
+	var mm = _observer.get_minimap(sim)
+	if mm != null:
+		_draw_ci.draw_texture_rect(mm, _observer.MINIMAP_INNER, false)
+	for i in range(sim.regions.size()):
+		var r2: Dictionary = sim.regions[i]
+		var a: Vector2 = _observer.minimap_point(sim, Vector2(float(r2["x0"]) * Sim.TILE, float(r2["y0"]) * Sim.TILE))
+		var b: Vector2 = _observer.minimap_point(sim, Vector2(float(int(r2["x1"]) + 1) * Sim.TILE, float(int(r2["y1"]) + 1) * Sim.TILE))
+		_draw_ci.draw_rect(Rect2(a, b - a), Color(1, 1, 1, 0.18), false, 1.0)
+	var wr: Rect2 = _observer.visible_world_rect(sim)
+	var vp0: Vector2 = _observer.minimap_point(sim, wr.position)
+	var vp1: Vector2 = _observer.minimap_point(sim, wr.end)
+	var vrect := Rect2(vp0, vp1 - vp0).intersection(_observer.MINIMAP_INNER)
+	_draw_ci.draw_rect(vrect, Color("#ffe4a5"), false, 1.5)
+	if _observer.selected_region >= 0 and _observer.selected_region < sim.regions.size():
+		var rs: Dictionary = sim.regions[_observer.selected_region]
+		var sa: Vector2 = _observer.minimap_point(sim, Vector2(float(rs["x0"]) * Sim.TILE, float(rs["y0"]) * Sim.TILE))
+		var sb: Vector2 = _observer.minimap_point(sim, Vector2(float(int(rs["x1"]) + 1) * Sim.TILE, float(int(rs["y1"]) + 1) * Sim.TILE))
+		_draw_ci.draw_rect(Rect2(sa, sb - sa).grow(-1.0), C_GOLD, false, 1.5)
+
+	# 地图模式图例
+	var entries: Array = _observer.legend_entries(sim)
+	if not entries.is_empty():
+		var x0: float = _observer.LEGEND_ORIGIN.x
+		var total := 0.0
+		for e in entries:
+			total += 12.0 + 4.0 + _tw(String(e["label"]), font_ui, 10) + 12.0
+		total = maxf(20.0, total - 12.0)
+		var panel := Rect2(x0 - 6.0, _observer.LEGEND_ORIGIN.y - 5.0, total + 12.0, _observer.LEGEND_H)
+		_draw_ci.draw_style_box(_style(Color(6.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.82),
+			Color(98.0 / 255.0, 128.0 / 255.0, 164.0 / 255.0, 0.42), 3, 1), panel)
+		var cx := x0
+		for e in entries:
+			_draw_ci.draw_rect(Rect2(cx, _observer.LEGEND_ORIGIN.y + 3.0, 10.0, 10.0), e["color"])
+			_draw_ci.draw_string(font_ui, Vector2(cx + 14.0, _observer.LEGEND_ORIGIN.y + 12.0), String(e["label"]),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#d7e4f3"))
+			cx += 12.0 + 4.0 + _tw(String(e["label"]), font_ui, 10) + 12.0
 
 
 func _draw_card_head(title: String, kicker: String, card_y: float) -> void:
@@ -2195,7 +2569,7 @@ func _draw_toast() -> void:
 	var text_w := _tw(_toast_text, font, 12)
 	var box_w := minf(text_w + 30.0, 936.0)
 	var box := Rect2(537.0 - box_w * 0.5, 169.0, box_w, 32.0)
-	draw_style_box(_style(Color(7.0 / 255.0, 15.0 / 255.0, 27.0 / 255.0, 0.94), Color("#3d5678"), 2, 1), box)
+	_draw_ci.draw_style_box(_style(Color(7.0 / 255.0, 15.0 / 255.0, 27.0 / 255.0, 0.94), Color("#3d5678"), 2, 1), box)
 	var accent := C_GOLD
 	var text_color := Color("#f4ead8")
 	if _toast_tone == "warn":
@@ -2205,8 +2579,8 @@ func _draw_toast() -> void:
 		accent = C_GREEN_BRIGHT
 	elif _toast_tone == "info":
 		accent = C_SKY
-	draw_rect(Rect2(box.position.x + 1.0, box.position.y + 2.0, 3.0, box.size.y - 4.0), accent)
-	draw_string(font, Vector2(box.position.x + 12.0, box.position.y + 21.0), _toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, text_color)
+	_draw_ci.draw_rect(Rect2(box.position.x + 1.0, box.position.y + 2.0, 3.0, box.size.y - 4.0), accent)
+	_draw_ci.draw_string(font, Vector2(box.position.x + 12.0, box.position.y + 21.0), _toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, text_color)
 
 
 func _hover_text() -> String:
@@ -2271,21 +2645,57 @@ func _draw_hover_chip() -> void:
 		return
 	var tw := _tw(text, font_mono, 10)
 	var box_w := tw + 14.0
-	var box := Rect2(1007.0 - box_w, 747.0 - 22.0, box_w, 22.0)
-	draw_style_box(_style(Color(6.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.84), Color(98.0 / 255.0, 128.0 / 255.0, 164.0 / 255.0, 0.46), 2, 1), box)
-	draw_string(font_mono, Vector2(box.position.x + 7.0, box.position.y + 15.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#d7e4f3"))
+	var right_x := 780.0 if _is_big() else 1007.0
+	var box := Rect2(right_x - box_w, 747.0 - 22.0, box_w, 22.0)
+	_draw_ci.draw_style_box(_style(Color(6.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.84), Color(98.0 / 255.0, 128.0 / 255.0, 164.0 / 255.0, 0.46), 2, 1), box)
+	_draw_ci.draw_string(font_mono, Vector2(box.position.x + 7.0, box.position.y + 15.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#d7e4f3"))
 
 # ------------------------------------------------------------
 # 世界绘制（960×600 本地坐标）
 # ------------------------------------------------------------
 
+func _visible_world_rect() -> Rect2:
+	if _observer != null and _observer.active:
+		return _observer.visible_world_rect(sim)
+	return Rect2(Vector2.ZERO, _world_px_size())
+
+
+func _visible_tile_range() -> Rect2i:
+	if _observer != null and _observer.active:
+		return _observer.visible_tile_range(sim)
+	return Rect2i(0, 0, sim.cols, sim.rows)
+
+
+func _block_visible(x: float, y: float, w: float, h: float, view: Rect2) -> bool:
+	return x + w >= view.position.x and y + h >= view.position.y and x <= view.end.x and y <= view.end.y
+
+
 func _draw_world(now: float) -> void:
-	draw_set_transform(CANVAS_POS, 0.0, Vector2.ONE)
+	if _observer != null and _observer.active:
+		# 世界层画在裁剪子节点内（原点即画布左上角 = CANVAS_POS）。
+		_draw_ci.draw_set_transform(-_observer.cam_pos * _observer.zoom, 0.0, Vector2(_observer.zoom, _observer.zoom))
+	else:
+		_draw_ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	_draw_terrain(now)
+	if _observer != null and _observer.active:
+		var ov = _observer.get_overlay(sim)
+		if ov != null:
+			_draw_ci.draw_texture_rect(ov, Rect2(Vector2.ZERO, _world_px_size()), false)
 	_draw_sites()
 
-	var sorted_houses: Array = sim.houses.duplicate()
+	var view: Rect2 = _visible_world_rect()
+	# 分析型地图模式：建筑/居民淡化，让叠加层更易读（人口模式保留居民原色）。
+	var houses_alpha := 1.0
+	var people_alpha := 1.0
+	if _observer != null and _observer.active and _observer.mode != "terrain":
+		houses_alpha = 0.42
+		if _observer.mode != "population":
+			people_alpha = 0.42
+	var sorted_houses: Array = []
+	for h in sim.houses:
+		if _block_visible(float(h.hx * Sim.TILE), float(h.hy * Sim.TILE), 70.0, 70.0, view):
+			sorted_houses.append(h)
 	sorted_houses.sort_custom(func(a, b) -> bool:
 		if a.hy != b.hy:
 			return a.hy < b.hy
@@ -2294,9 +2704,12 @@ func _draw_world(now: float) -> void:
 		return a.id < b.id
 	)
 	for h in sorted_houses:
-		_draw_house(h)
+		_draw_house(h, houses_alpha)
 
-	var sorted_structures: Array = sim.structures.duplicate()
+	var sorted_structures: Array = []
+	for st in sim.structures:
+		if _block_visible(float(st.hx * Sim.TILE), float(st.hy * Sim.TILE), 70.0, 70.0, view):
+			sorted_structures.append(st)
 	sorted_structures.sort_custom(func(a, b) -> bool:
 		if a.hy != b.hy:
 			return a.hy < b.hy
@@ -2305,19 +2718,26 @@ func _draw_world(now: float) -> void:
 		return a.id < b.id
 	)
 	for st in sorted_structures:
-		_draw_structure(st)
+		_draw_structure(st, houses_alpha)
 
-	var sorted_persons: Array = sim.persons.duplicate()
+	var sorted_persons: Array = []
+	for p in sim.persons:
+		if p.inside:
+			continue
+		if p.px >= view.position.x - 20.0 and p.px <= view.end.x + 20.0 and p.py >= view.position.y - 30.0 and p.py <= view.end.y + 20.0:
+			sorted_persons.append(p)
 	sorted_persons.sort_custom(func(a, b) -> bool:
 		if a.py != b.py:
 			return a.py < b.py
 		return a.id < b.id
 	)
 	for p in sorted_persons:
-		if not p.inside:
-			_draw_person(p)
+		_draw_person(p, people_alpha)
 
 	var dark: float = sim.darkness_at(sim.tod)
+	if _observer != null and _observer.active and _observer.mode != "terrain":
+		# 分析型地图模式下不压暗世界，保证叠加层可读。
+		dark = 0.0
 	_draw_night_overlay(dark, sim.tod)
 	var glow := clampf((dark - 0.06) / (Sim.NIGHT_ALPHA - 0.06), 0.0, 1.0)
 	if glow > 0.015:
@@ -2329,30 +2749,35 @@ func _draw_world(now: float) -> void:
 			if st.kind == "tower":
 				var tx := float(st.hx * Sim.TILE)
 				var ty := float(st.hy * Sim.TILE)
-				draw_circle(Vector2(tx + 30.0, ty + 17.0), 12.0, Color(0.76, 0.62, 1.0, 0.10 * glow))
-				draw_circle(Vector2(tx + 30.0, ty + 15.0), 7.0, Color(0.86, 0.75, 1.0, 0.16 * glow))
+				_draw_ci.draw_circle(Vector2(tx + 30.0, ty + 17.0), 12.0, Color(0.76, 0.62, 1.0, 0.10 * glow))
+				_draw_ci.draw_circle(Vector2(tx + 30.0, ty + 15.0), 7.0, Color(0.86, 0.75, 1.0, 0.16 * glow))
 			elif st.kind == "mine":
 				var mtx := float(st.hx * Sim.TILE)
 				var mty := float(st.hy * Sim.TILE)
-				draw_circle(Vector2(mtx + 30.0, mty + 43.0), 11.0, Color(1.0, 0.62, 0.34, 0.10 * glow))
+				_draw_ci.draw_circle(Vector2(mtx + 30.0, mty + 43.0), 11.0, Color(1.0, 0.62, 0.34, 0.10 * glow))
 		_draw_fireflies(now, glow)
 		for h in sorted_houses:
 			var owner = sim.person_by_id.get(h.owner_id) if h.owner_id != -1 else null
 			if owner != null and owner.inside:
 				_draw_sleep_zs(h, now, glow)
 
-	_draw_structure_tags()
+	if houses_alpha >= 0.999:
+		_draw_structure_tags()
 	_draw_selection(now)
-	_draw_site_bars()
+	if houses_alpha >= 0.999:
+		_draw_site_bars()
 	_draw_brush_preview(now)
 
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_terrain(now: float) -> void:
-	if _terrain_texture == null or _terrain_rev_seen != sim.terrain_rev:
+	if _terrain_texture == null or _terrain_rev_seen != sim.terrain_rev or _terrain_dims_seen != Vector2i(sim.cols, sim.rows):
 		_rebuild_terrain_texture()
-	draw_texture_rect(_terrain_texture, Rect2(0.0, 0.0, 960.0, 600.0), false)
+	_draw_ci.draw_texture_rect(_terrain_texture, Rect2(Vector2.ZERO, _world_px_size()), false)
+	# LOD：整图（1/3×）视角下跳过逐格水波/浆果/矿点细节，保证 60 FPS；区域视角恢复正常细节。
+	if _observer != null and _observer.active and _observer.zoom < 0.6:
+		return
 	_draw_terrain_overlays(now)
 
 
@@ -2362,22 +2787,24 @@ func _fill_img(img: Image, x: float, y: float, w: float, h: float, color: Color)
 
 
 func _rebuild_terrain_texture() -> void:
-	var img := Image.create_empty(960, 600, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(int(sim.cols) * Sim.TILE, int(sim.rows) * Sim.TILE, false, Image.FORMAT_RGBA8)
 	img.fill(P_GRASS)
 	_paint_terrain_base_image(img)
-	if _terrain_texture == null:
+	if _terrain_texture == null or _terrain_dims_seen != Vector2i(sim.cols, sim.rows):
+		# 世界尺寸变化（legacy 48×30 ↔ 大世界 144×60）时重建纹理，不能 update 不同尺寸。
 		_terrain_texture = ImageTexture.create_from_image(img)
 	else:
 		_terrain_texture.update(img)
 	_terrain_rev_seen = sim.terrain_rev
+	_terrain_dims_seen = Vector2i(sim.cols, sim.rows)
 
 
 ## 草地、水域底色、森林、岸线等“基底地形”被烘焙进一张 960×600 的纹理。
 ## 只有地形类型真正改变（神之手改地形 / 放房子）时才重建，逐帧绘制的是
 ## 水波、浆果和灌木等轻量动态部分。
 func _paint_terrain_base_image(img: Image) -> void:
-	for y in range(Sim.ROWS):
-		for x in range(Sim.COLS):
+	for y in range(sim.rows):
+		for x in range(sim.cols):
 			var t = sim.world[y][x]
 			var ix := x * Sim.TILE
 			var iy := y * Sim.TILE
@@ -2407,8 +2834,8 @@ func _paint_terrain_base_image(img: Image) -> void:
 					_fill_img(img, ix + 3.0 + floorf(sim.hash01(x, y, 11) * 12.0), iy + 3.0 + floorf(sim.hash01(x, y, 12) * 12.0), 2.0, 2.0, P_GRASS_HI)
 
 	# 浅绿色岸线
-	for y in range(Sim.ROWS):
-		for x in range(Sim.COLS):
+	for y in range(sim.rows):
+		for x in range(sim.cols):
 			if sim.world[y][x].terrain == "water":
 				continue
 			if sim.world[y][x].terrain == "mountain":
@@ -2417,11 +2844,11 @@ func _paint_terrain_base_image(img: Image) -> void:
 			var iy := y * Sim.TILE
 			if y > 0 and sim.world[y - 1][x].terrain == "water":
 				_fill_img(img, ix, iy, 20.0, 2.0, P_BANK)
-			if y < Sim.ROWS - 1 and sim.world[y + 1][x].terrain == "water":
+			if y < sim.rows - 1 and sim.world[y + 1][x].terrain == "water":
 				_fill_img(img, ix, iy + 18.0, 20.0, 2.0, P_BANK)
 			if x > 0 and sim.world[y][x - 1].terrain == "water":
 				_fill_img(img, ix, iy, 2.0, 20.0, P_BANK)
-			if x < Sim.COLS - 1 and sim.world[y][x + 1].terrain == "water":
+			if x < sim.cols - 1 and sim.world[y][x + 1].terrain == "water":
 				_fill_img(img, ix + 18.0, iy, 2.0, 20.0, P_BANK)
 
 
@@ -2514,8 +2941,9 @@ func _paint_forest_base(img: Image, ix: int, iy: int, x: int, y: int) -> void:
 
 
 func _draw_terrain_overlays(now: float) -> void:
-	for y in range(Sim.ROWS):
-		for x in range(Sim.COLS):
+	var vr: Rect2i = _visible_tile_range()
+	for y in range(vr.position.y, vr.end.y):
+		for x in range(vr.position.x, vr.end.x):
 			var t = sim.world[y][x]
 			if t.terrain == "water":
 				var h: float = sim.hash01(x, y, 1)
@@ -2527,11 +2955,11 @@ func _draw_terrain_overlays(now: float) -> void:
 					var a := 0.3 + 0.42 * wave
 					var wx := px + 2.0 + floorf(sim.hash01(x, y, 4) * 8.0)
 					var wy := py + 4.0 + floorf(sim.hash01(x, y, 5) * 9.0)
-					draw_rect(Rect2(wx, wy, 6.0, 2.0), Color(P_WATER_LIGHT, a))
+					_draw_ci.draw_rect(Rect2(wx, wy, 6.0, 2.0), Color(P_WATER_LIGHT, a))
 					if wave > 0.62:
 						var wx2 := px + 3.0 + floorf(sim.hash01(x, y, 6) * 7.0)
 						var wy2 := py + 12.0 + floorf(sim.hash01(x, y, 7) * 4.0)
-						draw_rect(Rect2(wx2, wy2, 4.0, 2.0), Color(P_WATER_LIGHT, a))
+						_draw_ci.draw_rect(Rect2(wx2, wy2, 4.0, 2.0), Color(P_WATER_LIGHT, a))
 			elif t.terrain == "forest":
 				if t.berries > 0:
 					var style := 0 if sim.hash01(x, y, 55) < 0.5 else 1
@@ -2553,9 +2981,9 @@ func _draw_terrain_overlays(now: float) -> void:
 
 
 func _draw_berry(bx: float, by: float) -> void:
-	draw_rect(Rect2(bx, by, 4.0, 4.0), P_BERRY_DARK)
-	draw_rect(Rect2(bx, by, 3.0, 3.0), P_BERRY)
-	draw_rect(Rect2(bx, by, 1.0, 1.0), P_BERRY_HI)
+	_draw_ci.draw_rect(Rect2(bx, by, 4.0, 4.0), P_BERRY_DARK)
+	_draw_ci.draw_rect(Rect2(bx, by, 3.0, 3.0), P_BERRY)
+	_draw_ci.draw_rect(Rect2(bx, by, 1.0, 1.0), P_BERRY_HI)
 
 
 ## 矿点：叠在山地上的小色点（石料=银白，铁矿=锈橙）。数量随剩余储量减少。
@@ -2566,33 +2994,33 @@ func _draw_ore_dots(px: float, py: float, kind: String, count: int, alpha: float
 		var x: float = px + float(spots[i][0])
 		var y: float = py + float(spots[i][1])
 		if kind == "iron":
-			draw_rect(Rect2(x - 1.0, y - 1.0, 5.0, 5.0), Color(P_ORE_IRON_DARK, alpha))
-			draw_rect(Rect2(x, y, 3.0, 3.0), Color(P_ORE_IRON, alpha))
-			draw_rect(Rect2(x, y, 2.0, 1.0), Color(P_ORE_IRON_HI, alpha))
+			_draw_ci.draw_rect(Rect2(x - 1.0, y - 1.0, 5.0, 5.0), Color(P_ORE_IRON_DARK, alpha))
+			_draw_ci.draw_rect(Rect2(x, y, 3.0, 3.0), Color(P_ORE_IRON, alpha))
+			_draw_ci.draw_rect(Rect2(x, y, 2.0, 1.0), Color(P_ORE_IRON_HI, alpha))
 		else:
-			draw_rect(Rect2(x - 1.0, y - 1.0, 5.0, 5.0), Color(P_ORE_STONE_DARK, alpha))
-			draw_rect(Rect2(x, y, 3.0, 3.0), Color(P_ORE_STONE, alpha))
-			draw_rect(Rect2(x, y, 2.0, 1.0), Color("#ffffff", alpha))
+			_draw_ci.draw_rect(Rect2(x - 1.0, y - 1.0, 5.0, 5.0), Color(P_ORE_STONE_DARK, alpha))
+			_draw_ci.draw_rect(Rect2(x, y, 3.0, 3.0), Color(P_ORE_STONE, alpha))
+			_draw_ci.draw_rect(Rect2(x, y, 2.0, 1.0), Color("#ffffff", alpha))
 
 
 func _draw_bush(px: float, py: float, t, _x: int, _y: int) -> void:
-	draw_rect(Rect2(px + 4.0, py + 11.0, 12.0, 3.0), Color("#225f37"))
-	draw_rect(Rect2(px + 4.0, py + 7.0, 12.0, 5.0), Color("#2c7a46"))
-	draw_rect(Rect2(px + 6.0, py + 5.0, 8.0, 2.0), Color("#2c7a46"))
-	draw_rect(Rect2(px + 6.0, py + 12.0, 8.0, 2.0), Color("#2c7a46"))
-	draw_rect(Rect2(px + 6.0, py + 6.0, 8.0, 2.0), Color("#3b9158"))
-	draw_rect(Rect2(px + 6.0, py + 7.0, 3.0, 2.0), Color("#5aad69"))
-	draw_rect(Rect2(px + 11.0, py + 9.0, 2.0, 2.0), Color("#5aad69"))
+	_draw_ci.draw_rect(Rect2(px + 4.0, py + 11.0, 12.0, 3.0), Color("#225f37"))
+	_draw_ci.draw_rect(Rect2(px + 4.0, py + 7.0, 12.0, 5.0), Color("#2c7a46"))
+	_draw_ci.draw_rect(Rect2(px + 6.0, py + 5.0, 8.0, 2.0), Color("#2c7a46"))
+	_draw_ci.draw_rect(Rect2(px + 6.0, py + 12.0, 8.0, 2.0), Color("#2c7a46"))
+	_draw_ci.draw_rect(Rect2(px + 6.0, py + 6.0, 8.0, 2.0), Color("#3b9158"))
+	_draw_ci.draw_rect(Rect2(px + 6.0, py + 7.0, 3.0, 2.0), Color("#5aad69"))
+	_draw_ci.draw_rect(Rect2(px + 11.0, py + 9.0, 2.0, 2.0), Color("#5aad69"))
 	var berry_pos := [[7, 8], [10, 6], [11, 10], [5, 10], [13, 8]]
 	for i in range(mini(t.berries, berry_pos.size())):
 		_draw_berry(px + float(berry_pos[i][0]), py + float(berry_pos[i][1]))
 
 
 func _dash_rect_custom(rect: Rect2, color: Color, width: float, dash: float) -> void:
-	draw_dashed_line(rect.position, Vector2(rect.position.x + rect.size.x, rect.position.y), color, width, dash, true)
-	draw_dashed_line(Vector2(rect.position.x + rect.size.x, rect.position.y), rect.position + rect.size, color, width, dash, true)
-	draw_dashed_line(Vector2(rect.position.x + rect.size.x, rect.position.y + rect.size.y), Vector2(rect.position.x, rect.position.y + rect.size.y), color, width, dash, true)
-	draw_dashed_line(Vector2(rect.position.x, rect.position.y + rect.size.y), rect.position, color, width, dash, true)
+	_draw_ci.draw_dashed_line(rect.position, Vector2(rect.position.x + rect.size.x, rect.position.y), color, width, dash, true)
+	_draw_ci.draw_dashed_line(Vector2(rect.position.x + rect.size.x, rect.position.y), rect.position + rect.size, color, width, dash, true)
+	_draw_ci.draw_dashed_line(Vector2(rect.position.x + rect.size.x, rect.position.y + rect.size.y), Vector2(rect.position.x, rect.position.y + rect.size.y), color, width, dash, true)
+	_draw_ci.draw_dashed_line(Vector2(rect.position.x, rect.position.y + rect.size.y), rect.position, color, width, dash, true)
 
 
 ## 在 3×3 地块内绘制 house.aseprite 的某一帧（裁边后 46×54，居中偏下）。
@@ -2601,7 +3029,7 @@ func _draw_house_frame(index: int, x: float, y: float, modulate: Color = Color.W
 		return false
 	var idx := clampi(index, 0, _house_frames.size() - 1)
 	var color := Color(modulate.r, modulate.g, modulate.b, modulate.a * alpha)
-	draw_texture_rect(
+	_draw_ci.draw_texture_rect(
 		_house_frames[idx],
 		Rect2(x + HOUSE_DRAW_OFFSET.x, y + HOUSE_DRAW_OFFSET.y, HOUSE_DRAW_SIZE.x, HOUSE_DRAW_SIZE.y),
 		false, color
@@ -2615,7 +3043,7 @@ func _draw_storehouse_frame(index: int, x: float, y: float, modulate: Color = Co
 		return false
 	var idx := clampi(index, 0, _storehouse_frames.size() - 1)
 	var color := Color(modulate.r, modulate.g, modulate.b, modulate.a * alpha)
-	draw_texture_rect(
+	_draw_ci.draw_texture_rect(
 		_storehouse_frames[idx],
 		Rect2(x + STOREHOUSE_DRAW_OFFSET.x, y + STOREHOUSE_DRAW_OFFSET.y, STOREHOUSE_DRAW_SIZE.x, STOREHOUSE_DRAW_SIZE.y),
 		false, color
@@ -2629,7 +3057,7 @@ func _draw_tower_frame(index: int, x: float, y: float, modulate: Color = Color.W
 		return false
 	var idx := clampi(index, 0, _tower_frames.size() - 1)
 	var color := Color(modulate.r, modulate.g, modulate.b, modulate.a * alpha)
-	draw_texture_rect(
+	_draw_ci.draw_texture_rect(
 		_tower_frames[idx],
 		Rect2(x + TOWER_DRAW_OFFSET.x, y + TOWER_DRAW_OFFSET.y, TOWER_DRAW_SIZE.x, TOWER_DRAW_SIZE.y),
 		false, color
@@ -2643,7 +3071,7 @@ func _draw_mine_frame(index: int, x: float, y: float, modulate: Color = Color.WH
 		return false
 	var idx := clampi(index, 0, _mine_frames.size() - 1)
 	var color := Color(modulate.r, modulate.g, modulate.b, modulate.a * alpha)
-	draw_texture_rect(
+	_draw_ci.draw_texture_rect(
 		_mine_frames[idx],
 		Rect2(x + MINE_DRAW_OFFSET.x, y + MINE_DRAW_OFFSET.y, MINE_DRAW_SIZE.x, MINE_DRAW_SIZE.y),
 		false, color
@@ -2686,49 +3114,49 @@ func _draw_sites() -> void:
 			_draw_site_kind_frame(s.kind, stage, x, y)
 		elif s.owner_id == -1:
 			# 待认领蓝图：蓝色半透明底 + 蓝色虚线框 + 蓝色调第 0 帧。
-			draw_rect(Rect2(x + 2.0, y + 2.0, 56.0, 56.0), Color(0.42, 0.67, 1.0, 0.12))
+			_draw_ci.draw_rect(Rect2(x + 2.0, y + 2.0, 56.0, 56.0), Color(0.42, 0.67, 1.0, 0.12))
 			_dash_rect_custom(Rect2(x + 2.0, y + 2.0, 56.0, 56.0), Color("#78b9ff"), 1.6, 5.0)
 			_draw_site_kind_frame(s.kind, 0, x, y, Color(0.58, 0.80, 1.0, 0.96), 0.96)
 		else:
 			# 已认领、正在收集木材：原色第 0 帧 + 暖棕色虚线框。
-			draw_rect(Rect2(x + 2.0, y + 2.0, 56.0, 56.0), Color(0.84, 0.62, 0.32, 0.08))
+			_draw_ci.draw_rect(Rect2(x + 2.0, y + 2.0, 56.0, 56.0), Color(0.84, 0.62, 0.32, 0.08))
 			_dash_rect_custom(Rect2(x + 2.0, y + 2.0, 56.0, 56.0), Color("#bd8851"), 1.6, 5.0)
 			_draw_site_kind_frame(s.kind, 0, x, y)
 
 
-func _draw_house(h) -> void:
+func _draw_house(h, alpha: float = 1.0) -> void:
 	var x := float(h.hx * Sim.TILE)
 	var y := float(h.hy * Sim.TILE)
-	if not _draw_house_frame(HOUSE_FINAL_FRAME, x, y):
+	if not _draw_house_frame(HOUSE_FINAL_FRAME, x, y, Color.WHITE, alpha):
 		# 图集缺省时的极简占位，保证游戏不崩溃。
-		draw_rect(Rect2(x + 8.0, y + 10.0, 44.0, 44.0), Color("#e8c581"))
-		draw_rect(Rect2(x + 8.0, y + 10.0, 44.0, 18.0), Color("#b86845"))
-		draw_rect(Rect2(x + 22.0, y + 38.0, 16.0, 16.0), Color("#5a3624"))
+		_draw_ci.draw_rect(Rect2(x + 8.0, y + 10.0, 44.0, 44.0), Color("#e8c581", alpha))
+		_draw_ci.draw_rect(Rect2(x + 8.0, y + 10.0, 44.0, 18.0), Color("#b86845", alpha))
+		_draw_ci.draw_rect(Rect2(x + 22.0, y + 38.0, 16.0, 16.0), Color("#5a3624", alpha))
 
 
-func _draw_structure(st) -> void:
+func _draw_structure(st, alpha: float = 1.0) -> void:
 	var x := float(st.hx * Sim.TILE)
 	var y := float(st.hy * Sim.TILE)
 	if st.kind == "tower":
-		if not _draw_tower_frame(TOWER_FINAL_FRAME, x, y):
-			draw_rect(Rect2(x + 24.0, y + 12.0, 12.0, 42.0), Color("#8f93b8"))
-			draw_rect(Rect2(x + 26.0, y + 4.0, 8.0, 12.0), Color("#c2a5ff"))
-			draw_rect(Rect2(x + 18.0, y + 48.0, 24.0, 8.0), Color("#747a9c"))
+		if not _draw_tower_frame(TOWER_FINAL_FRAME, x, y, Color.WHITE, alpha):
+			_draw_ci.draw_rect(Rect2(x + 24.0, y + 12.0, 12.0, 42.0), Color("#8f93b8", alpha))
+			_draw_ci.draw_rect(Rect2(x + 26.0, y + 4.0, 8.0, 12.0), Color("#c2a5ff", alpha))
+			_draw_ci.draw_rect(Rect2(x + 18.0, y + 48.0, 24.0, 8.0), Color("#747a9c", alpha))
 		return
 	if st.kind == "mine":
-		if not _draw_mine_frame(MINE_FINAL_FRAME, x, y):
-			draw_rect(Rect2(x + 4.0, y + 24.0, 52.0, 32.0), Color("#8a93a8"))
-			draw_rect(Rect2(x + 16.0, y + 34.0, 28.0, 22.0), Color("#2a1d18"))
-			draw_rect(Rect2(x + 20.0, y + 38.0, 20.0, 18.0), Color("#120c0b"))
-			draw_rect(Rect2(x + 22.0, y + 30.0, 4.0, 26.0), Color("#7a4e34"))
-			draw_rect(Rect2(x + 34.0, y + 30.0, 4.0, 26.0), Color("#7a4e34"))
-			draw_rect(Rect2(x + 18.0, y + 29.0, 24.0, 4.0), Color("#93603e"))
+		if not _draw_mine_frame(MINE_FINAL_FRAME, x, y, Color.WHITE, alpha):
+			_draw_ci.draw_rect(Rect2(x + 4.0, y + 24.0, 52.0, 32.0), Color("#8a93a8", alpha))
+			_draw_ci.draw_rect(Rect2(x + 16.0, y + 34.0, 28.0, 22.0), Color("#2a1d18", alpha))
+			_draw_ci.draw_rect(Rect2(x + 20.0, y + 38.0, 20.0, 18.0), Color("#120c0b", alpha))
+			_draw_ci.draw_rect(Rect2(x + 22.0, y + 30.0, 4.0, 26.0), Color("#7a4e34", alpha))
+			_draw_ci.draw_rect(Rect2(x + 34.0, y + 30.0, 4.0, 26.0), Color("#7a4e34", alpha))
+			_draw_ci.draw_rect(Rect2(x + 18.0, y + 29.0, 24.0, 4.0), Color("#93603e", alpha))
 		return
-	if not _draw_storehouse_frame(STOREHOUSE_FINAL_FRAME, x, y):
+	if not _draw_storehouse_frame(STOREHOUSE_FINAL_FRAME, x, y, Color.WHITE, alpha):
 		# 图集缺省时的极简占位。
-		draw_rect(Rect2(x + 8.0, y + 12.0, 44.0, 42.0), Color("#b8774f"))
-		draw_rect(Rect2(x + 8.0, y + 12.0, 44.0, 18.0), Color("#b04d46"))
-		draw_rect(Rect2(x + 22.0, y + 38.0, 16.0, 16.0), Color("#3f1514"))
+		_draw_ci.draw_rect(Rect2(x + 8.0, y + 12.0, 44.0, 42.0), Color("#b8774f", alpha))
+		_draw_ci.draw_rect(Rect2(x + 8.0, y + 12.0, 44.0, 18.0), Color("#b04d46", alpha))
+		_draw_ci.draw_rect(Rect2(x + 22.0, y + 38.0, 16.0, 16.0), Color("#3f1514", alpha))
 
 
 ## 社区建筑标签：仓库、知识塔完成后在左上角显示类型，和普通住宅区分开。
@@ -2748,19 +3176,19 @@ func _draw_house_windows(h, alpha: float) -> void:
 	var x := float(h.hx * Sim.TILE)
 	var y := float(h.hy * Sim.TILE)
 	# 窗口周围投在红屋顶/墙面的暖光。
-	draw_rect(Rect2(x + 21.0, y + 32.0, 24.0, 20.0), Color(1.0, 0.73, 0.36, 0.10 * alpha))
-	draw_rect(Rect2(x + 5.0, y + 34.0, 11.0, 15.0), Color(1.0, 0.73, 0.36, 0.07 * alpha))
+	_draw_ci.draw_rect(Rect2(x + 21.0, y + 32.0, 24.0, 20.0), Color(1.0, 0.73, 0.36, 0.10 * alpha))
+	_draw_ci.draw_rect(Rect2(x + 5.0, y + 34.0, 11.0, 15.0), Color(1.0, 0.73, 0.36, 0.07 * alpha))
 	# 主屋山墙下的窗（对应 house.aseprite 第 5 帧的暗色开口，原图 x=15..20, y=20..24）。
-	draw_rect(Rect2(x + 29.0, y + 39.0, 8.0, 6.0), Color(P_GLASS_GLOW, alpha))
-	draw_rect(Rect2(x + 29.0, y + 39.0, 8.0, 2.0), Color(1.0, 0.92, 0.68, minf(1.0, alpha * 1.1)))
-	draw_rect(Rect2(x + 33.0, y + 39.0, 1.0, 6.0), Color("#9b6a2e"))
-	draw_rect(Rect2(x + 29.0, y + 42.0, 8.0, 1.0), Color("#9b6a2e"))
+	_draw_ci.draw_rect(Rect2(x + 29.0, y + 39.0, 8.0, 6.0), Color(P_GLASS_GLOW, alpha))
+	_draw_ci.draw_rect(Rect2(x + 29.0, y + 39.0, 8.0, 2.0), Color(1.0, 0.92, 0.68, minf(1.0, alpha * 1.1)))
+	_draw_ci.draw_rect(Rect2(x + 33.0, y + 39.0, 1.0, 6.0), Color("#9b6a2e"))
+	_draw_ci.draw_rect(Rect2(x + 29.0, y + 42.0, 8.0, 1.0), Color("#9b6a2e"))
 	# 左侧偏屋的小窗（对应原图暗色开口，原图 x=6..8, y=18..24）。
-	draw_rect(Rect2(x + 9.0, y + 38.0, 4.0, 8.0), Color(P_GLASS_GLOW, alpha * 0.9))
-	draw_rect(Rect2(x + 9.0, y + 38.0, 4.0, 2.0), Color(1.0, 0.92, 0.68, minf(1.0, alpha * 1.05)))
-	draw_rect(Rect2(x + 9.0, y + 42.0, 4.0, 1.0), Color("#9b6a2e"))
+	_draw_ci.draw_rect(Rect2(x + 9.0, y + 38.0, 4.0, 8.0), Color(P_GLASS_GLOW, alpha * 0.9))
+	_draw_ci.draw_rect(Rect2(x + 9.0, y + 38.0, 4.0, 2.0), Color(1.0, 0.92, 0.68, minf(1.0, alpha * 1.05)))
+	_draw_ci.draw_rect(Rect2(x + 9.0, y + 42.0, 4.0, 1.0), Color("#9b6a2e"))
 
-func _draw_person(p) -> void:
+func _draw_person(p, alpha: float = 1.0) -> void:
 	var cx := roundf(p.px)
 	var cy := roundf(p.py)
 	var bob := -1.0 if (p.path.size() > 0 and int(floor(p.walk_phase / 7.0)) % 2 == 1) else 0.0
@@ -2768,18 +3196,19 @@ func _draw_person(p) -> void:
 	var y := cy + 4.0 + bob - 13.0
 
 	# 地面阴影
-	draw_rect(Rect2(cx - 4.0, cy + 5.0, 8.0, 2.0), Color(5.0 / 255.0, 13.0 / 255.0, 24.0 / 255.0, 0.24))
+	_draw_ci.draw_rect(Rect2(cx - 4.0, cy + 5.0, 8.0, 2.0), Color(5.0 / 255.0, 13.0 / 255.0, 24.0 / 255.0, 0.24 * alpha))
 	# 深色像素描边
-	draw_rect(Rect2(x, y, 7.0, 13.0), P_RED_DARK)
+	_draw_ci.draw_rect(Rect2(x, y, 7.0, 13.0), Color(P_RED_DARK, alpha))
 	# 恰好两枚竖直红色像素，中间留 1px 深色缝隙
-	draw_rect(Rect2(x + 1.0, y + 1.0, 5.0, 5.0), P_RED)
-	draw_rect(Rect2(x + 1.0, y + 7.0, 5.0, 5.0), P_RED)
+	_draw_ci.draw_rect(Rect2(x + 1.0, y + 1.0, 5.0, 5.0), Color(P_RED, alpha))
+	_draw_ci.draw_rect(Rect2(x + 1.0, y + 7.0, 5.0, 5.0), Color(P_RED, alpha))
 
 
 func _draw_night_overlay(dark: float, t: float) -> void:
 	if dark <= 0.001:
 		return
-	draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(P_NIGHT, dark))
+	var ws: Vector2 = _world_px_size()
+	_draw_ci.draw_rect(Rect2(0.0, 0.0, ws.x, ws.y), Color(P_NIGHT, dark))
 
 	var warm := 0.0
 	if t < Sim.DAY_LENGTH:
@@ -2791,44 +3220,51 @@ func _draw_night_overlay(dark: float, t: float) -> void:
 		if t > start2:
 			warm = (Sim.CYCLE - t) / 3.0
 	if warm > 0.0:
-		draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(P_NIGHT_WARM, warm * 0.055))
+		_draw_ci.draw_rect(Rect2(0.0, 0.0, ws.x, ws.y), Color(P_NIGHT_WARM, warm * 0.055))
 
 
 func _draw_fireflies(now: float, glow: float) -> void:
-	for i in range(34):
+	var ws: Vector2 = _world_px_size()
+	var count := 34
+	if _observer != null and _observer.active:
+		count = 34 * 6
+	var view: Rect2 = _visible_world_rect()
+	for i in range(count):
 		var fx: float = sim.hash01(i * 3 + 1, i * 7 + 2, 71)
 		var fy: float = sim.hash01(i * 11 + 5, i * 5 + 3, 72)
-		var x := int(floorf(fx * 960.0))
-		var y := int(floorf(fy * 600.0))
+		var x := int(floorf(fx * ws.x))
+		var y := int(floorf(fy * ws.y))
 		var tx := int(x / Sim.TILE)
 		var ty := int(y / Sim.TILE)
-		if tx < 0 or ty < 0 or tx >= Sim.COLS or ty >= Sim.ROWS:
+		if tx < 0 or ty < 0 or tx >= sim.cols or ty >= sim.rows:
+			continue
+		if float(x) < view.position.x - 4.0 or float(x) > view.end.x + 4.0 or float(y) < view.position.y - 4.0 or float(y) > view.end.y + 4.0:
 			continue
 		if sim.world[ty][tx].terrain == "water":
 			continue
-		var idx := ty * Sim.COLS + tx
+		var idx: int = ty * sim.cols + tx
 		if sim.house_map[idx] != 0 or sim.structure_map[idx] != 0 or sim.site_map[idx] != 0:
 			continue
 		var tw := sin(now * 1.6 + float(i) * 2.17) * 0.5 + 0.5
 		if tw < 0.25:
 			continue
 		var glide := roundf(sin(now * 0.7 + float(i)) * 3.0)
-		var px := clampf(float(x) + glide, 0.0, 958.0)
+		var px := clampf(float(x) + glide, 0.0, ws.x - 2.0)
 		var base_col := Color("#fff0a8") if i % 5 == 0 else Color("#d8f29a")
 		var alpha := (0.2 + 0.6 * tw) * glow
-		draw_rect(Rect2(px, float(y), 2.0, 2.0), Color(base_col, alpha))
+		_draw_ci.draw_rect(Rect2(px, float(y), 2.0, 2.0), Color(base_col, alpha))
 		if tw > 0.76:
-			draw_rect(Rect2(clampf(px - 2.0, 0.0, 959.0), clampf(float(y) - 1.0, 0.0, 599.0), 1.0, 1.0), Color(base_col, alpha * 0.55))
-			draw_rect(Rect2(clampf(px + 3.0, 0.0, 959.0), clampf(float(y) + 2.0, 0.0, 599.0), 1.0, 1.0), Color(base_col, alpha * 0.55))
+			_draw_ci.draw_rect(Rect2(clampf(px - 2.0, 0.0, ws.x - 1.0), clampf(float(y) - 1.0, 0.0, ws.y - 1.0), 1.0, 1.0), Color(base_col, alpha * 0.55))
+			_draw_ci.draw_rect(Rect2(clampf(px + 3.0, 0.0, ws.x - 1.0), clampf(float(y) + 2.0, 0.0, ws.y - 1.0), 1.0, 1.0), Color(base_col, alpha * 0.55))
 
 
 func _draw_pixel_z(x: float, y: float, s: float, color: Color, alpha: float) -> void:
 	var c := Color(color, alpha)
-	draw_rect(Rect2(x, y, 5.0 * s, s), c)
-	draw_rect(Rect2(x + 3.0 * s, y + s, s, s), c)
-	draw_rect(Rect2(x + 2.0 * s, y + 2.0 * s, s, s), c)
-	draw_rect(Rect2(x + s, y + 3.0 * s, s, s), c)
-	draw_rect(Rect2(x, y + 4.0 * s, 5.0 * s, s), c)
+	_draw_ci.draw_rect(Rect2(x, y, 5.0 * s, s), c)
+	_draw_ci.draw_rect(Rect2(x + 3.0 * s, y + s, s, s), c)
+	_draw_ci.draw_rect(Rect2(x + 2.0 * s, y + 2.0 * s, s, s), c)
+	_draw_ci.draw_rect(Rect2(x + s, y + 3.0 * s, s, s), c)
+	_draw_ci.draw_rect(Rect2(x, y + 4.0 * s, 5.0 * s, s), c)
 
 
 func _draw_sleep_zs(h, now: float, glow: float) -> void:
@@ -2837,23 +3273,24 @@ func _draw_sleep_zs(h, now: float, glow: float) -> void:
 	var a := minf(1.0, glow) * 0.9
 	var bob1 := roundf(sin(now * 1.8 + float(h.id) * 0.7) * 2.0)
 	var bob2 := roundf(sin(now * 1.8 + float(h.id) * 0.7 + 1.4) * 2.0)
-	var bx1 := minf(x + 44.0, 948.0)
+	var ws: Vector2 = _world_px_size()
+	var bx1 := minf(x + 44.0, ws.x - 12.0)
 	var by1 := maxf(4.0, y - 9.0) + bob1
-	var bx2 := minf(x + 51.0, 953.0)
+	var bx2 := minf(x + 51.0, ws.x - 7.0)
 	var by2 := maxf(2.0, y - 20.0) + bob2
 	_draw_pixel_z(bx1, by1, 2.0, Color("#dbe9ff"), a)
 	_draw_pixel_z(bx2, by2, 1.0, Color("#b9d0f5"), a * 0.72)
 
 
 func _bracket_rects(x: float, y: float, w: float, h: float, thick: float, len: float, color: Color) -> void:
-	draw_rect(Rect2(x, y, len, thick), color)
-	draw_rect(Rect2(x, y, thick, len), color)
-	draw_rect(Rect2(x + w - len, y, len, thick), color)
-	draw_rect(Rect2(x + w - thick, y, thick, len), color)
-	draw_rect(Rect2(x, y + h - thick, len, thick), color)
-	draw_rect(Rect2(x, y + h - len, thick, len), color)
-	draw_rect(Rect2(x + w - len, y + h - thick, len, thick), color)
-	draw_rect(Rect2(x + w - thick, y + h - len, thick, len), color)
+	_draw_ci.draw_rect(Rect2(x, y, len, thick), color)
+	_draw_ci.draw_rect(Rect2(x, y, thick, len), color)
+	_draw_ci.draw_rect(Rect2(x + w - len, y, len, thick), color)
+	_draw_ci.draw_rect(Rect2(x + w - thick, y, thick, len), color)
+	_draw_ci.draw_rect(Rect2(x, y + h - thick, len, thick), color)
+	_draw_ci.draw_rect(Rect2(x, y + h - len, thick, len), color)
+	_draw_ci.draw_rect(Rect2(x + w - len, y + h - thick, len, thick), color)
+	_draw_ci.draw_rect(Rect2(x + w - thick, y + h - len, thick, len), color)
 
 
 func _draw_brackets(x: float, y: float, w: float, h: float, color: Color, thick: float, len: float, alpha: float) -> void:
@@ -2883,9 +3320,9 @@ func _draw_selection(now: float) -> void:
 		var bh := 4.0
 		var bx := cx - 11.0
 		var by := maxf(2.0, cy - 23.0)
-		draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0), Color(4.0 / 255.0, 10.0 / 255.0, 18.0 / 255.0, 0.86))
-		draw_rect(Rect2(bx, by, bw, bh), Color("#33261a"))
-		draw_rect(Rect2(bx, by, roundf(bw * clampf(p.hunger / 100.0, 0.0, 1.0)), bh), _bar_fill_color(_hunger_tone(p.hunger)))
+		_draw_ci.draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0), Color(4.0 / 255.0, 10.0 / 255.0, 18.0 / 255.0, 0.86))
+		_draw_ci.draw_rect(Rect2(bx, by, bw, bh), Color("#33261a"))
+		_draw_ci.draw_rect(Rect2(bx, by, roundf(bw * clampf(p.hunger / 100.0, 0.0, 1.0)), bh), _bar_fill_color(_hunger_tone(p.hunger)))
 		return
 
 	if _selected_type == "house":
@@ -2905,16 +3342,16 @@ func _draw_site_progress(x: float, y: float, ratio: float, fill_color: Color) ->
 	var bx := x + 8.0
 	var by := (y - 8.0) if y >= 10.0 else (y + 62.0)
 	by = clampf(by, 3.0, 592.0)
-	draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0), Color(4.0 / 255.0, 10.0 / 255.0, 18.0 / 255.0, 0.82))
-	draw_rect(Rect2(bx, by, bw, bh), Color("#33261a"))
-	draw_rect(Rect2(bx, by, roundf(bw * clampf(ratio, 0.0, 1.0)), bh), fill_color)
-	draw_rect(Rect2(bx, by, roundf(bw * clampf(ratio, 0.0, 1.0)), 1.0), Color(1, 1, 1, 0.28))
+	_draw_ci.draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0), Color(4.0 / 255.0, 10.0 / 255.0, 18.0 / 255.0, 0.82))
+	_draw_ci.draw_rect(Rect2(bx, by, bw, bh), Color("#33261a"))
+	_draw_ci.draw_rect(Rect2(bx, by, roundf(bw * clampf(ratio, 0.0, 1.0)), bh), fill_color)
+	_draw_ci.draw_rect(Rect2(bx, by, roundf(bw * clampf(ratio, 0.0, 1.0)), 1.0), Color(1, 1, 1, 0.28))
 
 
 func _draw_site_chip(x: float, y: float, text: String, bg: Color, border: Color, fg: Color) -> void:
 	var w := _tw(text, font_ui, 9) + 8.0
-	draw_style_box(_style(bg, border, 2, 1), Rect2(x, y, w, 15.0))
-	draw_string(font_ui, Vector2(x + 4.0, y + 11.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, fg)
+	_draw_ci.draw_style_box(_style(bg, border, 2, 1), Rect2(x, y, w, 15.0))
+	_draw_ci.draw_string(font_ui, Vector2(x + 4.0, y + 11.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, fg)
 
 
 func _draw_site_bars() -> void:
@@ -2937,10 +3374,10 @@ func _draw_site_bars() -> void:
 
 
 func _outline_rect(x: float, y: float, w: float, h: float, thick: float, color: Color) -> void:
-	draw_rect(Rect2(x, y, w, thick), color)
-	draw_rect(Rect2(x, y + h - thick, w, thick), color)
-	draw_rect(Rect2(x, y, thick, h), color)
-	draw_rect(Rect2(x + w - thick, y, thick, h), color)
+	_draw_ci.draw_rect(Rect2(x, y, w, thick), color)
+	_draw_ci.draw_rect(Rect2(x, y + h - thick, w, thick), color)
+	_draw_ci.draw_rect(Rect2(x, y, thick, h), color)
+	_draw_ci.draw_rect(Rect2(x + w - thick, y, thick, h), color)
 
 
 func _preview_frame(x: float, y: float, w: float, h: float, color: Color, alpha: float) -> void:
@@ -2951,11 +3388,11 @@ func _preview_frame(x: float, y: float, w: float, h: float, color: Color, alpha:
 func _preview_x(cx: float, cy: float, size: float, color: Color) -> void:
 	var half := int(floor(size * 0.5))
 	for i in range(-half, half, 2):
-		draw_rect(Rect2(cx + float(i) - 1.0, cy + float(i) - 1.0, 4.0, 4.0), Color(7.0 / 255.0, 16.0 / 255.0, 28.0 / 255.0))
-		draw_rect(Rect2(cx - float(i) - 3.0, cy + float(i) - 1.0, 4.0, 4.0), Color(7.0 / 255.0, 16.0 / 255.0, 28.0 / 255.0))
+		_draw_ci.draw_rect(Rect2(cx + float(i) - 1.0, cy + float(i) - 1.0, 4.0, 4.0), Color(7.0 / 255.0, 16.0 / 255.0, 28.0 / 255.0))
+		_draw_ci.draw_rect(Rect2(cx - float(i) - 3.0, cy + float(i) - 1.0, 4.0, 4.0), Color(7.0 / 255.0, 16.0 / 255.0, 28.0 / 255.0))
 	for i in range(-half, half, 2):
-		draw_rect(Rect2(cx + float(i), cy + float(i), 2.0, 2.0), color)
-		draw_rect(Rect2(cx - float(i) - 2.0, cy + float(i), 2.0, 2.0), color)
+		_draw_ci.draw_rect(Rect2(cx + float(i), cy + float(i), 2.0, 2.0), color)
+		_draw_ci.draw_rect(Rect2(cx - float(i) - 2.0, cy + float(i), 2.0, 2.0), color)
 
 
 func _draw_brush_preview(now: float) -> void:
@@ -2963,7 +3400,7 @@ func _draw_brush_preview(now: float) -> void:
 		return
 	var cx := _hover_tile.x
 	var cy := _hover_tile.y
-	if cx < 0 or cy < 0 or cx >= Sim.COLS or cy >= Sim.ROWS:
+	if cx < 0 or cy < 0 or cx >= sim.cols or cy >= sim.rows:
 		return
 	if _current_tool == "inspect":
 		return
@@ -2973,8 +3410,8 @@ func _draw_brush_preview(now: float) -> void:
 	if _current_tool == "mountain" and _mountain_mode != "mountain":
 		# 矿点预览：只在山地上显示可放置的矿点颜色；非山地格标红。
 		var mtiles: Array[Vector2i] = sim.get_brush_tiles(cx, cy, _brush_size)
-		var mx0 := Sim.COLS
-		var my0 := Sim.ROWS
+		var mx0: int = sim.cols
+		var my0: int = sim.rows
 		var mx1 := -1
 		var my1 := -1
 		for tile in mtiles:
@@ -2982,7 +3419,7 @@ func _draw_brush_preview(now: float) -> void:
 			var is_mtn: bool = mi["terrain"] == "mountain"
 			var px := float(tile.x * Sim.TILE)
 			var py := float(tile.y * Sim.TILE)
-			draw_rect(Rect2(px, py, 20.0, 20.0), Color(1.0, 0.82, 0.4, 0.20) if is_mtn else Color(1.0, 0.392, 0.353, 0.16))
+			_draw_ci.draw_rect(Rect2(px, py, 20.0, 20.0), Color(1.0, 0.82, 0.4, 0.20) if is_mtn else Color(1.0, 0.392, 0.353, 0.16))
 			if is_mtn:
 				_draw_ore_dots(px, py, "iron" if _mountain_mode == "iron" else "stone", 3, 0.95)
 			if tile.x < mx0:
@@ -3001,8 +3438,8 @@ func _draw_brush_preview(now: float) -> void:
 
 	if sim.is_terrain_tool(_current_tool):
 		var tiles: Array[Vector2i] = sim.get_brush_tiles(cx, cy, _brush_size)
-		var x0 := Sim.COLS
-		var y0 := Sim.ROWS
+		var x0: int = sim.cols
+		var y0: int = sim.rows
 		var x1 := -1
 		var y1 := -1
 		var fill := Color(196.0 / 255.0, 239.0 / 255.0, 141.0 / 255.0, 0.28)
@@ -3017,7 +3454,7 @@ func _draw_brush_preview(now: float) -> void:
 			fill = Color(0.56, 0.60, 0.68, 0.32)
 			stroke = Color("#d3dbea")
 		for tile in tiles:
-			draw_rect(Rect2(float(tile.x * Sim.TILE), float(tile.y * Sim.TILE), 20.0, 20.0), fill)
+			_draw_ci.draw_rect(Rect2(float(tile.x * Sim.TILE), float(tile.y * Sim.TILE), 20.0, 20.0), fill)
 			if tile.x < x0:
 				x0 = tile.x
 			if tile.y < y0:
@@ -3041,10 +3478,11 @@ func _draw_brush_preview(now: float) -> void:
 		var fill := Color(1.0, 0.82, 0.4, 0.18) if ok else Color(1.0, 0.392, 0.353, 0.14)
 		var rx := maxf(0.0, float(hx * Sim.TILE))
 		var ry := maxf(0.0, float(hy * Sim.TILE))
-		var rx2 := minf(960.0, float((hx + 3) * Sim.TILE))
-		var ry2 := minf(600.0, float((hy + 3) * Sim.TILE))
+		var wpx: Vector2 = _world_px_size()
+		var rx2 := minf(wpx.x, float((hx + 3) * Sim.TILE))
+		var ry2 := minf(wpx.y, float((hy + 3) * Sim.TILE))
 		if rx2 > rx and ry2 > ry:
-			draw_rect(Rect2(rx, ry, rx2 - rx, ry2 - ry), fill)
+			_draw_ci.draw_rect(Rect2(rx, ry, rx2 - rx, ry2 - ry), fill)
 			if absf((rx2 - rx) - 60.0) < 0.01 and absf((ry2 - ry) - 60.0) < 0.01:
 				# 预览也是一张蓝图：用第 0 帧做半透明幽灵，合法=金色调，非法=红色调。
 				if ok:
@@ -3064,7 +3502,7 @@ func _draw_brush_preview(now: float) -> void:
 		var info: Dictionary = sim.get_tile_info(cx, cy)
 		var bad: bool = info["terrain"] == "water" or info["terrain"] == "mountain" or int(info["house_id"]) != 0 or int(info["structure_id"]) != 0 or int(info["site_id"]) != 0
 		var color2 := Color("#ff8a7e") if bad else Color("#ffd166")
-		draw_rect(Rect2(float(cx * Sim.TILE), float(cy * Sim.TILE), 20.0, 20.0),
+		_draw_ci.draw_rect(Rect2(float(cx * Sim.TILE), float(cy * Sim.TILE), 20.0, 20.0),
 			Color(1.0, 0.392, 0.353, 0.14) if bad else Color(1.0, 0.694, 0.231, 0.2))
 		_preview_frame(float(cx * Sim.TILE) + 3.0, float(cy * Sim.TILE) + 3.0, 14.0, 14.0, color2, pulse)
 		if bad:
@@ -3075,7 +3513,7 @@ func _draw_brush_preview(now: float) -> void:
 		var info2: Dictionary = sim.get_tile_info(cx, cy)
 		var bad2: bool = info2["terrain"] == "water" or int(info2["house_id"]) != 0 or int(info2["structure_id"]) != 0 or int(info2["site_id"]) != 0
 		var color3 := Color("#ff8a7e") if bad2 else Color("#ffd166")
-		draw_rect(Rect2(float(cx * Sim.TILE), float(cy * Sim.TILE), 20.0, 20.0),
+		_draw_ci.draw_rect(Rect2(float(cx * Sim.TILE), float(cy * Sim.TILE), 20.0, 20.0),
 			Color(1.0, 0.392, 0.353, 0.14) if bad2 else Color(1.0, 0.82, 0.4, 0.16))
 		_preview_frame(float(cx * Sim.TILE) + 3.0, float(cy * Sim.TILE) + 3.0, 14.0, 14.0, color3, pulse)
 		if bad2:
@@ -3083,9 +3521,9 @@ func _draw_brush_preview(now: float) -> void:
 		else:
 			var gx := float(cx * Sim.TILE) + 7.0
 			var gy := float(cy * Sim.TILE) + 1.0
-			draw_rect(Rect2(gx, gy, 7.0, 13.0), Color(P_RED_DARK, 0.8))
-			draw_rect(Rect2(gx + 1.0, gy + 1.0, 5.0, 5.0), Color(P_RED, 0.8))
-			draw_rect(Rect2(gx + 1.0, gy + 7.0, 5.0, 5.0), Color(P_RED, 0.8))
+			_draw_ci.draw_rect(Rect2(gx, gy, 7.0, 13.0), Color(P_RED_DARK, 0.8))
+			_draw_ci.draw_rect(Rect2(gx + 1.0, gy + 1.0, 5.0, 5.0), Color(P_RED, 0.8))
+			_draw_ci.draw_rect(Rect2(gx + 1.0, gy + 7.0, 5.0, 5.0), Color(P_RED, 0.8))
 
 # ------------------------------------------------------------
 # 开发辅助：自动生成 README 预览图（--capture）
