@@ -146,7 +146,7 @@
 | **P1-Observer** | H1、H2、H3、A7、J1 | `p1/observer`（从 `p0/data` HEAD，基线含 `p0-data`） | [Observer 工作文档](12-p1-observer-brief.md) |
 | **P1-Eco** | B2、C1、C2、C3、C4 | `p1/eco`（从 `p0/data` HEAD）；实现 `1014765` + E-R2-1 修复 `789f2b5` + 报告 `b7e94ae`；**R2-Eco E-R2-1 复审通过，Eco 层通过；docs/17 已冻结；E-R2-2 转 R2 综合（见 [docs/19 §7](19-p1-eco-review.md)）** | [Eco 工作文档](13-p1-eco-brief.md) ｜ [报告](18-p1-eco-report.md) |
 | **P1-Pop** | D1、D2、D3、E2 | `p1/pop`（从 `p1/eco` `2fcacec` 建）；实现 `acac4d6` + `8f74108` + `78c247f` + `132ac2f` + 报告 `1c6a66b`；**R2-Pop 必要审核通过（Pop 层通过；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](22-p1-pop-review.md)）**；待 `p1-lead` 合并 | [Eco 工作文档](13-p1-eco-brief.md) ｜ [Pop 工作文档](14-p1-pop-brief.md) ｜ [报告](21-p1-pop-report.md) |
-| **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支/审核会话 | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) |
+| **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支/审核会话；p1-lead 集成工作文档 [docs/23](23-p1-lead-brief.md)（可开始） | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) ｜ [P1-Lead 工作文档](23-p1-lead-brief.md) |
 
 ### 5.3 后续（P2/P3：势力循环、外交、内容与打磨）— 17 项
 

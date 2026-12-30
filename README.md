@@ -38,6 +38,7 @@
 - [P1-Pop 接口/数据/存档补充契约（v1.0-frozen）](docs/20-p1-pop-interface-addendum.md)：D1–D3/E2 数据/API/家庭/职业/配方/种族效果/多势力/v4 可选 `population` 块；2026-12-30 R2-Pop 后冻结。
 - [P1-Pop 工作报告（D1/D2/D3/E2）](docs/21-p1-pop-report.md)：实现、129 项自测、500 人基准、5Hz 长跑（含冬季食物储备与 200 日结果）、存档/确定性、E-R2 接线、风险与交接；R2-Pop 通过。
 - [P1-Pop 审核记录（R2-Pop）](docs/22-p1-pop-review.md)：通过（PASS）——1043/0、探针 28/28、bench PASS、2 年 5Hz 长跑 96/0/年末 496、E-R2-2/E-R2-6 关闭；开放项 Lead 决定与 R3 条件。
+- [P1-Lead 集成/合并工作文档](docs/23-p1-lead-brief.md)：`p1/integration` 合并 `p1/pop`+`p1/observer`、契约整合、I3 迁移、合并回归/基准与交接；不创建 `p1` tag。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)

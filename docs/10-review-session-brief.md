@@ -150,7 +150,7 @@
 | R1 P1-Observer H1/H2 | `p1/observer` 报告 `9ad4f71` | H1/H2、811/0、UI 性能、范围/只读 | **已完成（2026-12-30 通过）**；记录在 `p1/observer` docs/16（待合并） |
 | **R2-Eco（B2/C1–C4）** | `p1/eco` 报告 `f491fbd`；E-R2-1 修复 `789f2b5`/`b7e94ae` | 914/0、账本/失败原子性、v4、bench、2 年长跑 | **Eco 层通过（2026-12-30：E-R2-1 复审通过/关闭；docs/17 冻结；E-R2-2 转 R2 综合）**；记录 [docs/19 §7](19-p1-eco-review.md) |
 | **R2-Pop（D1–D3/E2）** | `p1/pop` 报告 `1c6a66b` | 1043/0、基准、探针、2 年 5Hz 长跑、E-R2-2/E-R2-6 | **通过（2026-12-30）**；记录 [docs/22](22-p1-pop-review.md) |
-| R2 综合（Eco+Pop+Observer） | `p1-lead` 合并 `p1/pop`+`p1/observer` + Observer H2/H3/入口 | 合并全量回归、500 人基准、UI 60 FPS、I3、5Hz 2 年长跑复测 | **待 `p1-lead` 集成 + `p1-observer` H3/入口** |
+| R2 综合（Eco+Pop+Observer） | `p1-lead` 合并 `p1/pop`+`p1/observer`（工作文档 [docs/23](23-p1-lead-brief.md)）+ Observer H2/H3/入口 | 合并全量回归、500 人基准、UI 60 FPS、I3、5Hz 2 年长跑复测 | **待 `p1-lead` 集成（docs/23 已就绪）+ `p1-observer` H3/入口** |
 | R3 P1 最终验收 | P1 完成 | 设计纲要 §10 全部验收；P1 tag；P2 放行 | 未开始 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
 

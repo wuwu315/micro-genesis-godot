@@ -99,7 +99,7 @@
 
 - 回归/自测 **1043/0**（P0 760 + Eco 154 + Pop 129）；`bench_population` 1/3 势力均 **PASS**（mean 2.82/2.86ms）；独立探针 **28/28**；2 年 5Hz 3 势力长跑 **96/0**，年末 496 人（min 492）；E-R2-2/E-R2-6 关闭。
 - 不创建 `p1` tag、不合并分支（最终 `p1` tag 待 R3；与 `p1/observer` 的合并由 `p1-lead`/Integration 执行）。
-- **下一步**：新建 `p1-lead` 集成会话/角色，自 `p1/pop`（已含 Eco）建集成分支并合入 `p1/observer`（R1 通过、tag `p1-observer-r1`），处理 docs/README 等冲突与 I3 v1–v3→v4 迁移；随后交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop（`ecology:true`、`population_systems:true`）、H2 生态/种族/职业模式、H3 观察台/因果链/区域面板与 A7/J1；再执行 **R2 综合**（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测）→ **R3 最终验收**（docs/11 §3.3 全项、`p1` tag、P2 放行）。
+- **下一步**：新建 `p1-lead` 集成会话/角色（**工作文档见 [docs/23](23-p1-lead-brief.md)**），自 `p1/pop`（已含 Eco）建集成分支并合入 `p1/observer`（R1 通过、tag `p1-observer-r1`），处理 docs/README 等冲突与 I3 v1–v3→v4 迁移；随后交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop（`ecology:true`、`population_systems:true`）、H2 生态/种族/职业模式、H3 观察台/因果链/区域面板与 A7/J1；再执行 **R2 综合**（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测）→ **R3 最终验收**（docs/11 §3.3 全项、`p1` tag、P2 放行）。
 
 ## 6. 后续审核队列（更新）
 

@@ -1,7 +1,7 @@
 # 文档索引
 
 > 这里保存 **v2 大世界规划**的设计与任务文档；**当前可玩的 v1** 说明见 [项目 README](../README.md)。  
-> 文档状态：v0.18（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 必要审核通过（docs/22；Pop 层通过；E-R2-2/E-R2-6 关闭；docs/20 冻结 v1.0-frozen；1043/0、2 年 5Hz 长跑 96/0、年末 496）**；P1-Observer H1/H2 已通过 R1（H3/A7/J1 待集成）；**下一步 `p1-lead` 集成合并，R2 综合/R3 待执行**；`p1` tag 未创建）。
+> 文档状态：v0.19（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 必要审核通过（docs/22；Pop 层通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；1043/0、2 年 5Hz 长跑 96/0、年末 496）**；P1-Observer H1/H2 已通过 R1（H3/A7/J1 待集成）；**P1-Lead 集成工作文档 docs/23 已建立，可开始 `p1-lead` 合并；R2 综合/R3 待执行**；`p1` tag 未创建）。
 
 ## 阅读顺序
 
@@ -25,6 +25,7 @@
 20. [P1-Pop 接口 / 数据 / 存档补充契约（v1.0-frozen）](20-p1-pop-interface-addendum.md) —— D1–D3/E2：需求/健康/体温/庇护、生命周期/家庭/户/继承、9 职业（含采集者）/浆果库/配方/生产链、三族差异、多势力（跨区聚落/人口分散）、Eco 对接、v4 可选 `population` 块与只读门面；**2026-12-30 R2-Pop 后冻结**。
 21. [P1-Pop 工作报告（D1/D2/D3/E2）](21-p1-pop-report.md) —— 实现/测试 129 项、500 人基准、25 日与 200 日 5Hz 长跑、存档/确定性、E-R2-2/E-R2-6 接线、范围/风险/交接；**R2-Pop 通过（Pop 层通过）**。
 22. [P1-Pop 审核记录（R2-Pop）](22-p1-pop-review.md) —— **通过（PASS）**：1043/0、探针 28/28、bench 1/3 势力 PASS、2 年 5Hz 3 势力长跑 96/0（年末 496）、E-R2-2/E-R2-6 关闭；开放项 Lead 决定与 R3 条件。
+23. [P1-Lead 集成/合并工作文档（P1-Integration）](23-p1-lead-brief.md) —— `p1/integration` 合并 `p1/pop`（含 Eco）与 `p1/observer`、契约整合（docs/25）、I3 迁移、合并回归/基准与交接给 `p1-observer`；不创建 `p1` tag。
 
 ## 一页速览
 
@@ -33,7 +34,7 @@
 - **外交**：从“特殊资源急需 + 距离 + 战力差”出发，叠加历史/文化/边界，动态、可解释；方向是贸易/同盟/战争/吞并，细节在 P2。
 - **第一优先**：生态循环 + 个体循环。
 - **当前阶段**：P0 地基 13 项（现在）→ P1 垂直切片 15 项（下一步，含最小动物/鱼/牲畜）→ P2/P3 17 项（后续）。
-- **现在最该做的**：**进入 `p1-lead` 集成/合并**：Pop 层已通过 R2-Pop（docs/22，Eco 已在其基座，E-R2-2/E-R2-6 关闭）；由 `p1-lead` 从 `p1/pop` 建集成分支并合入 `p1/observer`（R1 通过，tag `p1-observer-r1`），处理冲突与 I3 v1–v3→v4 迁移；随后交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链与 A7/J1；再做 **R2 综合**（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测）→ **R3 最终验收**（`p1` tag、P2 放行）。
+- **现在最该做的**：**进入 `p1-lead` 集成/合并**（工作文档 [docs/23](23-p1-lead-brief.md) 已就绪）：Pop 层已通过 R2-Pop（docs/22，Eco 已在其基座，E-R2-2/E-R2-6 关闭）；由 `p1-lead` 自 `p1/pop` 建集成分支并合入 `p1/observer`（R1 通过，tag `p1-observer-r1`），处理冲突与 I3 v1–v3→v4 迁移；随后交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链与 A7/J1；再做 **R2 综合**（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测）→ **R3 最终验收**（`p1` tag、P2 放行）。
 - **P0-Core 现状（2026-12-29）**：已通过 Lead 评审/验收（分支 `p0/core`、tag `p0-core`；`main.gd` 零改动；v1 206+126 保持；`test_core` 131 通过；黄金轨迹逐字节一致）；接口契约 v0.2 已冻结，P0-World 补充见 §13。
 - **P0-World 边界**：默认保留 legacy 48×30 v1；新增 6 区/144×60 大世界模式；500 个个体全部真实模拟（不聚合、非渲染区仍 tick）；优先降生态 tick/地图细节，不降个体存在性；不实现 P1/P2 玩法/UI/资产。
 - **P0-World 现状（2026-12-29）**：**已通过 Lead 验收**；`p0/world`，tag `p0-world`/`p0w-m1…m5`；`test_world` **97/0**，`test_sim` **206/0**、`test_core` **131/0**、`test_ui` **126/0**；500 人/6 区/144×60 基准：默认 5Hz 个体 60s 均值 **1.43ms**、p95 **5.44ms**，900s 长跑均值 **2.54ms**、p95 **6.08ms** 且 500 人全部存活；30Hz 个体 60s 均值 **4.20ms**、p95 **7.53ms**（最坏 storehouse 选址/长跑寻路峰值 68–282ms，P1 复测时优化）。§9 接口补充已并入 docs/03 §13（默认 5Hz、一人一房夹具、大世界局部选址均已批准）。
@@ -80,13 +81,14 @@
 | [P1-Pop 接口/数据/存档补充契约](20-p1-pop-interface-addendum.md) | v1.0-frozen | **已冻结（2026-12-30）** | 数据/API/家庭/职业/配方/E2/多势力/v4 可选 population 块 |
 | [P1-Pop 工作报告](21-p1-pop-report.md) | v1.0 | **已提交；R2-Pop 通过** | P0 760 + Eco 154 + Pop 129 = 1043/0；500 人基准 PASS；2 年长跑 96/0/496 人 |
 | [P1-Pop 审核记录](22-p1-pop-review.md) | v1.0 | **R2-Pop 通过（PASS）** | 1043/0、探针 28/28、2 年 5Hz 长跑 96/0、E-R2-2/E-R2-6 关闭；开放项决定与 R3 条件 |
+| [P1-Lead 集成/合并工作文档](23-p1-lead-brief.md) | v0.1 | **可开始（待 p1-lead 会话）** | `p1/integration` 合并、契约整合、I3 迁移、合并回归/基准、交回 `p1-observer`；不建 `p1` tag |
 | P0-Data 实现 | — | **完成（已验收）** | 分支 `p0/data`，tag `p0-data`；实现 `2c68a7b`、加固 `c59146d`、F1-R1 `69cb1d0`、F1-R2 `7bffd06`、报告 `7484e2f` + 审核/验收提交 |
 | 当前 v1 实现 | — | 可玩 | 见 [README](../README.md)；206 模拟 + 131 Core + 126 UI + 97 World + 137 Faction + 63 Data = 760 项通过 |
 
 ## 接下来
 
 1. **P0-Core、P0-World、P0-Data 均已通过验收**；接口契约含 §13、§14，已冻结；`p0-data` tag = `b90f846`。
-2. **P1 进行中 / 下一步 `p1-lead` 集成**：**P1-Eco Eco 层通过（docs/17 冻结）**；**P1-Pop R2-Pop 通过（Pop 层通过，docs/20 冻结，E-R2-2/E-R2-6 关闭）**；**P1-Observer H1/H2 已在 `p1/observer` 通过 R1**（`p1-observer-r1`，docs/16）；由 `p1-lead` 自 `p1/pop`（含 Eco）建集成分支并合入 `p1/observer`，处理文档/共享 hook 冲突与 I3 迁移；交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链与 A7/J1；再做 **R2 综合**（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测）与 **R3 最终验收**（`p1` tag、P2 放行）。
+2. **P1 进行中 / 下一步 `p1-lead` 集成**（按 [docs/23](23-p1-lead-brief.md) 执行）：**P1-Eco Eco 层通过（docs/17 冻结）**；**P1-Pop R2-Pop 通过（Pop 层通过，docs/20 冻结，E-R2-2/E-R2-6 关闭）**；**P1-Observer H1/H2 已在 `p1/observer` 通过 R1**（`p1-observer-r1`，docs/16）；由 `p1-lead` 自 `p1/pop`（含 Eco）建集成分支并合入 `p1/observer`，处理文档/共享 hook 冲突与 I3 迁移；交回 `p1-observer` 完成 H1/H2 入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链与 A7/J1；再做 **R2 综合**（合并后全量回归、500 人基准、UI 60 FPS、5Hz 2 年长跑复测）与 **R3 最终验收**（`p1` tag、P2 放行）。
 3. 里程碑：P1-M1 H1/H2 大世界可读 → P1-M2 C1/C2+D1+H3 壳 → P1-M3 D2/D3/E2+C3/C4/B2+H2/H3/A7/J1 → P1-M4 集成/2 年长跑/500 人/UI/最终验收；P1 最终通过后再启 P2。
 4. 每次阶段结束更新本文档的“当前状态”，新增决策写入设计纲要或在 `docs/` 下新增决策记录。
 
