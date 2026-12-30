@@ -34,6 +34,8 @@ class OverlayPaint extends Control:
 const Sim = preload("res://scripts/sim.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
 const ObserverUI = preload("res://scripts/ui/observer_ui.gd")
+const ObserverH2 = preload("res://scripts/ui/observer_h2.gd")
+const ObserverPanels = preload("res://scripts/ui/observer_panels.gd")
 
 # ------------------------------------------------------------
 # 布局（对应网页版的最终 1440×900 设计稿）
@@ -75,6 +77,13 @@ const SPEED_BTN_WS := [42.0, 38.0, 38.0, 38.0]
 const SKIP_RECT := Rect2(1186.0, 86.8, 92.0, 34.0)
 const RESET_RECT := Rect2(1286.0, 86.8, 92.0, 34.0)
 const WORLD_BTN_RECT := Rect2(912.0, 87.0, 104.0, 32.0)
+const MODE_PICK_RECT := Rect2(58.0, 506.0, 304.0, 250.0)
+const MODE_PICK_X := 66.0
+const MODE_PICK_Y := 534.0
+const MODE_PICK_W := 142.0
+const MODE_PICK_H := 24.0
+const MODE_PICK_GAP_X := 4.0
+const MODE_PICK_GAP_Y := 2.0
 
 const TOOL_LABELS := ["查看", "草地", "森林", "水域", "蓝图", "食物", "居民", "山地"]
 const TOOL_HINTS := [
@@ -309,12 +318,26 @@ var _my_seed: int = 0
 
 # P1-Observer H1/H2：大世界镜头 / 小地图 / 地图模式（UI 状态，不入存档）
 var _observer = null
+var _h2 = null
+var _panels = null
 var _big_seed: int = 20261229
 var _terrain_dims_seen: Vector2i = Vector2i(-1, -1)
 var _world_clip: Control = null
 var _world_paint: Control = null
 var _overlay_paint: Control = null
 var _draw_ci: CanvasItem = null
+
+# P1-Observer 第二轮：H3 / A7 / H2 深化 / J1（全部为 UI 状态，不入存档）
+var _h3_open: bool = false
+var _h3_tab: String = "overview"
+var _a7_open: bool = false
+var _mode_menu_open: bool = false
+var _j1_race_tex: Dictionary = {}
+var _j1_biome_img: Dictionary = {}
+var _j1_fish_tex: ImageTexture = null
+var _j1_sheep_tex: ImageTexture = null
+var _j1_job_tex: Dictionary = {}
+var _j1_animal_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -330,6 +353,10 @@ func _ready() -> void:
 	_load_tech_art()
 	_build_icon_specs()
 	_observer = ObserverUI.new()
+	_h2 = ObserverH2.new()
+	_panels = ObserverPanels.new()
+	_h2.setup(_observer)
+	_load_j1_assets()
 	_build_btn_rects()
 	_setup_world_views()
 
@@ -480,6 +507,52 @@ func _load_tech_art() -> void:
 			_era_images[int(era)] = tex2
 
 
+## J1 最小资产（assets/j1/**，Aseprite 导出）：缺省不崩溃，回退到原有绘制。
+func _load_optional_image(path: String) -> Image:
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	return img
+
+
+func _load_optional_texture(path: String) -> ImageTexture:
+	var img := _load_optional_image(path)
+	if img == null:
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _load_j1_assets() -> void:
+	# 三族小人（12×16）
+	for rid in ["human", "fairy", "orc"]:
+		var tex := _load_optional_texture("res://assets/j1/races/%s_sheet.png" % rid)
+		if tex != null:
+			_j1_race_tex[rid] = tex
+	# 新群系装饰贴花（20×20，烘焙进地形底图；legacy 的 biome_map 为空，不受影响）
+	for bid in ["lake", "alpine", "wetland", "hills", "forest", "grassland"]:
+		var img := _load_optional_image("res://assets/j1/biomes/%s_sheet.png" % bid)
+		if img != null and img.get_width() >= 20 and img.get_height() >= 20:
+			_j1_biome_img[bid] = img
+	# 动物（12×8 / 14×12）
+	_j1_fish_tex = _load_optional_texture("res://assets/j1/animals/fish_sheet.png")
+	_j1_sheep_tex = _load_optional_texture("res://assets/j1/animals/sheep_sheet.png")
+	# 职业徽记（12×12；门廊工作点/户主职业的可视化）
+	for jid in ["woodcutter", "carpenter", "toolmaker", "fisher", "hunter", "herder", "cook", "scholar", "forager"]:
+		var jtex := _load_optional_texture("res://assets/j1/jobs/%s_sheet.png" % jid)
+		if jtex != null:
+			_j1_job_tex[jid] = jtex
+
+
+func _mode_pick_rect(idx: int) -> Rect2:
+	var col := idx % 2
+	var row := int(idx / 2)
+	return Rect2(
+		MODE_PICK_X + float(col) * (MODE_PICK_W + MODE_PICK_GAP_X),
+		MODE_PICK_Y + float(row) * (MODE_PICK_H + MODE_PICK_GAP_Y),
+		MODE_PICK_W, MODE_PICK_H
+	)
+
+
 func _style(bg: Color, border: Color, radius: int = 4, border_width: int = 1) -> StyleBoxFlat:
 	var key := "%s|%s|%d|%d" % [bg.to_html(true), border.to_html(true), radius, border_width]
 	if _styles.has(key):
@@ -543,19 +616,23 @@ func _build_btn_rects() -> void:
 	_btn_rects["reset"] = RESET_RECT
 	_btn_rects["tech"] = TECH_BUTTON_RECT
 	_btn_rects["world"] = WORLD_BTN_RECT
-	# 大世界底部控制条：地图模式与区域切换（仅大世界模式显示/生效）。
+	# 大世界底部控制条：地图模式选择器（◀ 名称 ▾ ▶）/ 观察台 / 调试 / 区域切换。
+	_btn_rects["mode_prev"] = Rect2(58.0, 764.0, 24.0, 24.0)
+	_btn_rects["mode_menu"] = Rect2(84.0, 764.0, 140.0, 24.0)
+	_btn_rects["mode_next"] = Rect2(226.0, 764.0, 24.0, 24.0)
+	_btn_rects["h3_toggle"] = Rect2(368.0, 764.0, 76.0, 24.0)
+	_btn_rects["a7_toggle"] = Rect2(450.0, 764.0, 68.0, 24.0)
 	var mode_defs: Array = _observer.mode_defs()
 	for i in range(mode_defs.size()):
 		var mid := String(mode_defs[i]["id"])
-		_btn_rects["mode_" + mid] = Rect2(
-			ObserverUI.MODE_BTN_X + float(i) * (ObserverUI.MODE_BTN_W + ObserverUI.MODE_BTN_GAP),
-			ObserverUI.FOOTER_Y, ObserverUI.MODE_BTN_W, ObserverUI.MODE_BTN_H
-		)
+		_btn_rects["modepick_" + mid] = _mode_pick_rect(i)
 	for i in range(_observer.region_button_count()):
 		_btn_rects["region_%d" % i] = Rect2(
 			ObserverUI.REGION_BTN_X + float(i) * (ObserverUI.REGION_BTN_W + ObserverUI.REGION_BTN_GAP),
 			ObserverUI.FOOTER_Y, ObserverUI.REGION_BTN_W, ObserverUI.REGION_BTN_H
 		)
+	# H3 面板页签/关闭 + A7 调试按钮（布局由 observer_panels.gd 持有）
+	_btn_rects.merge(_panels.button_rects())
 
 
 func _brush_enabled() -> bool:
@@ -576,7 +653,25 @@ func _button_is_enabled(key: String) -> bool:
 
 func _button_at(pos: Vector2) -> String:
 	for key in _btn_rects:
+		if _a7_open:
+			if not key.begins_with("a7_"):
+				continue
+		elif key.begins_with("a7_"):
+			continue
+		if _mode_menu_open:
+			if not (key.begins_with("modepick_") or key == "mode_menu" or key == "mode_prev" or key == "mode_next"):
+				continue
+		elif key.begins_with("modepick_"):
+			continue
 		if (key.begins_with("mode_") or key.begins_with("region_")) and not _is_big():
+			continue
+		# H3 打开时右侧抽屉覆盖了神之手/观察台/日志卡片：隐藏的旧按钮不再响应点击。
+		if _is_big() and _h3_open and (key.begins_with("tool_") or key.begins_with("brush_") or key.begins_with("bp_") or key.begins_with("mtn_") or key.begins_with("mbrush_")):
+			continue
+		if key == "h3_toggle" or key == "a7_toggle":
+			if not _is_big():
+				continue
+		elif (key.begins_with("h3_") or key.begins_with("h3tab_")) and (not _is_big() or not _h3_open):
 			continue
 		if key.begins_with("brush_") and (not _brush_enabled() or _current_tool == "mountain"):
 			continue
@@ -608,16 +703,25 @@ func _toggle_world_mode() -> void:
 	if sim.is_big_world():
 		sim.configure_world_mode("legacy")
 		_observer.end_big()
-		_show_toast("已切回小世界（legacy 48×30）：可重新体验 v1 地图。", "info")
+		_show_toast("已切回小世界（legacy 48×30）：默认 6 系统 / v1，无 Eco/Pop。", "info")
 	else:
 		var res: Dictionary = sim.configure_big_world({
 			"seed": _big_seed,
 			"population": 500,
 			"population_hz": 5.0,
+			"ecology": true,
 			"ecology_hz": 1.0,
+			"population_systems": true,
+			"population_systems_hz": 1.0,
+			"polities": 1,
+			"auto_marry": true,
+			"race_mix": {"human": 1.0, "fairy": 1.0, "orc": 1.0},
 		})
-		_observer.begin_big(sim)
-		_show_toast("已进入大世界：6 区 · 144×60 · %d 位居民。右键拖动平移 · 滚轮缩放 · 点小地图跳转。" % int(res.get("persons", 0)), "info")
+		if not bool(res.get("ok", false)):
+			_show_toast("大世界生成失败：%s" % String(res.get("reason", "未知原因")), "warn")
+		else:
+			_observer.begin_big(sim)
+			_show_toast("大世界已启用 Eco+Pop：6 区 · 144×60 · %d 位居民（三族/家庭/职业）。H 观察台 · F9 调试 · 右键拖动平移 · 滚轮缩放。" % int(res.get("persons", 0)), "info")
 	_after_world_switch()
 	queue_redraw()
 
@@ -640,6 +744,15 @@ func _after_world_switch() -> void:
 	_tech_open = false
 	_tech_hover = ""
 	_last_cursor_shape = -1
+	_mode_menu_open = false
+	_a7_open = false
+	_h3_open = _is_big()
+	_h3_tab = "overview"
+	_j1_animal_cache = {}
+	if _h2 != null:
+		_h2.reset()
+	if _panels != null:
+		_panels.reset()
 
 
 func reset_game(initial: bool) -> void:
@@ -669,9 +782,18 @@ func reset_game(initial: bool) -> void:
 			_observer.begin_big(sim)
 		else:
 			_observer.end_big()
+	_mode_menu_open = false
+	_a7_open = false
+	_h3_open = _is_big()
+	_h3_tab = "overview"
+	_j1_animal_cache = {}
+	if _h2 != null:
+		_h2.reset()
+	if _panels != null:
+		_panels.reset()
 	var msg := "新世界已生成。点「查看」认识一下居民吧。" if initial else "世界已重新生成。"
 	if sim.is_big_world():
-		msg = "大世界已重新生成：6 区 · 144×60 · %d 位居民。" % sim.persons.size()
+		msg = "大世界已重新生成：6 区 · 144×60 · %d 位居民（Eco+Pop 保持启用）。" % sim.persons.size()
 	_show_toast(msg, "info")
 	_last_cursor_shape = -1
 	queue_redraw()
@@ -763,23 +885,100 @@ func _handle_button(key: String) -> void:
 		_handle_reset_click()
 	elif key == "world":
 		_toggle_world_mode()
-	elif key.begins_with("mode_"):
+	elif key == "mode_prev" or key == "mode_next":
 		if _is_big():
-			_observer.set_mode(sim, key.substr(5))
+			_observer.cycle_mode(sim, -1 if key == "mode_prev" else 1)
+			_h2.update_legend(sim, _observer)
+	elif key == "mode_menu":
+		_mode_menu_open = not _mode_menu_open
+	elif key.begins_with("modepick_"):
+		if _is_big():
+			_observer.set_mode(sim, key.substr(9))
+			_mode_menu_open = false
+			_h2.update_legend(sim, _observer)
+	elif key == "h3_toggle":
+		if _is_big():
+			_h3_open = not _h3_open
+			if _panels != null:
+				_panels.invalidate_h3()
+	elif key == "h3_close":
+		_h3_open = false
+	elif key.begins_with("h3tab_"):
+		_h3_tab = key.substr(6)
+		if _panels != null:
+			_panels.invalidate_h3()
+	elif key == "a7_toggle":
+		_toggle_a7()
+	elif key == "a7_close":
+		_a7_open = false
+	elif key == "a7_pause":
+		_toggle_pause()
+	elif key.begins_with("a7_speed_"):
+		_set_debug_speed(int(key.substr(9)))
+	elif key.begins_with("a7_step_"):
+		var st := key.substr(8)
+		_debug_step(1 if st == "s" else (30 if st == "1" else 300))
+	elif key == "a7_export":
+		_a7_export()
 	elif key.begins_with("region_"):
 		if _is_big():
 			_observer.center_on_region(sim, int(key.substr(7)))
+			if _panels != null:
+				_panels.invalidate_h3()
 	queue_redraw()
 
 
 func _toggle_tech_modal() -> void:
 	_tech_open = not _tech_open
+	if _tech_open:
+		_a7_open = false
+		_mode_menu_open = false
 	_tech_hover = ""
 	_hover_button = ""
 	_hover_canvas = false
 	_painting = false
 	_drag_tool = ""
 	_set_cursor(Input.CURSOR_ARROW)
+
+
+func _toggle_a7() -> void:
+	_a7_open = not _a7_open
+	if _a7_open:
+		_tech_open = false
+		_mode_menu_open = false
+		_panels.reset_charts()
+	_hover_button = ""
+	_hover_canvas = false
+	_painting = false
+	_drag_tool = ""
+	_set_cursor(Input.CURSOR_ARROW)
+
+
+func _set_debug_speed(n: int) -> void:
+	_paused = false
+	_speed = maxi(1, n)
+	_last_speed = _speed
+	_sim_accumulator = 0.0
+
+
+func _debug_step(steps: int) -> void:
+	# 单步前先暂停，保证每次点击推进恰好的模拟步数（A7 调试）。
+	_paused = true
+	if _speed <= 0:
+		_speed = 1
+	_last_speed = _speed
+	_sim_accumulator = 0.0
+	for i in range(steps):
+		sim.step_once(Sim.SIM_STEP)
+	_validate_selection()
+
+
+func _a7_export() -> void:
+	var res: Dictionary = _panels.export_state(sim)
+	if bool(res.get("ok", false)):
+		_show_toast("已导出只读状态：%s（%d 字节 · 存档版本 v%d）" % [String(res.get("path", "")), int(res.get("bytes", 0)), int(res.get("version", 0))], "good")
+	else:
+		_show_toast("导出失败：%s" % String(res.get("reason", "")), "warn")
 
 
 func _close_tech_modal() -> void:
@@ -815,6 +1014,10 @@ func _select_person(p) -> void:
 		return
 	_selected_type = "person"
 	_selected_id = p.id
+	if _is_big() and _panels != null:
+		_h3_open = true
+		_h3_tab = "person"
+		_panels.invalidate_h3()
 
 
 func _select_house(house) -> void:
@@ -878,6 +1081,10 @@ func _process(delta: float) -> void:
 
 	_consume_sim_events()
 	_validate_selection()
+	if _h2 != null and _is_big():
+		_h2.tick(sim, _observer)
+	if _panels != null:
+		_panels.tick(self)
 	queue_redraw()
 
 
@@ -887,6 +1094,20 @@ func _process(delta: float) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if _capture_mode:
+		return
+	var ui_modal: bool = _a7_open or _mode_menu_open
+	if event is InputEventMouseMotion and ui_modal:
+		_update_hover(event.position)
+		queue_redraw()
+		accept_event()
+		return
+	if event is InputEventMouseButton and ui_modal:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_on_pointer_press(event.position)
+			else:
+				_on_pointer_release(event.position)
+		accept_event()
 		return
 	if event is InputEventMouseMotion:
 		if _is_big() and not _tech_open and (event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)) != 0:
@@ -923,6 +1144,21 @@ func _gui_input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if _a7_open:
+			var handled_a7 := true
+			match event.keycode:
+				KEY_F9, KEY_ESCAPE:
+					_a7_open = false
+				KEY_F11:
+					_toggle_fullscreen()
+				KEY_SPACE:
+					_toggle_pause()
+				_:
+					handled_a7 = false
+			if handled_a7:
+				queue_redraw()
+				get_viewport().set_input_as_handled()
+			return
 		if _tech_open:
 			var handled_tech := true
 			match event.keycode:
@@ -961,7 +1197,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				_toggle_tech_modal()
 			KEY_ESCAPE:
-				_clear_selection()
+				if _mode_menu_open:
+					_mode_menu_open = false
+				else:
+					_clear_selection()
+			KEY_H:
+				if _is_big():
+					_h3_open = not _h3_open
+					if _panels != null:
+						_panels.invalidate_h3()
+			KEY_F9:
+				_toggle_a7()
 			KEY_F2:
 				_toggle_world_mode()
 			KEY_F11:
@@ -971,6 +1217,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_observer.center_on_region(sim, int(event.keycode - KEY_F1))
 				elif _is_big() and event.keycode == KEY_G:
 					_observer.cycle_mode(sim, 1)
+					_h2.update_legend(sim, _observer)
 				elif _is_big() and event.keycode == KEY_HOME:
 					_observer.fit_world(sim)
 				elif _is_big() and event.keycode == KEY_EQUAL:
@@ -1032,6 +1279,10 @@ func _tile_from_canvas_local(local: Vector2) -> Vector2i:
 
 func _update_hover(pos: Vector2) -> void:
 	_hover_button = _button_at(pos)
+	if _a7_open or _tech_open or _mode_menu_open:
+		_hover_canvas = false
+		_set_cursor(Input.CURSOR_POINTING_HAND if _hover_button != "" else Input.CURSOR_ARROW)
+		return
 	var over_minimap: bool = _is_big() and ObserverUI.MINIMAP_FRAME.has_point(pos)
 	var inside_canvas := CANVAS_RECT.has_point(pos) and not over_minimap
 	_hover_canvas = inside_canvas
@@ -1050,6 +1301,10 @@ func _update_hover(pos: Vector2) -> void:
 
 
 func _on_pointer_motion(pos: Vector2, button_mask: int) -> void:
+	if _a7_open or _mode_menu_open:
+		_update_hover(pos)
+		queue_redraw()
+		return
 	if _tech_open:
 		_tech_hover = _tech_hit_test(pos)
 		_hover_button = ""
@@ -1074,6 +1329,22 @@ func _on_pointer_motion(pos: Vector2, button_mask: int) -> void:
 
 
 func _on_pointer_press(pos: Vector2) -> void:
+	if _a7_open:
+		_update_hover(pos)
+		if _hover_button != "":
+			_handle_button(_hover_button)
+		elif not ObserverPanels.A7_RECT.has_point(pos):
+			_a7_open = false
+		queue_redraw()
+		return
+	if _mode_menu_open:
+		_update_hover(pos)
+		if _hover_button != "":
+			_handle_button(_hover_button)
+		else:
+			_mode_menu_open = false
+		queue_redraw()
+		return
 	if _tech_open:
 		_handle_tech_click(pos)
 		return
@@ -1112,6 +1383,9 @@ func _on_pointer_press(pos: Vector2) -> void:
 
 
 func _on_pointer_release(pos: Vector2) -> void:
+	if _a7_open or _mode_menu_open:
+		_update_hover(pos)
+		return
 	if _tech_open:
 		return
 	_update_hover(pos)
@@ -1785,8 +2059,12 @@ func _draw_overlay_layer(ci: CanvasItem) -> void:
 	_draw_ci = ci
 	if _is_big():
 		_draw_big_hud()
+		if _mode_menu_open:
+			_draw_mode_picker()
 	_draw_toast()
 	_draw_hover_chip()
+	if _a7_open:
+		_panels.draw_a7(ci, self)
 	if _tech_open:
 		_draw_tech_modal()
 	_draw_ci = null
@@ -2016,29 +2294,34 @@ func _draw_map_footer() -> void:
 
 
 func _draw_side_cards() -> void:
-	_draw_tools_card()
-	_draw_inspector_card()
-	_draw_log_card()
+	if _is_big() and _h3_open:
+		_panels.draw_h3(self, self)
+	else:
+		_draw_tools_card()
+		_draw_inspector_card()
+		_draw_log_card()
 
 
-## 大世界底部控制条：地图模式标签 / 区域切换按钮 / 操作提示。
+func _draw_small_btn(rect: Rect2, key: String, label: String, active: bool = false, accent: Color = C_GOLD) -> void:
+	var hovered: bool = _hover_button == key
+	var bg: Color = Color("#342c1c") if active else (Color("#172840") if hovered else Color("#0c1a2c"))
+	var border: Color = accent.darkened(0.25) if active else (Color("#4d6c94") if hovered else Color("#2b405d"))
+	draw_style_box(_style(bg, border, 4, 1), rect)
+	if active:
+		draw_rect(Rect2(rect.position.x + 4.0, rect.position.y + rect.size.y - 3.0, rect.size.x - 8.0, 2.0), accent)
+	draw_string(font_bold if active else font_ui, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 4.0),
+		label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 10,
+		accent if active else (C_TEXT if hovered else Color("#a9bbd3")))
+
+
+## 大世界底部控制条：地图模式选择器 / 观察台 / 调试 / 区域切换按钮 / 操作提示。
 func _draw_big_footer() -> void:
-	for m in _observer.mode_defs():
-		var id := String(m["id"])
-		var key := "mode_" + id
-		if not _btn_rects.has(key):
-			continue
-		var rect: Rect2 = _btn_rects[key]
-		var active: bool = _observer.mode == id
-		var hovered: bool = _hover_button == key
-		var bg := Color("#342c1c") if active else (Color("#172840") if hovered else Color("#0c1a2c"))
-		var border := Color("#c99a3e") if active else (Color("#4d6c94") if hovered else Color("#2b405d"))
-		draw_style_box(_style(bg, border, 4, 1), rect)
-		if active:
-			draw_rect(Rect2(rect.position.x + 4.0, rect.position.y + rect.size.y - 3.0, rect.size.x - 8.0, 2.0), C_GOLD)
-		draw_string(font_bold if active else font_ui, Vector2(rect.position.x, rect.position.y + 16.5),
-			String(m["label"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11,
-			C_GOLD_PALE if active else (C_TEXT if hovered else Color("#a9bbd3")))
+	_draw_small_btn(_btn_rects["mode_prev"], "mode_prev", "◀", false, C_SKY)
+	_draw_small_btn(_btn_rects["mode_menu"], "mode_menu", _observer.mode_label(_observer.mode) + " ▾", false, C_GOLD)
+	_draw_small_btn(_btn_rects["mode_next"], "mode_next", "▶", false, C_SKY)
+	draw_string(font_ui, Vector2(258.0, 780.5), _observer.FOOTER_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7f97b4"))
+	_draw_small_btn(_btn_rects["h3_toggle"], "h3_toggle", "观察台 H", _h3_open, C_GOLD)
+	_draw_small_btn(_btn_rects["a7_toggle"], "a7_toggle", "调试 F9", _a7_open, C_PURPLE)
 
 	for i in range(sim.regions.size()):
 		var key2 := "region_%d" % i
@@ -2055,7 +2338,28 @@ func _draw_big_footer() -> void:
 			String(r.get("name", r.get("key", ""))), HORIZONTAL_ALIGNMENT_CENTER, rect2.size.x, 11,
 			C_GOLD_PALE if active2 else (C_TEXT if hovered2 else Color("#a9bbd3")))
 
-	draw_string(font_ui, Vector2(370.0, 780.5), _observer.FOOTER_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7f97b4"))
+
+## 地图模式选择面板（覆盖层绘制；点击 mode_menu 打开）。
+func _draw_mode_picker() -> void:
+	var mode_defs: Array = _observer.mode_defs()
+	_draw_ci.draw_style_box(_style(Color(8.0 / 255.0, 16.0 / 255.0, 28.0 / 255.0, 0.96), Color("#4d6c94"), 6, 1), MODE_PICK_RECT)
+	_draw_ci.draw_string(font_bold, Vector2(MODE_PICK_RECT.position.x + 10.0, MODE_PICK_RECT.position.y + 19.0), "地图模式（只读叠加）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, C_GOLD)
+	for i in range(mode_defs.size()):
+		var id := String(mode_defs[i]["id"])
+		var key := "modepick_" + id
+		if not _btn_rects.has(key):
+			continue
+		var rect: Rect2 = _btn_rects[key]
+		var active: bool = _observer.mode == id
+		var hovered: bool = _hover_button == key
+		var bg := Color("#342c1c") if active else (Color("#172840") if hovered else Color("#0c1a2c"))
+		var border := Color("#c99a3e") if active else (Color("#4d6c94") if hovered else Color("#2b405d"))
+		_draw_ci.draw_style_box(_style(bg, border, 4, 1), rect)
+		_draw_ci.draw_string(font_bold if active else font_ui, Vector2(rect.position.x + 7.0, rect.position.y + 16.5),
+			String(mode_defs[i]["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+			C_GOLD_PALE if active else (C_TEXT if hovered else Color("#a9bbd3")))
+	_draw_ci.draw_string(font_ui, Vector2(MODE_PICK_RECT.position.x + 10.0, MODE_PICK_RECT.position.y + 244.0),
+		"点击选择；再次点当前模式或 Esc 收起", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7f97b4"))
 
 
 ## 大世界 HUD（屏幕空间）：区域标签/高亮、小地图、地图模式图例。
@@ -2527,6 +2831,10 @@ func _draw_footer() -> void:
 		[["key", "N"], ["txt", " 拨动昼夜"]],
 		[["txt", "按住鼠标拖动可连续绘制"]]
 	]
+	if _is_big():
+		items.append([["key", "H"], ["txt", " 观察台"]])
+		items.append([["key", "F9"], ["txt", " 调试"]])
+		items.append([["key", "G"], ["txt", " 切换地图模式"]])
 	var item_gap := 18.0
 	var seg_gap := 2.0
 	var total_w := 0.0
@@ -2678,6 +2986,8 @@ func _draw_world(now: float) -> void:
 		_draw_ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	_draw_terrain(now)
+	if _observer != null and _observer.active and _observer.mode == "terrain" and _observer.zoom >= 0.75:
+		_draw_j1_animals()
 	if _observer != null and _observer.active:
 		var ov = _observer.get_overlay(sim)
 		if ov != null:
@@ -2690,7 +3000,7 @@ func _draw_world(now: float) -> void:
 	var people_alpha := 1.0
 	if _observer != null and _observer.active and _observer.mode != "terrain":
 		houses_alpha = 0.42
-		if _observer.mode != "population":
+		if _observer.mode != "population" and _observer.mode != "race" and _observer.mode != "household":
 			people_alpha = 0.42
 	var sorted_houses: Array = []
 	for h in sim.houses:
@@ -2705,6 +3015,9 @@ func _draw_world(now: float) -> void:
 	)
 	for h in sorted_houses:
 		_draw_house(h, houses_alpha)
+	if _observer != null and _observer.active and _observer.mode == "terrain" and _observer.zoom >= 0.75 and not _j1_job_tex.is_empty():
+		for h in sorted_houses:
+			_draw_house_job_badge(h)
 
 	var sorted_structures: Array = []
 	for st in sim.structures:
@@ -2832,6 +3145,11 @@ func _paint_terrain_base_image(img: Image) -> void:
 					_fill_img(img, bx + 3.0, by + 1.0, 2.0, 3.0, P_GRASS_BLADE)
 				if h2 > 0.75:
 					_fill_img(img, ix + 3.0 + floorf(sim.hash01(x, y, 11) * 12.0), iy + 3.0 + floorf(sim.hash01(x, y, 12) * 12.0), 2.0, 2.0, P_GRASS_HI)
+			# J1：新群系装饰贴花（仅大世界有 biome_map；legacy 为空，画面不变）。
+			if not _j1_biome_img.is_empty():
+				var bid: String = sim.biome_at(x, y)
+				if bid != "" and _j1_biome_img.has(bid):
+					img.blend_rect(_j1_biome_img[bid], Rect2i(0, 0, 20, 20), Vector2i(ix, iy))
 
 	# 浅绿色岸线
 	for y in range(sim.rows):
@@ -3188,12 +3506,93 @@ func _draw_house_windows(h, alpha: float) -> void:
 	_draw_ci.draw_rect(Rect2(x + 9.0, y + 38.0, 4.0, 2.0), Color(1.0, 0.92, 0.68, minf(1.0, alpha * 1.05)))
 	_draw_ci.draw_rect(Rect2(x + 9.0, y + 42.0, 4.0, 1.0), Color("#9b6a2e"))
 
+## J1：门廊工作点徽记（户主职业）——只在大世界区域视角的普通地形模式显示。
+func _draw_house_job_badge(h) -> void:
+	if h.owner_id == -1:
+		return
+	var owner = sim.person_by_id.get(h.owner_id)
+	if owner == null or not owner.alive:
+		return
+	var jid := String(owner.profession)
+	if jid == "" or not _j1_job_tex.has(jid) or _j1_job_tex[jid] == null:
+		return
+	var bx := float(h.hx * Sim.TILE) + 42.0
+	var by := float(h.hy * Sim.TILE) + 4.0
+	_draw_ci.draw_rect(Rect2(bx - 1.0, by - 1.0, 14.0, 14.0), Color(7.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.72))
+	_draw_ci.draw_texture_rect(_j1_job_tex[jid], Rect2(bx, by, 12.0, 12.0), false)
+
+
+func _ensure_j1_animal_spots() -> void:
+	var now: int = Time.get_ticks_msec()
+	if int(_j1_animal_cache.get("rev", -1)) == sim.terrain_rev and now - int(_j1_animal_cache.get("t", 0)) < 1500:
+		return
+	var fish_spots: Array = []
+	var sheep_spots: Array = []
+	if sim.is_ecology_enabled():
+		var water: Array = []
+		var land: Array = []
+		for ri in range(sim.regions.size()):
+			var st: Dictionary = sim.ecology_region_state(ri)
+			var fish_n: float = float(st.get("fish", 0.0))
+			var sheep_n: float = float(st.get("sheep_total", 0.0))
+			var want_f: int = clampi(int(round(fish_n / 12.0)), 0, 8) if fish_n > 1.0 else 0
+			var want_s: int = clampi(int(round(sheep_n / 8.0)), 0, 6) if sheep_n > 0.5 else 0
+			if want_f <= 0 and want_s <= 0:
+				continue
+			var r: Dictionary = sim.regions[ri]
+			water.clear()
+			land.clear()
+			for y in range(int(r["y0"]), int(r["y1"]) + 1):
+				for x in range(int(r["x0"]), int(r["x1"]) + 1):
+					var t = sim.world[y][x]
+					if t.terrain == "water":
+						water.append(Vector2i(x, y))
+					elif t.terrain == "grass" and not t.bush and sim.house_map[y * sim.cols + x] == 0 and sim.structure_map[y * sim.cols + x] == 0 and sim.site_map[y * sim.cols + x] == 0:
+						land.append(Vector2i(x, y))
+			for k in range(want_f):
+				if water.is_empty():
+					break
+				var wi: int = int(floor(sim.hash01(ri * 37 + k, k * 11 + 3, 501) * float(water.size()))) % water.size()
+				fish_spots.append(Vector2(float(water[wi].x * Sim.TILE) + 4.0, float(water[wi].y * Sim.TILE) + 6.0))
+			for k2 in range(want_s):
+				if land.is_empty():
+					break
+				var li: int = int(floor(sim.hash01(ri * 53 + k2, k2 * 7 + 5, 502) * float(land.size()))) % land.size()
+				sheep_spots.append(Vector2(float(land[li].x * Sim.TILE) + 3.0, float(land[li].y * Sim.TILE) + 5.0))
+	_j1_animal_cache = {"rev": sim.terrain_rev, "t": now, "fish": fish_spots, "sheep": sheep_spots}
+
+
+## J1：鱼/羊的最小视觉提示（数据是区域级，位置仅作示意图标，不代表个体坐标）。
+func _draw_j1_animals() -> void:
+	if not sim.is_ecology_enabled() or (_j1_fish_tex == null and _j1_sheep_tex == null):
+		return
+	_ensure_j1_animal_spots()
+	var view: Rect2 = _visible_world_rect()
+	if _j1_fish_tex != null:
+		for sp in _j1_animal_cache.get("fish", []):
+			var p: Vector2 = sp
+			if _block_visible(p.x, p.y, 12.0, 8.0, view):
+				_draw_ci.draw_texture_rect(_j1_fish_tex, Rect2(p.x, p.y, 12.0, 8.0), false)
+	if _j1_sheep_tex != null:
+		for sp2 in _j1_animal_cache.get("sheep", []):
+			var p2: Vector2 = sp2
+			if _block_visible(p2.x, p2.y, 14.0, 12.0, view):
+				_draw_ci.draw_texture_rect(_j1_sheep_tex, Rect2(p2.x, p2.y, 14.0, 12.0), false)
+
+
 func _draw_person(p, alpha: float = 1.0) -> void:
 	var cx := roundf(p.px)
 	var cy := roundf(p.py)
 	var bob := -1.0 if (p.path.size() > 0 and int(floor(p.walk_phase / 7.0)) % 2 == 1) else 0.0
 	var x := cx - 3.0
 	var y := cy + 4.0 + bob - 13.0
+
+	if _observer != null and _observer.active:
+		var rid := String(p.race_id)
+		if _j1_race_tex.has(rid) and _j1_race_tex[rid] != null:
+			_draw_ci.draw_rect(Rect2(cx - 4.0, cy + 5.0, 8.0, 2.0), Color(5.0 / 255.0, 13.0 / 255.0, 24.0 / 255.0, 0.24 * alpha))
+			_draw_ci.draw_texture_rect(_j1_race_tex[rid], Rect2(cx - 6.0, cy - 11.0 + bob, 12.0, 16.0), false, Color(1, 1, 1, alpha))
+			return
 
 	# 地面阴影
 	_draw_ci.draw_rect(Rect2(cx - 4.0, cy + 5.0, 8.0, 2.0), Color(5.0 / 255.0, 13.0 / 255.0, 24.0 / 255.0, 0.24 * alpha))

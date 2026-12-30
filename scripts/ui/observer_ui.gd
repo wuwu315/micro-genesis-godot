@@ -105,6 +105,20 @@ func has_mode(id: String) -> bool:
 	return false
 
 
+func mode_label(id: String) -> String:
+	for m in mode_defs():
+		if String(m.get("id", "")) == id:
+			return String(m.get("label", id))
+	return id
+
+
+func mode_index(id: String) -> int:
+	var ids: Array = []
+	for m in mode_defs():
+		ids.append(String(m.get("id", "")))
+	return ids.find(id)
+
+
 ## 追加/更新一个只读地图模式。tile_color: Callable(sim, x, y) -> Color。
 ## 供 Eco/Pop 后续接入生态/职业等叠加层；本 P1-Observer 阶段不注册额外模式。
 func register_mode(id: String, label: String, tile_color: Callable, legend: Array = []) -> void:
@@ -115,8 +129,12 @@ func register_mode(id: String, label: String, tile_color: Callable, legend: Arra
 			m["label"] = label
 			m["tile_color"] = tile_color
 			m["legend"] = legend.duplicate(true)
+			m["legend_rev"] = int(m.get("legend_rev", 0)) + 1
+			# 图例/数据更新后允许下一次 get_overlay 立即重建（不必等 500ms 节流）。
+			_overlay_built_ms = 0
+			_overlay_sig = ""
 			return
-	extra_modes.append({"id": id, "label": label, "tile_color": tile_color, "legend": legend.duplicate(true)})
+	extra_modes.append({"id": id, "label": label, "tile_color": tile_color, "legend": legend.duplicate(true), "legend_rev": 1})
 
 
 func region_button_count() -> int:
@@ -344,8 +362,6 @@ func get_overlay(sim):
 		return null
 	var now: int = Time.get_ticks_msec()
 	var dynamic: bool = mode == "resources" or mode == "population" or mode == "faction"
-	if mode == "terrain":
-		dynamic = true
 	for m in extra_modes:
 		if String(m["id"]) == mode:
 			dynamic = true

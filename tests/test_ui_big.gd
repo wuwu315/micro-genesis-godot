@@ -127,6 +127,13 @@ func _find_empty_grass_in_region(sim, ridx: int) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## 大世界地图模式选择器：点 mode_menu 打开面板，再点 modepick_<id>。
+func _pick_mode(id: String) -> void:
+	await click((main._btn_rects["mode_menu"] as Rect2).get_center())
+	await click((main._btn_rects["modepick_" + id] as Rect2).get_center())
+	await process_frame
+
+
 func _run() -> void:
 	print("=== 微缩神明 · P1-Observer H1/H2 大世界 UI 测试 ===")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures"))
@@ -146,9 +153,9 @@ func _run() -> void:
 		"mode=%s %dx%d pop=%d" % [fresh.world_mode, fresh.cols, fresh.rows, fresh.persons.size()])
 	check("启动画面是 legacy，大世界镜头未启用", not sim.is_big_world() and not obs.active and sim.regions.is_empty())
 	check("大世界入口按钮存在且可点击", main._btn_rects.has("world") and main._button_at((main._btn_rects["world"] as Rect2).get_center()) == "world")
-	check("legacy 下地图模式/区域按钮不生效", main._button_at((main._btn_rects["mode_biome"] as Rect2).get_center()) == ""
+	check("legacy 下地图模式选择器/区域按钮不生效", main._button_at((main._btn_rects["mode_menu"] as Rect2).get_center()) == ""
 		and main._button_at((main._btn_rects["region_0"] as Rect2).get_center()) == "",
-		"mode=%s region=%s" % [main._button_at((main._btn_rects["mode_biome"] as Rect2).get_center()), main._button_at((main._btn_rects["region_0"] as Rect2).get_center())])
+		"mode=%s region=%s" % [main._button_at((main._btn_rects["mode_menu"] as Rect2).get_center()), main._button_at((main._btn_rects["region_0"] as Rect2).get_center())])
 	await _shot("big-legacy-before.png")
 
 	# ---------- B. 真实点击进入大世界 ----------
@@ -160,6 +167,14 @@ func _run() -> void:
 		"mode=%s %dx%d" % [sim.world_mode, sim.cols, sim.rows])
 	check("6 区 / 500 位居民 / 500 座房屋", sim.regions.size() == 6 and sim.persons.size() == 500 and sim.houses.size() == 500,
 		"regions=%d pop=%d houses=%d" % [sim.regions.size(), sim.persons.size(), sim.houses.size()])
+	check("入口启用 Eco+Pop：生态/个体系统开启", sim.is_ecology_enabled() and sim.is_population_enabled(),
+		"eco=%s pop=%s" % [sim.is_ecology_enabled(), sim.is_population_enabled()])
+	check("入口生成 12 系统 / v4（Eco+Pop）", sim.system_count() == 12 and int(sim.to_save_dict().get("version", 0)) == 4,
+		"systems=%d version=%s" % [sim.system_count(), sim.to_save_dict().get("version")])
+	check("入口三族混合（human/fairy/orc 各 > 0）", int(sim.population_overview().get("by_race", {}).get("human", 0)) > 0
+		and int(sim.population_overview().get("by_race", {}).get("fairy", 0)) > 0
+		and int(sim.population_overview().get("by_race", {}).get("orc", 0)) > 0, str(sim.population_overview().get("by_race")))
+	check("进入后 H3 观察台默认打开（人口页）", main._h3_open and main._h3_tab == "overview")
 	check("大世界镜头启用，整图可见（1/3 缩放，世界 2880×1200）", obs.active and absf(obs.zoom - 1.0 / 3.0) < 0.001 and main._world_px_size() == Vector2(2880.0, 1200.0),
 		"zoom=%s world=%s" % [obs.zoom, main._world_px_size()])
 	var vis: Rect2 = obs.visible_world_rect(sim)
@@ -239,23 +254,23 @@ func _run() -> void:
 	var js_before: String = JSON.stringify(sd_before)
 	check("存档不含 UI 镜头/地图模式状态", js_before.find("cam_pos") == -1 and js_before.find("map_mode") == -1 and js_before.find("observer") == -1)
 
-	await click((main._btn_rects["mode_resources"] as Rect2).get_center())
-	check("点击「资源」切换地图模式", obs.mode == "resources" and obs.get_overlay(sim) != null)
+	await _pick_mode("resources")
+	check("模式选择器点选「资源」切换地图模式", obs.mode == "resources" and obs.get_overlay(sim) != null)
 	check("资源模式图例条目含浆果/木材/矿点", obs.legend_entries(sim).size() >= 3)
 	await _shot("big-world-mode-resources.png")
 
-	await click((main._btn_rects["mode_biome"] as Rect2).get_center())
-	check("点击「群系」切换地图模式", obs.mode == "biome" and obs.get_overlay(sim) != null)
+	await _pick_mode("biome")
+	check("模式选择器点选「群系」切换地图模式", obs.mode == "biome" and obs.get_overlay(sim) != null)
 	check("群系图例 6 条（湖泊/高山/湿地/丘陵/森林/草地）", obs.legend_entries(sim).size() == 6, str(obs.legend_entries(sim).size()))
 	await _shot("big-world-mode-biome.png")
 
-	await click((main._btn_rects["mode_population"] as Rect2).get_center())
-	check("点击「人口」切换地图模式", obs.mode == "population" and obs.get_overlay(sim) != null)
+	await _pick_mode("population")
+	check("模式选择器点选「人口」切换地图模式", obs.mode == "population" and obs.get_overlay(sim) != null)
 	check("人口模式图例存在", obs.legend_entries(sim).size() >= 3)
 	await _shot("big-world-mode-population.png")
 
-	await click((main._btn_rects["mode_faction"] as Rect2).get_center())
-	check("点击「势力」切换地图模式", obs.mode == "faction" and obs.get_overlay(sim) != null)
+	await _pick_mode("faction")
+	check("模式选择器点选「势力」切换地图模式", obs.mode == "faction" and obs.get_overlay(sim) != null)
 	check("势力模式默认显示无主 6 区", obs.legend_entries(sim).size() == 1 and String(obs.legend_entries(sim)[0]["label"]).find("无主 6 区") != -1, str(obs.legend_entries(sim)))
 	# 只读验证：区域归属变化后，UI 在刷新周期内反映（F1 数据，UI 不写 sim）
 	var claim: Dictionary = sim.set_faction_region(1, 2, true)
@@ -273,7 +288,7 @@ func _run() -> void:
 	check("Home 后势力模式显示整图（6 区配色）", absf(obs.zoom - 1.0 / 3.0) < 0.001 and obs.mode == "faction", "zoom=%s mode=%s" % [obs.zoom, obs.mode])
 	await _shot("big-world-mode-faction.png")
 
-	await click((main._btn_rects["mode_terrain"] as Rect2).get_center())
+	await _pick_mode("terrain")
 	check("点击「地形」回到普通视图（无叠加层）", obs.mode == "terrain" and obs.get_overlay(sim) == null and obs.legend_entries(sim).is_empty())
 
 	var sd_after: Dictionary = sim.to_save_dict()
@@ -318,11 +333,10 @@ func _run() -> void:
 		"sel=%d cam=%s" % [obs.selected_region, obs.cam_pos])
 	await _key(KEY_G)
 	check("G 循环切换地图模式（地形→资源）", obs.mode == "resources", obs.mode)
-	await _key(KEY_G)
-	await _key(KEY_G)
-	await _key(KEY_G)
-	await _key(KEY_G)
-	check("G 循环一周回到地形", obs.mode == "terrain", obs.mode)
+	var mode_total: int = obs.mode_defs().size()
+	for i in range(mode_total - 1):
+		await _key(KEY_G)
+	check("G 循环一周（共 %d 个模式）回到地形" % mode_total, obs.mode == "terrain", obs.mode)
 	await _shot("big-world-region2.png")
 
 	# ---------- J. 切回 legacy（不破坏 v1 画面/交互） ----------
@@ -332,7 +346,7 @@ func _run() -> void:
 	main._paused = true
 	check("再次点击入口切回 legacy 48×30", not sim.is_big_world() and sim.cols == 48 and sim.rows == 30 and sim.persons.size() == 3 and sim.regions.is_empty(),
 		"mode=%s %dx%d pop=%d" % [sim.world_mode, sim.cols, sim.rows, sim.persons.size()])
-	check("切回后大世界镜头关闭、地图模式/区域按钮失效", not obs.active and main._button_at((main._btn_rects["mode_biome"] as Rect2).get_center()) == "")
+	check("切回后大世界镜头关闭、地图模式/区域按钮失效", not obs.active and main._button_at((main._btn_rects["mode_menu"] as Rect2).get_center()) == "")
 	await _motion(CANVAS_POS + Vector2(480.0, 300.0), 0)
 	check("legacy 悬停仍是 48×30 坐标", main._hover_tile.x >= 0 and main._hover_tile.x < 48 and main._hover_tile.y >= 0 and main._hover_tile.y < 30,
 		str(main._hover_tile))

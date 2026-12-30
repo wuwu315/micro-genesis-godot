@@ -84,6 +84,18 @@ func _run() -> void:
 	main._observer.set_mode(sim, "biome")
 	await _warmup()
 	await _measure("big_mode_biome", "paused")
+	main._observer.set_mode(sim, "eco_stage")
+	main._h2.update_legend(sim, main._observer)
+	await _warmup()
+	await _measure("big_mode_eco_stage", "paused")
+	main._observer.set_mode(sim, "race")
+	main._h2.update_legend(sim, main._observer)
+	await _warmup()
+	await _measure("big_mode_race", "paused")
+	main._observer.set_mode(sim, "job")
+	main._h2.update_legend(sim, main._observer)
+	await _warmup()
+	await _measure("big_mode_job", "paused")
 	main._observer.set_mode(sim, "terrain")
 	# 运行中区域视角
 	main._paused = false
