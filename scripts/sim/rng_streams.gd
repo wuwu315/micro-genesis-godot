@@ -63,6 +63,13 @@ func has_stream(stream_name: String) -> bool:
 	return _streams.has(stream_name)
 
 
+## 移除一个非 main 命名流（读入未启用 P1-Pop 的旧档时清掉 Pop 专用流，保持存档签名一致）。
+func remove_stream(stream_name: String) -> void:
+	if stream_name == MAIN:
+		return
+	_streams.erase(stream_name)
+
+
 func stream_names() -> Array:
 	var names: Array = _streams.keys()
 	names.sort()

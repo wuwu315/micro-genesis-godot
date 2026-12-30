@@ -221,6 +221,11 @@ static func _find_wood_path_for(sim, p: Person) -> Dictionary:
 
 static func advance_path(sim, p: Person, dt: float) -> String:
 	var budget = Cfg.WALK_SPEED * dt
+	# E2：P1-Pop 启用时按种族地形亲和缩放移动预算（legacy/P0 路径不变）。
+	if sim.population_enabled:
+		var here = sim.person_tile(p)
+		if sim._in_bounds(here.x, here.y):
+			budget *= sim.population_terrain_speed_mult(p, String(sim.world[here.y][here.x].terrain))
 	var moved = 0.0
 
 	while p.path.size() > 0:

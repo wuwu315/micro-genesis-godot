@@ -25,6 +25,7 @@ const Spatial = preload("res://scripts/sim/spatial_index.gd")
 const FactionModule = preload("res://scripts/sim/faction.gd")
 const RaceModule = preload("res://scripts/sim/race.gd")
 const Ecology = preload("res://scripts/sim/ecology.gd")
+const PopSystems = preload("res://scripts/sim/population_systems.gd")
 
 # ------------------------------------------------------------
 # v1 兼容导出：规则常量（仍可通过 Sim.X / sim.X 访问）
@@ -103,6 +104,12 @@ static var RACE_DEFS: Dictionary = {}
 static var RACE_DEFAULT: String = "human"
 static var ECOLOGY: Dictionary = {}
 static var ECOLOGY_STAGE_ORDER: Array = []
+static var POPULATION: Dictionary = {}
+static var POP_JOBS_ORDER: Array = []
+static var POP_JOB_DEFS: Dictionary = {}
+static var POP_RECIPE_ORDER: Array = []
+static var POP_RECIPE_DEFS: Dictionary = {}
+static var POP_ITEMS: Dictionary = {}
 
 # 建筑成本（由 data/buildings.json 提供；v1 兼容导出）
 static var WOOD_COST: int = 4
@@ -135,6 +142,12 @@ static func _mirror_content() -> void:
 	RACE_DEFAULT = Content.default_race_id()
 	ECOLOGY = Content.ECOLOGY
 	ECOLOGY_STAGE_ORDER = Content.ECOLOGY_STAGE_ORDER.duplicate() if Content.ECOLOGY_STAGE_ORDER is Array else []
+	POPULATION = Content.POPULATION
+	POP_JOBS_ORDER = Content.POP_JOBS_ORDER.duplicate()
+	POP_JOB_DEFS = Content.POP_JOB_DEFS
+	POP_RECIPE_ORDER = Content.POP_RECIPE_ORDER.duplicate()
+	POP_RECIPE_DEFS = Content.POP_RECIPE_DEFS
+	POP_ITEMS = Content.POP_ITEMS
 
 
 ## 重新加载 data/*.json 并刷新 Sim 的兼容镜像。工具/测试修改数据后调用。
@@ -202,6 +215,9 @@ var biome_map: Array = []             # [y][x] → 群系 id（B3；legacy 为�
 # P1-Eco：仅在大世界显式启用时非空；见 scripts/sim/ecology.gd。
 var ecology_enabled: bool = false
 var ecology_state: Dictionary = {}
+var population_enabled: bool = false
+var population_state: Dictionary = {}
+var _pop_runtime: Dictionary = {}       # P1-Pop 派生缓存（不入档）
 var _region_tick_lists: Array = []    # 每步按区域分区的个体列表（派生，不入档）
 var _region_step_counts: PackedInt32Array = PackedInt32Array()
 var _region_person_ticks: Dictionary = {}
@@ -343,6 +359,7 @@ func _init() -> void:
 
 func reset() -> void:
 	Ecology.clear(self)
+	PopSystems.clear(self)
 	FactionModule.reset_for_world(self)
 	houses.clear()
 	structures.clear()
@@ -384,6 +401,10 @@ func reset() -> void:
 			var er: Dictionary = Ecology.attach(self)
 			if not bool(er.get("ok", false)):
 				push_error("P1-Eco 挂载失败：%s" % String(er.get("reason", "")))
+		if bool(world_config.get("population_systems", false)):
+			var pr: Dictionary = PopSystems.attach(self)
+			if not bool(pr.get("ok", false)):
+				push_error("P1-Pop 挂载失败：%s" % String(pr.get("reason", "")))
 		terrain_rev += 1
 		_log("大世界生成完毕：%d 位居民，%d 座房屋。" % [persons.size(), houses.size()], "nature")
 		return
@@ -470,10 +491,14 @@ func create_settlement(opts: Dictionary = {}) -> Dictionary:
 
 ## 把居民分配到聚落（同时归属该聚落的势力）；返回 {"ok", "reason"}。
 func assign_person_to_settlement(p, settlement_id: int) -> Dictionary:
+	if population_enabled:
+		return PopSystems.assign_person_to_settlement(self, p, settlement_id)
 	return FactionModule.assign_person(self, p, settlement_id)
 
 
 func assign_house_to_settlement(h, settlement_id: int) -> Dictionary:
+	if population_enabled:
+		return PopSystems.assign_house_to_settlement(self, h, settlement_id)
 	return FactionModule.assign_house(self, h, settlement_id)
 
 
@@ -487,6 +512,8 @@ func assign_site_to_settlement(s, settlement_id: int) -> Dictionary:
 
 ## 设置居民种族（E1）；校验种族 id 并维护势力种族计数。
 func set_person_race(p, race_id: String) -> Dictionary:
+	if population_enabled:
+		return PopSystems.set_person_race(self, p, race_id)
 	return FactionModule.set_person_race(self, p, race_id)
 
 
@@ -660,6 +687,18 @@ func configure_big_world(options: Dictionary = {}) -> Dictionary:
 	world_config["ecology_hz"] = float(options.get("ecology_hz", 1.0))
 	# P1-Eco 默认关闭：保持 P0 大世界行为/档版本/旧测试；需要生态时显式传 ecology=true。
 	world_config["ecology"] = bool(options.get("ecology", false))
+	# P1-Pop 默认关闭；启用 Pop 需要 Eco 的 v4/食物/动物工作接口，自动把 ecology 打开。
+	# 只有显式启用时才写入 Pop 配置，避免改变默认大世界/P0/Eco-only 的 world_config 签名。
+	if bool(options.get("population_systems", false)):
+		world_config["population_systems"] = true
+		world_config["ecology"] = true
+		world_config["population_systems_hz"] = float(options.get("population_systems_hz", 1.0))
+		world_config["polities"] = clampi(int(options.get("polities", 1)), 1, 3)
+		world_config["auto_marry"] = bool(options.get("auto_marry", true))
+		if options.get("race_mix", null) is Dictionary:
+			world_config["race_mix"] = (options["race_mix"] as Dictionary).duplicate(true)
+		if options.has("population_cap"):
+			world_config["population_cap"] = int(options["population_cap"])
 	world_config["track_person_ticks"] = bool(options.get("track_person_ticks", false))
 	world_seed = seed_value
 	_track_person_ticks = bool(world_config["track_person_ticks"])
@@ -710,6 +749,8 @@ func _install_legacy_systems() -> void:
 		_scheduler.unregister("region.dispatch")
 	if _scheduler.has_system("ecology.core"):
 		_scheduler.unregister("ecology.core")
+	if _scheduler.has_system("population.core"):
+		_scheduler.unregister("population.core")
 	for key in Content.REGION_ORDER:
 		var id: String = "region.%s.population" % String(key)
 		if _scheduler.has_system(id):
@@ -726,6 +767,11 @@ func _install_big_systems() -> void:
 	else:
 		if _scheduler.has_system("ecology.core"):
 			_scheduler.unregister("ecology.core")
+	if bool(world_config.get("population_systems", false)):
+		_install_population_systems()
+	else:
+		if _scheduler.has_system("population.core"):
+			_scheduler.unregister("population.core")
 
 
 ## 浆果/木材再生属于世界“生态”频率：legacy 保持 30Hz 连续；大世界默认 1Hz，
@@ -757,6 +803,20 @@ func _eco_step(dt: float) -> void:
 	Ecology.tick(self, dt)
 	if _profile_core:
 		_core_usec["ecology"] = Time.get_ticks_usec() - t0
+
+
+## 注册 P1-Pop 生命周期/需求/岗位 1Hz 系统（order 100：晚于 Eco，早于区域个体 210+）。
+func _install_population_systems() -> void:
+	if _scheduler.has_system("population.core"):
+		_scheduler.unregister("population.core")
+	var hz: float = float(world_config.get("population_systems_hz", 1.0))
+	if hz < 0.05:
+		hz = 0.05
+	_scheduler.register("population.core", hz, Callable(self, "_pop_step"), 100)
+
+
+func _pop_step(dt: float) -> void:
+	PopSystems.tick(self, dt)
 
 
 func _region_dispatch_step(dt: float) -> void:
@@ -812,6 +872,7 @@ func _rebuild_region_tick_lists() -> void:
 ## 为读档准备运行模式（不生成世界；由 Save.apply_document 在导入调度器状态前调用）。
 func _prepare_mode_for_load(mode: String, config: Dictionary = {}) -> void:
 	Ecology.clear(self)
+	PopSystems.clear(self)
 	if mode == "big":
 		world_mode = "big"
 		world_config = config.duplicate(true)
@@ -1380,7 +1441,7 @@ func _get_owned_house(p: Person) -> House:
 	if p.home_id == -1:
 		return null
 	var house: House = house_by_id.get(p.home_id)
-	if house == null or house.owner_id != p.id:
+	if house == null or (house.owner_id != p.id and not (population_enabled and population_house_allows(p, house))):
 		p.home_id = -1
 		return null
 	return house
@@ -1703,6 +1764,9 @@ func _find_nearest_free_tile(cx: int, cy: int) -> Vector2i:
 
 
 func _kill_person(p: Person, reason: String) -> void:
+	if population_enabled and not reason.begins_with("pop_"):
+		PopSystems.kill_with_reason(self, p, reason)
+		return
 	Population._kill_person(self, p, reason)
 
 
@@ -1752,7 +1816,25 @@ func can_place_house(hx: int, hy: int, kind: String = "house") -> Dictionary:
 ## 玩家用「蓝图」之手放置的是一张待认领的房屋蓝图（Site.owner_id = -1）；
 ## 居民会先收集木材，交付后才会开始施工，完工时才变成真正的 House。
 func place_blueprint_at_tile(cx: int, cy: int, kind: String = "house") -> Dictionary:
-	return World.place_blueprint_at_tile(self, cx, cy, kind)
+	# E-R2-2：蓝图落位会立即 _strip_tile_to_grass（清 3×3 立木/浆果）；必须在实际移除处
+	# 把损失按 disturbance 入账并同步 Eco expected，避免下一 tick 被误记为 harvest+consumption。
+	var wood_removed: float = 0.0
+	var berries_removed: float = 0.0
+	var hx: int = cx - 1
+	var hy: int = cy - 1
+	if Ecology.is_active(self):
+		for yy in range(hy, hy + 3):
+			for xx in range(hx, hx + 3):
+				if _in_bounds(xx, yy):
+					var t: Tile = world[yy][xx]
+					wood_removed += float(t.wood_left)
+					berries_removed += float(t.berries)
+	var res: Dictionary = World.place_blueprint_at_tile(self, cx, cy, kind)
+	if bool(res.get("ok", false)) and Ecology.is_active(self) and (wood_removed > 0.0 or berries_removed > 0.0):
+		var region_idx: int = region_at_tile(clampi(cx, 0, cols - 1), clampi(cy, 0, rows - 1))
+		if region_idx >= 0:
+			ecology_note_building_clearing(region_idx, wood_removed, berries_removed)
+	return res
 
 
 func spawn_person_at_tile(cx: int, cy: int) -> Dictionary:
@@ -1888,6 +1970,148 @@ func ecology_disturb(kind: String, region_idx: int = 0, severity: float = 0.5, s
 ## 生态维护（休耕/造林/恢复）：提升区域演替进度并降低退化。
 func ecology_restore(region_idx: int = 0, effort: float = 1.0) -> Dictionary:
 	return Ecology.restore(self, region_idx, effort)
+
+
+# ------------------------------------------------------------
+# P1-Pop 门面（D1–D3/E2；只读查询 + 最小动作/测试钩子；见 docs/20）
+# ------------------------------------------------------------
+
+func is_population_enabled() -> bool:
+	return PopSystems.is_active(self)
+
+
+## 在大世界显式启用 P1-Pop（若生态未启用会自动启用 Eco，保证 v4/食物/工作接口一致）。
+func enable_population(options: Dictionary = {}) -> Dictionary:
+	return PopSystems.enable(self, options)
+
+
+func population_person(p_or_id) -> Dictionary:
+	return PopSystems.person_info(self, p_or_id)
+
+
+func population_person_history(person_id: int, limit: int = 20) -> Array:
+	return PopSystems.person_history(self, person_id, limit)
+
+
+func population_households(settlement_id: int = -1) -> Array:
+	return PopSystems.household_list(self, settlement_id)
+
+
+func population_household(household_id: int) -> Dictionary:
+	return PopSystems.household_info(self, household_id)
+
+
+func population_employment(settlement_id: int = -1) -> Dictionary:
+	return PopSystems.employment(self, settlement_id)
+
+
+func population_stock(settlement_id: int = -1) -> Dictionary:
+	return PopSystems.stock_info(self, settlement_id)
+
+
+func population_overview() -> Dictionary:
+	return PopSystems.overview(self)
+
+
+func population_race_summary(settlement_id: int = -1) -> Dictionary:
+	return PopSystems.race_summary(self, settlement_id)
+
+
+func population_causes(limit: int = 20) -> Array:
+	return PopSystems.causes(self, limit)
+
+
+func population_food_security(settlement_id: int = -1) -> Dictionary:
+	return PopSystems.food_security(self, settlement_id)
+
+
+func population_work_status(p) -> Dictionary:
+	return PopSystems.work_status(self, p)
+
+
+func population_job_definitions() -> Dictionary:
+	return Content.POP_JOB_DEFS.duplicate(true)
+
+
+func population_recipe_definitions() -> Dictionary:
+	return Content.POP_RECIPE_DEFS.duplicate(true)
+
+
+func population_item_definitions() -> Dictionary:
+	return Content.pop_item_defs()
+
+
+## 动作/测试门面（非只读）：给成人分配/调整岗位；job_id="" 表示解雇。
+func population_assign_job(p, job_id: String) -> Dictionary:
+	return PopSystems.assign_job(self, p, job_id)
+
+
+## 同族、同聚落、成年单身者婚配；跨族/未成年/已有配偶等拒绝。
+func population_marry(a, b) -> Dictionary:
+	return PopSystems.marry(self, a, b)
+
+
+## 显式整户搬迁（保证人/房/归属一致）；返回 {ok, household_id, reason}。
+func population_migrate_household(household_id: int, settlement_id: int) -> Dictionary:
+	return PopSystems.migrate_household(self, household_id, settlement_id)
+
+
+func population_migrate_person(p, settlement_id: int) -> Dictionary:
+	return PopSystems.migrate_person(self, p, settlement_id)
+
+
+# --- Population 模块的内部钩子（legacy/P0 不调用） ---
+
+func population_house_allows(p, house) -> bool:
+	return PopSystems.house_allows(self, p, house)
+
+
+func population_try_start_meal(p) -> bool:
+	return PopSystems.try_start_meal(self, p)
+
+
+func population_update_meal(p, dt: float) -> void:
+	PopSystems.update_meal(self, p, dt)
+
+
+func population_try_start_work(p) -> bool:
+	return PopSystems.try_start_work(self, p)
+
+
+func population_update_work(p, dt: float) -> void:
+	PopSystems.update_work(self, p, dt)
+
+
+func population_on_person_added(p, opts: Dictionary) -> void:
+	PopSystems.on_person_added(self, p, opts)
+
+
+func population_on_death_hook(p, cause: String) -> void:
+	PopSystems.prepare_death(self, p, cause)
+
+
+func population_on_house_built(p, house, had_home: bool) -> void:
+	PopSystems.on_house_built(self, p, house, had_home)
+
+
+func population_on_house_claimed(p, house) -> void:
+	PopSystems.on_house_claimed(self, p, house)
+
+
+func population_on_site_completed(p) -> void:
+	PopSystems.on_site_completed(self, p)
+
+
+func population_hunger_rate_mult(p) -> float:
+	return PopSystems.hunger_rate_mult(self, p)
+
+
+func population_energy_rate_mult(p) -> float:
+	return PopSystems.energy_rate_mult(self, p)
+
+
+func population_terrain_speed_mult(p, terrain: String) -> float:
+	return PopSystems.terrain_speed_mult(self, p, terrain)
 
 
 # ------------------------------------------------------------

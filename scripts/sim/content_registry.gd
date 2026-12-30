@@ -12,6 +12,7 @@ extends RefCounted
 ##   - data/regions.json   {"grid": {cols, rows}, "order": [id...], "defs": {id: {name, gx, gy, theme, elevation_bias, moisture_bias}}}
 ##   - data/races.json     {"order": [id...], "default": "human", "defs": {id: {name, color, color_name, description, physiology, skills, tech_affinity, ecology, society}}}
 ##   - data/ecology.json   {"calendar", "seasons", "climates", "hydrology", "soil", "succession", "species", "food", "carrying"}（P1-Eco）
+##   - data/population.json {"lifecycle", "needs", "work", "items", "jobs", "recipes"}（P1-Pop）
 ##
 ## 约定：
 ##   - 稳定 ID 不变：科技 gathering/carpentry/storage/farming/writing/machinery/law，
@@ -53,6 +54,12 @@ static var RACE_DEFS: Dictionary = {}
 static var RACE_DEFAULT: String = ""
 static var ECOLOGY: Dictionary = {}
 static var ECOLOGY_STAGE_ORDER: Array = []
+static var POPULATION: Dictionary = {}
+static var POP_JOBS_ORDER: Array = []
+static var POP_JOB_DEFS: Dictionary = {}
+static var POP_RECIPE_ORDER: Array = []
+static var POP_RECIPE_DEFS: Dictionary = {}
+static var POP_ITEMS: Dictionary = {}
 
 
 # ------------------------------------------------------------
@@ -97,6 +104,12 @@ static func reload_all() -> Dictionary:
 	RACE_DEFAULT = ""
 	ECOLOGY = {}
 	ECOLOGY_STAGE_ORDER = []
+	POPULATION = {}
+	POP_JOBS_ORDER = []
+	POP_JOB_DEFS = {}
+	POP_RECIPE_ORDER = []
+	POP_RECIPE_DEFS = {}
+	POP_ITEMS = {}
 
 	var raw_tech: Variant = _read_json("tech.json")
 	if raw_tech != null:
@@ -178,6 +191,18 @@ static func reload_all() -> Dictionary:
 			ECOLOGY = r10["value"]
 			ECOLOGY_STAGE_ORDER = r10["value"]["succession"]["stage_order"]
 
+	var raw_population: Variant = _read_json("population.json")
+	if raw_population != null:
+		var r11: Dictionary = _normalize_population(raw_population)
+		_add_prefixed("population.json", r11["errors"])
+		if bool(r11["ok"]):
+			POPULATION = r11["value"]
+			POP_JOBS_ORDER = r11["value"]["jobs"]["order"]
+			POP_JOB_DEFS = r11["value"]["jobs"]["defs"]
+			POP_RECIPE_ORDER = r11["value"]["recipes"]["order"]
+			POP_RECIPE_DEFS = r11["value"]["recipes"]["defs"]
+			POP_ITEMS = r11["value"]["items"]
+
 	_validate_cross_refs()
 	return {"ok": _errors.is_empty(), "errors": _errors.duplicate()}
 
@@ -207,6 +232,8 @@ static func validate_dataset(kind: String, data: Variant) -> Dictionary:
 			r = _normalize_races(data)
 		"ecology":
 			r = _normalize_ecology(data)
+		"population":
+			r = _normalize_population(data)
 		_:
 			return {"ok": false, "errors": ["未知的数据集类型：%s" % kind], "value": {}}
 	return {"ok": bool(r["ok"]), "errors": r["errors"], "value": r.get("value", {})}
@@ -322,6 +349,38 @@ static func ecology_stage_order() -> Array:
 
 static func ecology_species(id: String) -> Dictionary:
 	return ECOLOGY.get("species", {}).get(id, {})
+
+
+# ------------------------------------------------------------
+# population.json 访问器（只读；未知 id 返回空字典/副本）
+# ------------------------------------------------------------
+
+static func population_data() -> Dictionary:
+	return POPULATION
+
+
+static func pop_job_def(id: String) -> Dictionary:
+	return POP_JOB_DEFS.get(id, {})
+
+
+static func pop_job_order() -> Array:
+	return POP_JOBS_ORDER.duplicate()
+
+
+static func pop_recipe_def(id: String) -> Dictionary:
+	return POP_RECIPE_DEFS.get(id, {})
+
+
+static func pop_recipe_order() -> Array:
+	return POP_RECIPE_ORDER.duplicate()
+
+
+static func pop_item_def(id: String) -> Dictionary:
+	return POP_ITEMS.get(id, {})
+
+
+static func pop_item_defs() -> Dictionary:
+	return POP_ITEMS.duplicate(true)
 
 
 # ------------------------------------------------------------
@@ -1523,3 +1582,309 @@ static func _eco_condition(d: Dictionary, key: String, path: String, errors: Arr
 	else:
 		out["min_vegetation"] = 0.0
 	return out
+
+
+# ------------------------------------------------------------
+# population.json（P1-Pop）：生命周期/需求/工作/物品/职业/配方
+# ------------------------------------------------------------
+
+static func _pop_int(d: Dictionary, key: String, path: String, errors: Array[String], lo: int, hi: int) -> int:
+	if not d.has(key) or not _is_int_like(d.get(key, null)):
+		errors.append("%s.%s 必须是整数" % [path, key])
+		return 0
+	var v: int = int(d[key])
+	if v < lo or v > hi:
+		errors.append("%s.%s 必须是 %d..%d 的整数（当前 %d）" % [path, key, lo, hi, v])
+	return v
+
+
+static func _pop_bool(d: Dictionary, key: String, path: String, errors: Array[String], default_value: bool = false) -> bool:
+	if not d.has(key):
+		return default_value
+	if typeof(d[key]) != TYPE_BOOL:
+		errors.append("%s.%s 必须是布尔值" % [path, key])
+		return default_value
+	return bool(d[key])
+
+
+static func _pop_num_map(d: Dictionary, key: String, path: String, errors: Array[String], lo: float, hi: float) -> Dictionary:
+	var out: Dictionary = {}
+	var v: Variant = d.get(key, null)
+	if not (v is Dictionary):
+		errors.append("%s.%s 必须是对象" % [path, key])
+		return out
+	for k in (v as Dictionary).keys():
+		var mk: String = String(k)
+		var mv: Variant = (v as Dictionary)[k]
+		if not _is_number(mv) or float(mv) < lo or float(mv) > hi:
+			errors.append("%s.%s.%s 必须是 %s..%s 的数字" % [path, key, mk, str(lo), str(hi)])
+		else:
+			out[mk] = float(mv)
+	return out
+
+
+static func _normalize_population(data: Variant) -> Dictionary:
+	var errors: Array[String] = []
+	if not (data is Dictionary):
+		return {"ok": false, "errors": ["population 顶层必须是对象"], "value": {}}
+	var d: Dictionary = data
+	_check_version(d, "population", errors)
+	var out: Dictionary = {"version": 1}
+
+	# --- lifecycle ---
+	var life_v: Variant = d.get("lifecycle", null)
+	var life_out: Dictionary = {}
+	if not (life_v is Dictionary):
+		errors.append("population.lifecycle 必须是对象")
+	else:
+		var l: Dictionary = life_v
+		life_out["adult_age_days"] = _eco_pos(l, "adult_age_days", "lifecycle", errors)
+		life_out["elder_ratio"] = _eco_num(l, "elder_ratio", "lifecycle", errors, 0.05, 1.0)
+		life_out["initial_age_max_ratio"] = _eco_num(l, "initial_age_max_ratio", "lifecycle", errors, 0.0, 1.0)
+		life_out["gestation_days"] = _eco_pos(l, "gestation_days", "lifecycle", errors)
+		life_out["birth_interval_days"] = _eco_pos(l, "birth_interval_days", "lifecycle", errors)
+		life_out["min_birth_health"] = _eco_num(l, "min_birth_health", "lifecycle", errors, 0.0, 100.0)
+		life_out["min_marriage_health"] = _eco_num(l, "min_marriage_health", "lifecycle", errors, 0.0, 100.0)
+		life_out["max_birth_hunger"] = _eco_num(l, "max_birth_hunger", "lifecycle", errors, 0.0, 100.0)
+		life_out["food_per_person_min"] = _eco_num(l, "food_per_person_min", "lifecycle", errors, 0.0, 1.0e6)
+		life_out["max_children_per_household"] = _pop_int(l, "max_children_per_household", "lifecycle", errors, 0, 20)
+		life_out["population_cap"] = _pop_int(l, "population_cap", "lifecycle", errors, 1, 100000)
+		life_out["orphan_guardian_min_health"] = _eco_num(l, "orphan_guardian_min_health", "lifecycle", errors, 0.0, 100.0)
+		for mk in ["child_food_mult", "elder_food_mult", "child_energy_mult", "elder_energy_mult"]:
+			life_out[mk] = _eco_num(l, mk, "lifecycle", errors, 0.01, 10.0)
+	out["lifecycle"] = life_out
+
+	# --- needs ---
+	var need_v: Variant = d.get("needs", null)
+	var need_out: Dictionary = {}
+	if not (need_v is Dictionary):
+		errors.append("population.needs 必须是对象")
+	else:
+		var n: Dictionary = need_v
+		for spec in [
+			["health_max", 1.0, 1000.0], ["health_regen_per_day", 0.0, 1000.0],
+			["starvation_hp_per_day", 0.0, 1000.0], ["exhaustion_hp_per_day", 0.0, 1000.0],
+			["cold_threshold", 0.0, 100.0], ["cold_hp_per_day", 0.0, 1000.0],
+			["heat_threshold", 0.0, 100.0], ["heat_hp_per_day", 0.0, 1000.0],
+			["body_temp_normal", 20.0, 45.0], ["ambient_temp_ref", -50.0, 50.0],
+			["ambient_body_scale", 0.0, 1.0], ["body_temp_min", 20.0, 45.0], ["body_temp_max", 20.0, 45.0],
+			["body_temp_relax_per_day", 0.01, 100.0],
+			["illness_chance_per_day", 0.0, 1.0], ["illness_days", 0.0, 100.0], ["illness_hp_per_day", 0.0, 100.0],
+			["injury_chance_per_day", 0.0, 1.0], ["injury_hp", 0.0, 100.0], ["injury_days", 0.0, 100.0],
+			["warmup_temp_threshold", 20.0, 45.0], ["meal_relief", 0.0, 100.0], ["eco_food_relief", 0.0, 100.0],
+			["unheated_shelter_temp_penalty", 0.0, 10.0],
+		]:
+			need_out[String(spec[0])] = _eco_num(n, String(spec[0]), "needs", errors, float(spec[1]), float(spec[2]))
+		if not errors.is_empty():
+			pass
+		elif float(need_out["body_temp_min"]) > float(need_out["body_temp_normal"]) or float(need_out["body_temp_max"]) < float(need_out["body_temp_normal"]) or float(need_out["body_temp_min"]) >= float(need_out["body_temp_max"]):
+			errors.append("needs.body_temp_min/normal/max 范围无效")
+	out["needs"] = need_out
+
+	# --- work ---
+	var work_v: Variant = d.get("work", null)
+	var work_out: Dictionary = {}
+	if not (work_v is Dictionary):
+		errors.append("population.work 必须是对象")
+	else:
+		var w: Dictionary = work_v
+		for spec in [
+			["raw_wood_cap_per_person", 0.0, 100.0], ["raw_wood_cap_min", 0.0, 100000.0],
+			["carry_wood", 1.0, 100.0], ["chop_seconds", 0.01, 1000.0], ["work_retry_seconds", 0.01, 1000.0],
+			["skill_max", 1.0, 100.0], ["skill_gain_per_batch", 0.0, 10.0], ["health_min", 0.0, 100.0],
+			["elder_speed_mult", 0.01, 1.0], ["tool_bonus_per_tool", 0.0, 1.0], ["tool_bonus_max", 0.0, 1.0],
+		]:
+			work_out[String(spec[0])] = _eco_num(w, String(spec[0]), "work", errors, float(spec[1]), float(spec[2]))
+	out["work"] = work_out
+
+	# --- items ---
+	var items_v: Variant = d.get("items", null)
+	var items_out: Dictionary = {}
+	if not (items_v is Dictionary) or (items_v as Dictionary).is_empty():
+		errors.append("population.items 必须是非空对象")
+	else:
+		for k in (items_v as Dictionary).keys():
+			var iid: String = String(k)
+			var iv: Variant = (items_v as Dictionary)[k]
+			if iid == "" or not (iv is Dictionary):
+				errors.append("items.%s 必须是非空 id 的对象" % iid)
+				continue
+			var item: Dictionary = iv
+			var name: String = ""
+			if not item.has("name") or not (item["name"] is String) or String(item["name"]) == "":
+				errors.append("items.%s.name 必须是非空字符串" % iid)
+			else:
+				name = String(item["name"])
+			var kind: String = String(item.get("kind", ""))
+			if not ["material", "tool", "food"].has(kind):
+				errors.append("items.%s.kind 必须是 material/tool/food" % iid)
+			var out_item: Dictionary = {"name": name, "kind": kind}
+			if kind == "food":
+				out_item["relief"] = _eco_num(item, "relief", "items.%s" % iid, errors, 0.01, 1000.0)
+			items_out[iid] = out_item
+	out["items"] = items_out
+
+	# --- recipes ---
+	var rec_v: Variant = d.get("recipes", null)
+	var rec_order: Array = []
+	var rec_defs: Dictionary = {}
+	if not (rec_v is Dictionary):
+		errors.append("population.recipes 必须是对象")
+	else:
+		var r: Dictionary = rec_v
+		var ro: Variant = r.get("order", null)
+		var rd: Variant = r.get("defs", null)
+		if not (ro is Array) or (ro as Array).is_empty():
+			errors.append("recipes.order 必须是非空数组")
+		if not (rd is Dictionary):
+			errors.append("recipes.defs 必须是对象")
+		if ro is Array and rd is Dictionary:
+			for item in ro:
+				if not (item is String) or String(item) == "":
+					errors.append("recipes.order 只能包含非空字符串")
+					continue
+				if rec_order.has(item):
+					errors.append("recipes.order 中 id 重复：%s" % String(item))
+					continue
+				rec_order.append(String(item))
+			for k2 in (rd as Dictionary).keys():
+				var rid: String = String(k2)
+				var rv: Variant = (rd as Dictionary)[k2]
+				if not rec_order.has(rid):
+					errors.append("recipes.defs 中的 %s 未列入 order" % rid)
+				if not (rv is Dictionary):
+					errors.append("recipes.defs.%s 必须是对象" % rid)
+					continue
+				var rdef: Dictionary = rv
+				var rp: String = "recipes.%s" % rid
+				var name2: String = ""
+				if not rdef.has("name") or not (rdef["name"] is String) or String(rdef["name"]) == "":
+					errors.append("%s.name 必须是非空字符串" % rp)
+				else:
+					name2 = String(rdef["name"])
+				var skill2: String = String(rdef.get("skill", ""))
+				if skill2 == "":
+					errors.append("%s.skill 必须是非空字符串" % rp)
+				var ins: Dictionary = {}
+				var outs: Dictionary = {}
+				for side in [["inputs", ins, true], ["outputs", outs, false]]:
+					var sv: Variant = rdef.get(String(side[0]), null)
+					var dst: Dictionary = side[1]
+					if not (sv is Dictionary) or (sv as Dictionary).is_empty():
+						errors.append("%s.%s 必须是非空对象" % [rp, String(side[0])])
+						continue
+					for ik in (sv as Dictionary).keys():
+						var key3: String = String(ik)
+						var q: Variant = (sv as Dictionary)[ik]
+						if not _is_int_like(q) or int(q) <= 0:
+							errors.append("%s.%s.%s 必须是正整数" % [rp, String(side[0]), key3])
+							continue
+						if not bool(side[2]) and not items_out.has(key3):
+							errors.append("%s.outputs.%s 必须是 items 中定义的物品" % [rp, key3])
+						dst[key3] = int(q)
+				var recipe_out: Dictionary = {
+					"name": name2, "description": String(rdef.get("description", "")),
+					"inputs": ins, "outputs": outs,
+					"work_seconds": _eco_pos(rdef, "work_seconds", rp, errors),
+					"skill": skill2,
+				}
+				rec_defs[rid] = recipe_out
+	# 输入引用：F1 资源、Eco 资源或 Pop 物品
+	for rid2 in rec_defs.keys():
+		var rdef2: Dictionary = rec_defs[rid2]
+		for ik2 in (rdef2["inputs"] as Dictionary).keys():
+			var key4: String = String(ik2)
+			if not ["wood", "stone", "iron", "animal_food"].has(key4) and not items_out.has(key4):
+				errors.append("recipes.%s.inputs.%s 不是已知资源或物品" % [String(rid2), key4])
+	out["recipes"] = {"order": rec_order, "defs": rec_defs}
+
+	# --- jobs ---
+	var jobs_v: Variant = d.get("jobs", null)
+	var job_order: Array = []
+	var job_defs: Dictionary = {}
+	if not (jobs_v is Dictionary):
+		errors.append("population.jobs 必须是对象")
+	else:
+		var j: Dictionary = jobs_v
+		var jo: Variant = j.get("order", null)
+		var jd: Variant = j.get("defs", null)
+		if not (jo is Array) or (jo as Array).is_empty():
+			errors.append("jobs.order 必须是非空数组")
+		if not (jd is Dictionary):
+			errors.append("jobs.defs 必须是对象")
+		if jo is Array and jd is Dictionary:
+			for item2 in jo:
+				if not (item2 is String) or String(item2) == "":
+					errors.append("jobs.order 只能包含非空字符串")
+					continue
+				if job_order.has(item2):
+					errors.append("jobs.order 中 id 重复：%s" % String(item2))
+					continue
+				job_order.append(String(item2))
+			var share_sum: float = 0.0
+			for k3 in (jd as Dictionary).keys():
+				var jid: String = String(k3)
+				var jv: Variant = (jd as Dictionary)[k3]
+				if not job_order.has(jid):
+					errors.append("jobs.defs 中的 %s 未列入 order" % jid)
+				if not (jv is Dictionary):
+					errors.append("jobs.defs.%s 必须是对象" % jid)
+					continue
+				var jdef: Dictionary = jv
+				var jp: String = "jobs.%s" % jid
+				var name3: String = ""
+				if not jdef.has("name") or not (jdef["name"] is String) or String(jdef["name"]) == "":
+					errors.append("%s.name 必须是非空字符串" % jp)
+				else:
+					name3 = String(jdef["name"])
+				var action: String = String(jdef.get("action", ""))
+				if not ["woodcut", "recipe", "eco", "research"].has(action):
+					errors.append("%s.action 必须是 woodcut/recipe/eco/research" % jp)
+				var skill3: String = String(jdef.get("skill", ""))
+				if skill3 == "":
+					errors.append("%s.skill 必须是非空字符串" % jp)
+				var workplace: String = String(jdef.get("workplace", ""))
+				if not ["home", "resource"].has(workplace):
+					errors.append("%s.workplace 必须是 home/resource" % jp)
+				var share: float = _eco_num(jdef, "share", jp, errors, 0.0, 1.0)
+				share_sum += share
+				var recipe_id: String = String(jdef.get("recipe", ""))
+				if action == "recipe":
+					if recipe_id == "" or not rec_defs.has(recipe_id):
+						errors.append("%s.recipe 引用了未知配方：%s" % [jp, recipe_id])
+				elif recipe_id != "" and not rec_defs.has(recipe_id):
+					errors.append("%s.recipe 引用了未知配方：%s" % [jp, recipe_id])
+				var eco_work: String = String(jdef.get("eco_work", ""))
+				if action == "eco":
+					if not ["fish", "hunt", "raise", "slaughter"].has(eco_work):
+						errors.append("%s.eco_work 必须是 fish/hunt/raise/slaughter" % jp)
+				elif eco_work != "" and not ["fish", "hunt", "raise", "slaughter"].has(eco_work):
+					errors.append("%s.eco_work 必须是 fish/hunt/raise/slaughter" % jp)
+				var research_per_batch: float = 0.0
+				if jdef.has("research_per_batch"):
+					research_per_batch = _eco_num(jdef, "research_per_batch", jp, errors, 0.0, 100.0)
+				if action == "research" and research_per_batch <= 0.0:
+					errors.append("%s.research_per_batch 在 research 岗位必须大于 0" % jp)
+				var job_out: Dictionary = {
+					"name": name3, "description": String(jdef.get("description", "")),
+					"action": action, "skill": skill3, "workplace": workplace,
+					"work_seconds": _eco_pos(jdef, "work_seconds", jp, errors),
+					"share": share, "min_slots": _pop_int(jdef, "min_slots", jp, errors, 0, 1000),
+					"physical": _pop_bool(jdef, "physical", jp, errors, false),
+					"requires_ecology": _pop_bool(jdef, "requires_ecology", jp, errors, false),
+					"attr": _pop_num_map(jdef, "attr", jp, errors, 0.0, 1.0),
+					"skill_affinity": _eco_num(jdef, "skill_affinity", jp, errors, 0.0, 1.0),
+					"research_per_batch": research_per_batch,
+					"recipe": recipe_id, "eco_work": eco_work,
+				}
+				for ak in ["strength", "dexterity", "perception"]:
+					if not (job_out["attr"] as Dictionary).has(ak):
+						errors.append("%s.attr.%s 必须存在" % [jp, ak])
+				job_defs[jid] = job_out
+			if share_sum <= 0.0:
+				errors.append("jobs 的 share 总和必须大于 0")
+	out["jobs"] = {"order": job_order, "defs": job_defs}
+
+	if not errors.is_empty():
+		return {"ok": false, "errors": errors, "value": {}}
+	return {"ok": true, "errors": [], "value": out}

@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "lifecycle": {
+    "adult_age_days": 3.0,
+    "elder_ratio": 0.72,
+    "initial_age_max_ratio": 0.72,
+    "gestation_days": 0.25,
+    "birth_interval_days": 2.0,
+    "min_birth_health": 65.0,
+    "min_marriage_health": 40.0,
+    "max_birth_hunger": 75.0,
+    "food_per_person_min": 1.0,
+    "max_children_per_household": 4,
+    "population_cap": 500,
+    "orphan_guardian_min_health": 40.0,
+    "child_food_mult": 0.6,
+    "elder_food_mult": 0.85,
+    "child_energy_mult": 0.7,
+    "elder_energy_mult": 0.85
+  },
+  "needs": {
+    "health_max": 100.0,
+    "health_regen_per_day": 8.0,
+    "starvation_hp_per_day": 24.0,
+    "exhaustion_hp_per_day": 6.0,
+    "cold_threshold": 35.8,
+    "cold_hp_per_day": 6.0,
+    "heat_threshold": 37.6,
+    "heat_hp_per_day": 6.0,
+    "body_temp_normal": 36.5,
+    "ambient_temp_ref": 12.0,
+    "ambient_body_scale": 0.12,
+    "body_temp_min": 34.8,
+    "body_temp_max": 38.0,
+    "body_temp_relax_per_day": 3.0,
+    "illness_chance_per_day": 0.008,
+    "illness_days": 1.5,
+    "illness_hp_per_day": 2.0,
+    "injury_chance_per_day": 0.006,
+    "injury_hp": 8.0,
+    "injury_days": 1.0,
+    "warmup_temp_threshold": 35.65,
+    "meal_relief": 55.0,
+    "eco_food_relief": 36.0,
+    "unheated_shelter_temp_penalty": 1.0
+  },
+  "work": {
+    "raw_wood_cap_per_person": 0.5,
+    "raw_wood_cap_min": 12,
+    "carry_wood": 2,
+    "chop_seconds": 2.4,
+    "work_retry_seconds": 2.0,
+    "skill_max": 5.0,
+    "skill_gain_per_batch": 0.02,
+    "health_min": 20.0,
+    "elder_speed_mult": 0.75,
+    "tool_bonus_per_tool": 0.005,
+    "tool_bonus_max": 0.10
+  },
+  "items": {
+    "plank": {
+      "name": "木板",
+      "kind": "material"
+    },
+    "tool": {
+      "name": "工具",
+      "kind": "tool"
+    },
+    "meal": {
+      "name": "餐食",
+      "kind": "food",
+      "relief": 55.0
+    }
+  },
+  "jobs": {
+    "order": ["woodcutter", "carpenter", "toolmaker", "fisher", "hunter", "herder", "cook", "scholar"],
+    "defs": {
+      "woodcutter": {
+        "name": "伐木工",
+        "description": "到最近的可砍树伐木，把木材搬回聚落；为木匠与工具匠提供原料。",
+        "action": "woodcut",
+        "skill": "gathering",
+        "workplace": "resource",
+        "work_seconds": 2.4,
+        "share": 0.42,
+        "min_slots": 1,
+        "physical": true,
+        "requires_ecology": false,
+        "attr": {"strength": 0.35, "dexterity": 0.15, "perception": 0.10},
+        "skill_affinity": 0.30
+      },
+      "carpenter": {
+        "name": "木匠",
+        "description": "在自家门廊把 2 份聚落木材加工成 1 块木板。",
+        "action": "recipe",
+        "recipe": "saw_planks",
+        "skill": "crafting",
+        "workplace": "home",
+        "work_seconds": 2.4,
+        "share": 0.18,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": false,
+        "attr": {"strength": 0.15, "dexterity": 0.35, "perception": 0.10},
+        "skill_affinity": 0.35
+      },
+      "toolmaker": {
+        "name": "工具匠",
+        "description": "在自家门廊把 2 块木板与 1 份木材加工成 1 件工具。",
+        "action": "recipe",
+        "recipe": "make_tool",
+        "skill": "crafting",
+        "workplace": "home",
+        "work_seconds": 3.2,
+        "share": 0.09,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": false,
+        "attr": {"strength": 0.20, "dexterity": 0.35, "perception": 0.10},
+        "skill_affinity": 0.35
+      },
+      "fisher": {
+        "name": "渔民",
+        "description": "在聚落附近水域捕捞河鱼，收获进入聚落动物食物账户。",
+        "action": "eco",
+        "eco_work": "fish",
+        "skill": "gathering",
+        "workplace": "home",
+        "work_seconds": 2.5,
+        "share": 0.10,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": true,
+        "attr": {"strength": 0.05, "dexterity": 0.20, "perception": 0.30},
+        "skill_affinity": 0.35
+      },
+      "hunter": {
+        "name": "猎人",
+        "description": "在聚落附近猎取野生绵羊，收获进入聚落动物食物账户。",
+        "action": "eco",
+        "eco_work": "hunt",
+        "skill": "combat",
+        "workplace": "home",
+        "work_seconds": 2.5,
+        "share": 0.05,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": true,
+        "attr": {"strength": 0.15, "dexterity": 0.20, "perception": 0.30},
+        "skill_affinity": 0.35
+      },
+      "herder": {
+        "name": "牧民",
+        "description": "在聚落附近放牧增栏家畜；增栏不直接增加聚落食物。",
+        "action": "eco",
+        "eco_work": "raise",
+        "skill": "farming",
+        "workplace": "home",
+        "work_seconds": 2.6,
+        "share": 0.06,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": true,
+        "attr": {"strength": 0.10, "dexterity": 0.15, "perception": 0.25},
+        "skill_affinity": 0.35
+      },
+      "cook": {
+        "name": "炊事员",
+        "description": "从聚落动物食物账户领取 2 份原料，在自家门廊烹制成 1 份餐食。",
+        "action": "recipe",
+        "recipe": "cook_meal",
+        "skill": "crafting",
+        "workplace": "home",
+        "work_seconds": 2.4,
+        "share": 0.04,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": true,
+        "attr": {"strength": 0.05, "dexterity": 0.30, "perception": 0.15},
+        "skill_affinity": 0.35
+      },
+      "scholar": {
+        "name": "学者",
+        "description": "在自家门廊研习，把知识积累到所属势力；研究亲和因种族而异。",
+        "action": "research",
+        "skill": "research",
+        "workplace": "home",
+        "work_seconds": 4.0,
+        "share": 0.06,
+        "min_slots": 1,
+        "physical": false,
+        "requires_ecology": false,
+        "research_per_batch": 0.12,
+        "attr": {"strength": 0.0, "dexterity": 0.25, "perception": 0.35},
+        "skill_affinity": 0.40
+      }
+    }
+  },
+  "recipes": {
+    "order": ["saw_planks", "make_tool", "cook_meal"],
+    "defs": {
+      "saw_planks": {
+        "name": "锯木板",
+        "description": "2 份木材 → 1 块木板。",
+        "inputs": {"wood": 2},
+        "outputs": {"plank": 1},
+        "work_seconds": 2.4,
+        "skill": "crafting"
+      },
+      "make_tool": {
+        "name": "制作工具",
+        "description": "2 块木板 + 1 份木材 → 1 件工具。",
+        "inputs": {"plank": 2, "wood": 1},
+        "outputs": {"tool": 1},
+        "work_seconds": 3.2,
+        "skill": "crafting"
+      },
+      "cook_meal": {
+        "name": "烹制餐食",
+        "description": "2 份动物食物 → 1 份餐食（原料经 Eco 账户扣除）。",
+        "inputs": {"animal_food": 2},
+        "outputs": {"meal": 1},
+        "work_seconds": 2.4,
+        "skill": "crafting"
+      }
+    }
+  }
+}

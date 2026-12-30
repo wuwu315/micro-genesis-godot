@@ -33,6 +33,7 @@ const Entities = preload("res://scripts/sim/entities.gd")
 const Content = preload("res://scripts/sim/content_registry.gd")
 const FactionModule = preload("res://scripts/sim/faction.gd")
 const Ecology = preload("res://scripts/sim/ecology.gd")
+const PopSystems = preload("res://scripts/sim/population_systems.gd")
 
 const Tile = Entities.Tile
 const Person = Entities.Person
@@ -61,11 +62,12 @@ const BIG_KEYS := ["mode", "world_seed", "world_config", "biomes"]
 static func build_document(sim) -> Dictionary:
 	var extended_state: bool = FactionModule.has_extended_state(sim)
 	var eco_active: bool = Ecology.is_active(sim)
+	var pop_active: bool = PopSystems.is_active(sim)
 	# v4（生态）同时写 F1 归属字段与 factions/settlements；v3 语义保持。
-	var extended_save: bool = extended_state or eco_active
+	var extended_save: bool = extended_state or eco_active or pop_active
 	var is_big: bool = sim.world_mode == "big"
 	var version: int = VERSION
-	if eco_active:
+	if eco_active or pop_active:
 		version = ECOLOGY_VERSION
 	elif not extended_state:
 		version = BIG_VERSION if is_big else LEGACY_VERSION
@@ -145,6 +147,8 @@ static func build_document(sim) -> Dictionary:
 			pdoc["race_id"] = p.race_id
 			pdoc["settlement_id"] = p.settlement_id
 			pdoc["faction_id"] = p.faction_id
+		if pop_active:
+			pdoc["pop"] = PopSystems.export_person(p)
 		persons_out.append(pdoc)
 
 	var doc: Dictionary = {
@@ -187,6 +191,8 @@ static func build_document(sim) -> Dictionary:
 		doc["biomes"] = sim.biome_map.duplicate(true)
 	if eco_active:
 		doc["ecology"] = Ecology.export_state(sim)
+	if pop_active:
+		doc["population"] = PopSystems.export_state(sim)
 	return doc
 
 
@@ -242,6 +248,7 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 			return _fail("大世界存档 world_seed 必须为整数。")
 
 	var errors: Array[String] = []
+	var pop_parsed: Dictionary = {}
 	# --- P1-Eco v4：先完整解析/校验 ecology 字段，再解析世界；失败不改 sim ---
 	var eco_parsed: Dictionary = {}
 	if eco_save:
@@ -251,6 +258,19 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 			var shown: PackedStringArray = PackedStringArray(errs.slice(0, 6))
 			return _fail("ecology 字段校验失败：" + "；".join(shown) + (("（共 %d 项）" % errs.size()) if errs.size() > 6 else ""))
 		eco_parsed = ep["state"]
+
+	# --- P1-Pop：v4 可选 population 块（仅生态/大世界 v4 支持）；先判定是否含 Pop 状态 ---
+	var pop_save: bool = false
+	if eco_save:
+		var wc_peek: Variant = doc.get("world_config", null)
+		var wc_flag: bool = false
+		if wc_peek is Dictionary:
+			wc_flag = bool((wc_peek as Dictionary).get("population_systems", false))
+		pop_save = doc.has("population") or wc_flag
+	elif doc.has("population"):
+		return _fail("population 字段仅支持 v4 大世界生态存档（当前 version=%d）。" % version)
+	if pop_save and not doc.has("population"):
+		return _fail("world_config.population_systems=true 但存档缺少 population 字段。")
 
 	# --- world ---
 	var world_new: Array = []
@@ -496,6 +516,11 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 			p.settlement_id = _read_int(pd, "settlement_id", pf, errors)
 			p.faction_id = _read_int(pd, "faction_id", pf, errors)
 			_check_entity_affiliation(p.settlement_id, p.faction_id, settlements_new, pf, errors)
+		if pop_save:
+			if not pd.has("pop"):
+				errors.append("%s 缺少 pop 字段（存档标记 population_systems=true）" % pf)
+			else:
+				PopSystems.parse_person_into(sim, p, pd["pop"], errors, pf)
 		p.px = _read_float(pd, "px", pf, errors)
 		p.py = _read_float(pd, "py", pf, errors)
 		p.hunger = _read_float(pd, "hunger", pf, errors)
@@ -567,6 +592,26 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	if not (doc["scheduler"] is Dictionary):
 		errors.append("scheduler 必须是对象")
 
+	# --- P1-Pop：population 块与个体 pop 字段在提交前校验；失败不污染 ---
+	if pop_save:
+		var pv2: Variant = doc.get("population", null)
+		if not (pv2 is Dictionary):
+			errors.append("population 字段必须是对象")
+		else:
+			var vp: Dictionary = {}
+			for pid_k in person_by_id_new.keys():
+				vp[int(pid_k)] = true
+			var vs: Dictionary = {}
+			for sid_k in settlements_new.keys():
+				vs[int(sid_k)] = true
+			var pparsed: Dictionary = PopSystems.parse_state(pv2, vp, house_by_id_new, vs)
+			if not bool(pparsed.get("ok", false)):
+				for pe in pparsed.get("errors", []):
+					errors.append("population 字段校验失败：%s" % String(pe))
+			else:
+				pop_parsed = pparsed["value"]
+				PopSystems.validate_links(person_by_id_new, pop_parsed["households"], errors)
+
 	if not errors.is_empty():
 		var shown: PackedStringArray = PackedStringArray(errors.slice(0, 8))
 		return _fail("存档校验失败：" + "；".join(shown) + (("（共 %d 项）" % errors.size()) if errors.size() > 8 else ""))
@@ -578,6 +623,8 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 	if is_big_save:
 		if eco_save:
 			world_config_new["ecology"] = true
+		if pop_save or world_config_new.has("population_systems"):
+			world_config_new["population_systems"] = pop_save
 		sim._prepare_mode_for_load("big", world_config_new)
 	else:
 		sim._prepare_mode_for_load("legacy")
@@ -650,6 +697,18 @@ static func apply_document(sim, doc: Dictionary) -> Dictionary:
 		sim.spatial_rebuild()
 	if eco_save:
 		Ecology.apply_state(sim, eco_parsed)
+	if pop_save:
+		PopSystems.apply_state(sim, pop_parsed)
+	else:
+		PopSystems.clear(sim)
+		# 旧 v4/Eco-only/legacy 档不含 Pop 专用 RNG 流：移除运行时多余的流，保证读档签名与源档一致。
+		var saved_streams: Variant = {}
+		var rng_doc_any: Variant = doc.get("rng", null)
+		if rng_doc_any is Dictionary:
+			saved_streams = (rng_doc_any as Dictionary).get("streams", {})
+		for sn in ["population", "lifecycle"]:
+			if not (saved_streams is Dictionary) or not (saved_streams as Dictionary).has(sn):
+				sim._rngs.remove_stream(sn)
 	return {"ok": true, "reason": ""}
 
 
@@ -962,7 +1021,7 @@ static func _normalize_world_config(cfg_v: Variant) -> Dictionary:
 	for k in ["seed", "population"]:
 		if out.has(k) and _is_int_like(out[k]):
 			out[k] = int(out[k])
-	for k in ["population_hz", "ecology_hz"]:
+	for k in ["population_hz", "ecology_hz", "population_systems_hz"]:
 		if out.has(k) and _is_number(out[k]):
 			out[k] = float(out[k])
 	if out.has("housing"):
@@ -971,6 +1030,14 @@ static func _normalize_world_config(cfg_v: Variant) -> Dictionary:
 		out["track_person_ticks"] = bool(out["track_person_ticks"])
 	if out.has("ecology"):
 		out["ecology"] = bool(out["ecology"])
+	if out.has("population_systems"):
+		out["population_systems"] = bool(out["population_systems"])
+	if out.has("auto_marry"):
+		out["auto_marry"] = bool(out["auto_marry"])
+	if out.has("polities") and _is_int_like(out["polities"]):
+		out["polities"] = clampi(int(out["polities"]), 1, 3)
+	if out.has("population_cap") and _is_int_like(out["population_cap"]):
+		out["population_cap"] = int(out["population_cap"])
 	return out
 
 

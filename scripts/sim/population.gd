@@ -23,6 +23,62 @@ const Structure = Entities.Structure
 const Site = Entities.Site
 
 
+## P1-Pop：房屋是否可供该居民使用（legacy 仍严格 owner_id == p.id；Pop 允许同户成员）。
+static func _can_use_house(sim, p: Person, house: House) -> bool:
+	if house == null:
+		return false
+	if house.owner_id == p.id:
+		return true
+	if sim.population_enabled and sim.population_house_allows(p, house):
+		return true
+	return false
+
+
+static func _ore_stock_for(sim, p: Person, kind: String) -> int:
+	if sim.population_enabled:
+		var s = sim.settlements.get(p.settlement_id, null)
+		if s != null:
+			return int(s.iron) if kind == "iron" else int(s.stone)
+	return int(sim.iron) if kind == "iron" else int(sim.stone)
+
+
+static func _deposit_held_ore(sim, p: Person) -> void:
+	if p.held_stone <= 0 and p.held_iron <= 0:
+		return
+	if sim.population_enabled:
+		var s = sim.settlements.get(p.settlement_id, null)
+		if s != null:
+			s.stone = int(s.stone) + p.held_stone
+			s.iron = int(s.iron) + p.held_iron
+		else:
+			sim.stone += p.held_stone
+			sim.iron += p.held_iron
+	else:
+		sim.stone += p.held_stone
+		sim.iron += p.held_iron
+	p.held_stone = 0
+	p.held_iron = 0
+
+
+static func _site_wood_stock(sim, p: Person) -> int:
+	if sim.population_enabled:
+		var s = sim.settlements.get(p.settlement_id, null)
+		if s != null:
+			return int(s.wood)
+	return int(sim.wood)
+
+
+static func _deduct_site_wood(sim, p: Person, amount: int) -> void:
+	if amount <= 0:
+		return
+	if sim.population_enabled:
+		var s = sim.settlements.get(p.settlement_id, null)
+		if s != null:
+			s.wood = maxi(0, int(s.wood) - amount)
+			return
+	sim.wood = maxi(0, int(sim.wood) - amount)
+
+
 static func get_person_state_info(sim, p: Person) -> Dictionary:
 	var has_home: bool = p.home_id != -1 and sim.house_by_id.has(p.home_id)
 	var site: Site = sim.site_by_id.get(p.site_id) if p.site_id != -1 else null
@@ -84,6 +140,16 @@ static func get_person_state_info(sim, p: Person) -> Dictionary:
 			return {"label": "睡觉中", "tone": "sleep", "note": "夜里回到自己的房子，精力正在恢复，饥饿上升得很慢。"}
 		"sleepOutside":
 			return {"label": "露宿野外", "tone": "warn", "note": "还没有房子，只能在野外将就一夜。天亮后再想办法。"}
+		"popWork":
+			var jd: Dictionary = Content.pop_job_def(p.profession)
+			var jn: String = String(jd.get("name", "居民"))
+			if p.work_phase == "blocked":
+				return {"label": "停工待料", "tone": "warn", "note": "%s：%s" % [jn, p.work_blocked if p.work_blocked != "" else "暂时无法开工。"]}
+			if p.work_phase == "warm":
+				return {"label": "回家取暖", "tone": "sleep", "note": "体温偏低，先回家缓一缓。"}
+			return {"label": "工作中（%s）" % jn, "tone": "build", "note": "按岗位日程工作；原料/工作地点由 P1 职业系统管理。"}
+		"popEat":
+			return {"label": "回家吃饭", "tone": "food", "note": "取用餐食或聚落动物食物充饥。"}
 		_:
 			return {"label": "发呆", "tone": "calm", "note": "安静地待着。"}
 
@@ -153,6 +219,14 @@ static func get_person_work_target(sim, p: Person) -> String:
 			return "在屋内睡觉"
 		"sleepOutside":
 			return "无家可归 · 露宿野外"
+		"popWork":
+			var jd2: Dictionary = Content.pop_job_def(p.profession)
+			var jn2: String = String(jd2.get("name", "工作"))
+			if p.work_phase == "blocked":
+				return "%s（停工：%s）" % [jn2, p.work_blocked if p.work_blocked != "" else "待料"]
+			return "%s（%s）" % [jn2, p.work_phase if p.work_phase != "" else "工作"]
+		"popEat":
+			return "在家进食（%s）" % ("餐食" if p.eat_source == "meal" else "聚落动物食物")
 		_:
 			return "无固定目标"
 
@@ -274,6 +348,8 @@ static func _add_person(sim, opts: Dictionary) -> Person:
 	sim.persons.append(p)
 	sim.person_by_id[p.id] = p
 	sim._register_person_affiliation(p)
+	if sim.population_enabled:
+		sim.population_on_person_added(p, opts)
 	return p
 
 
@@ -367,6 +443,8 @@ static func _try_claim_empty_house(sim, p: Person) -> bool:
 	var empties: Array[House] = []
 	for h in sim.houses:
 		if h.owner_id == -1:
+			if sim.population_enabled and int(h.settlement_id) != int(p.settlement_id):
+				continue
 			empties.append(h)
 	if empties.is_empty():
 		return false
@@ -450,6 +528,10 @@ static func _try_start_new_site(sim, p: Person, kind: String = "house") -> bool:
 	if sim.world_mode == "big":
 		var ridx: int = sim.person_region(p)
 		if ridx >= 0:
+			if sim.population_enabled:
+				var owner_fid: int = sim.region_owner(ridx)
+				if owner_fid != 0 and owner_fid != int(p.faction_id):
+					return false
 			var rect: Dictionary = sim.get_region(ridx)
 			if not rect.is_empty():
 				hx_min = int(rect["x0"])
@@ -524,14 +606,15 @@ static func _try_start_new_site(sim, p: Person, kind: String = "house") -> bool:
 	return false
 
 
-static func _storehouse_needed(sim) -> bool:
-	if sim._active_storehouse_sites() > 0:
+static func _storehouse_needed(sim, settlement_id: int = -1) -> bool:
+	var sid: int = settlement_id if (sim.population_enabled and settlement_id >= 0) else -1
+	if Economy._active_storehouse_sites(sim, sid) > 0:
 		return false
-	return Economy.total_wood(sim) >= Economy.wood_reserve_target(sim) and Economy.total_wood(sim) > Economy.wood_capacity(sim)
+	return Economy.total_wood(sim, sid) >= Economy.wood_reserve_target(sim, sid) and Economy.total_wood(sim, sid) > Economy.wood_capacity(sim, sid)
 
 
 static func _try_start_storehouse(sim, p: Person) -> bool:
-	if p.site_id != -1 or not _storehouse_needed(sim):
+	if p.site_id != -1 or not _storehouse_needed(sim, int(p.settlement_id) if sim.population_enabled else -1):
 		return false
 	if not _try_start_new_site(sim, p, "storehouse"):
 		return false
@@ -587,13 +670,15 @@ static func _try_start_mining(sim, p: Person) -> bool:
 	var mines: Array = []
 	for st in sim.structures:
 		if st.kind == "mine":
+			if sim.population_enabled and int(st.settlement_id) != int(p.settlement_id):
+				continue
 			mines.append(st)
 	if mines.is_empty():
 		return false
 	var want: Array[String] = []
-	if sim.stone + p.held_stone < Cfg.ORE_STONE_TARGET:
+	if _ore_stock_for(sim, p, "stone") + p.held_stone < Cfg.ORE_STONE_TARGET:
 		want.append("stone")
-	if sim.iron + p.held_iron < Cfg.ORE_IRON_TARGET:
+	if _ore_stock_for(sim, p, "iron") + p.held_iron < Cfg.ORE_IRON_TARGET:
 		want.append("iron")
 	if want.is_empty():
 		return false
@@ -679,6 +764,8 @@ static func _try_claim_blueprint(sim, p: Person, allowed_kinds: Array = []) -> b
 	var open_sites: Array[Site] = []
 	for s in sim.sites:
 		if s.owner_id == -1 and (allowed_kinds.is_empty() or allowed_kinds.has(s.kind)):
+			if sim.population_enabled and int(s.settlement_id) != int(p.settlement_id):
+				continue
 			open_sites.append(s)
 	if open_sites.is_empty():
 		return false
@@ -724,12 +811,12 @@ static func _arrive_at_site(sim, p: Person, site: Site) -> void:
 	if site.wood_paid:
 		_start_build_state(sim, p, site)
 		return
-	if p.held_wood + sim.wood >= site.wood_required:
+	if p.held_wood + _site_wood_stock(sim, p) >= site.wood_required:
 		var need = site.wood_required
 		var from_held = mini(p.held_wood, need)
 		p.held_wood -= from_held
 		need -= from_held
-		sim.wood -= need
+		_deduct_site_wood(sim, p, need)
 		site.wood_paid = true
 		site.progress = 0.0
 		var build_label = Economy._kind_name(sim, site.kind)
@@ -743,7 +830,7 @@ static func _begin_gather_wood(sim, p: Person, site: Site) -> void:
 	if site == null or site.owner_id != p.id or p.site_id != site.id:
 		reset_to_idle(sim, p, 0.03)
 		return
-	if p.held_wood + sim.wood >= site.wood_required:
+	if p.held_wood + _site_wood_stock(sim, p) >= site.wood_required:
 		if not _send_to_site(sim, p, site):
 			_delete_site(sim, site)
 		return
@@ -781,7 +868,7 @@ static func _continue_gather_wood(sim, p: Person, site: Site) -> void:
 	if site == null or site.owner_id != p.id or p.site_id != site.id:
 		reset_to_idle(sim, p, 0.03)
 		return
-	if p.held_wood + sim.wood >= site.wood_required:
+	if p.held_wood + _site_wood_stock(sim, p) >= site.wood_required:
 		if not _send_to_site(sim, p, site):
 			_delete_site(sim, site)
 		return
@@ -789,7 +876,7 @@ static func _continue_gather_wood(sim, p: Person, site: Site) -> void:
 
 
 static func _start_go_home(sim, p: Person, house: House) -> bool:
-	if house == null or house.owner_id != p.id:
+	if house == null or not _can_use_house(sim, p, house):
 		return false
 	var start = person_tile(sim, p)
 	var px = house.hx + 1
@@ -807,7 +894,7 @@ static func _start_go_home(sim, p: Person, house: House) -> bool:
 
 
 static func _enter_home(sim, p: Person, house: House, quiet: bool = false) -> void:
-	if house == null or house.owner_id != p.id:
+	if house == null or not _can_use_house(sim, p, house):
 		reset_to_idle(sim, p, 0.05)
 		return
 	var px = clampi(house.hx + 1, 0, sim.cols - 1)
@@ -921,13 +1008,14 @@ static func _decide(sim, p: Person) -> void:
 	p.target_house_id = -1
 	if p.held_wood > 0:
 		sim._deposit_held_wood(p)
-	if p.held_stone > 0:
-		sim.stone += p.held_stone
-		p.held_stone = 0
-	if p.held_iron > 0:
-		sim.iron += p.held_iron
-		p.held_iron = 0
+	if p.held_stone > 0 or p.held_iron > 0:
+		_deposit_held_ore(sim, p)
 	var night = TimeModule.is_night(sim.tod)
+
+	# P1-Pop：有餐食/聚落动物食物时优先回家进食；否则回退 v1 浆果直食。
+	if sim.population_enabled and p.hunger >= Cfg.HUNGER_SEEK:
+		if sim.population_try_start_meal(p):
+			return
 
 	# 1. 饥饿优先
 	if p.hunger >= Cfg.HUNGER_SEEK:
@@ -983,6 +1071,14 @@ static func _decide(sim, p: Person) -> void:
 			if _try_claim_blueprint(sim, p):
 				return
 
+	# P1-Pop：儿童不参加工作；成人/老人按岗位与需求开工（含寒冷时先回家取暖）。
+	if sim.population_enabled:
+		if p.life_stage == "child":
+			_start_wander(sim, p)
+			return
+		if sim.population_try_start_work(p):
+			return
+
 	# 4. 白天没有其他工作时：木材多得放不下 → 建仓库；否则去砍储备木材。
 	if p.site_id == -1:
 		if _try_start_storehouse(sim, p):
@@ -1005,11 +1101,16 @@ static func _complete_site(sim, site: Site, p: Person) -> void:
 	sim.site_by_id.erase(site.id)
 	p.site_id = -1
 
+	var cleared_wood: float = 0.0
+	var cleared_berries: float = 0.0
 	for yy in range(site.hy, site.hy + 3):
 		for xx in range(site.hx, site.hx + 3):
 			var t: Tile = sim.world[yy][xx]
 			if t.berries > 0:
 				sim.total_berries -= t.berries
+				cleared_berries += float(t.berries)
+			if t.wood_left > 0:
+				cleared_wood += float(t.wood_left)
 			t.terrain = "grass"
 			t.berries = 0
 			t.berry_cap = 0
@@ -1018,6 +1119,11 @@ static func _complete_site(sim, site: Site, p: Person) -> void:
 			t.wood_left = 0
 			t.wood_cap = 0
 			t.wood_regrow = 0.0
+	# E-R2-2：居民自建工地完工清地的损失按 disturbance 归因（蓝图落位已清的格此时为 0，不双计）。
+	if sim.world_mode == "big" and (cleared_wood > 0.0 or cleared_berries > 0.0):
+		var ridx: int = sim.region_at_tile(site.hx + 1, site.hy + 1)
+		if ridx >= 0:
+			sim.ecology_note_building_clearing(ridx, cleared_wood, cleared_berries)
 
 	if site.kind == "storehouse" or site.kind == "tower" or site.kind == "mine":
 		var structure = Structure.new()
@@ -1038,7 +1144,7 @@ static func _complete_site(sim, site: Site, p: Person) -> void:
 		p.idle_timer = 0.02
 		World.rebuild_occupancy(sim)
 		if site.kind == "storehouse":
-			var new_cap = Economy.wood_capacity(sim)
+			var new_cap = Economy.wood_capacity(sim, int(site.settlement_id) if sim.population_enabled else -1)
 			Events.log(sim, p.name + " 建好了一座仓库，木材存储上限提升至 %d。" % new_cap, "build")
 			sim.pending_toasts.append({"text": "仓库建成！木材存储上限提升至 %d。" % new_cap, "tone": "good"})
 		elif site.kind == "tower":
@@ -1064,6 +1170,8 @@ static func _complete_site(sim, site: Site, p: Person) -> void:
 
 	if not had_home:
 		p.home_id = house.id
+	if sim.population_enabled:
+		sim.population_on_house_built(p, house, had_home)
 	p.state = "idle"
 	p.path.clear()
 	p.food_target = Vector2i(-1, -1)
@@ -1090,10 +1198,13 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 			_wake_up(sim, p)
 			return
 		p.energy = minf(100.0, p.energy + Cfg.ENERGY_SLEEP_RATE * dt)
-		p.hunger = minf(100.0, p.hunger + Cfg.HUNGER_SLEEP_RATE * dt)
+		var sleep_hunger_mult: float = sim.population_hunger_rate_mult(p) if sim.population_enabled else 1.0
+		p.hunger = minf(100.0, p.hunger + Cfg.HUNGER_SLEEP_RATE * dt * sleep_hunger_mult)
 		p.think_timer -= dt
 		if p.think_timer <= 0.0:
 			p.think_timer = 0.7
+			if sim.population_enabled and p.hunger >= Cfg.HUNGER_WAKE and sim.population_try_start_meal(p):
+				return
 			if p.hunger >= Cfg.HUNGER_WAKE and sim.total_berries > 0:
 				var res = Paths._find_food_path_for(sim, p)
 				if not res.is_empty():
@@ -1114,20 +1225,25 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 	# --- 清醒时的饥饿与精力 --------------------------------------
 	var sleeping_outside = p.state == "sleepOutside"
 	var hunger_rate = Cfg.HUNGER_OUTSIDE_SLEEP_RATE if sleeping_outside else Cfg.HUNGER_RATE
+	if sim.population_enabled:
+		hunger_rate *= sim.population_hunger_rate_mult(p)
 	p.hunger = minf(100.0, p.hunger + hunger_rate * dt)
 
 	if sleeping_outside:
 		p.energy = minf(100.0, p.energy + Cfg.ENERGY_OUTSIDE_SLEEP_RATE * dt)
 		p.starve_timer = 0.0
 	else:
-		p.energy = maxf(0.0, p.energy - Cfg.ENERGY_RATE * dt)
+		var energy_cost: float = Cfg.ENERGY_RATE
+		if sim.population_enabled:
+			energy_cost *= sim.population_energy_rate_mult(p)
+		p.energy = maxf(0.0, p.energy - energy_cost * dt)
 		if p.hunger >= 100.0:
 			p.starve_timer += dt
 			if not p.warned100:
 				p.warned100 = true
 				p.warned85 = true
 				Events.log(sim, p.name + " 饿得眼前发黑，快撑不住了！", "danger")
-			if p.starve_timer >= Cfg.STARVE_LIMIT:
+			if p.starve_timer >= Cfg.STARVE_LIMIT and not sim.population_enabled:
 				_kill_person(sim, p, "starve")
 				return
 		else:
@@ -1145,7 +1261,7 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 		if p.state in ["seekReserveWood", "chopReserveWood", "waitReserveWood", "seekOre", "mineOre"]:
 			# 储备采集与采矿只在白天进行；晚上收工（随身物资保留到第二天）。
 			reset_to_idle(sim, p, 0.01)
-		elif p.state in ["wander", "goBuild", "build", "seekWood", "chopWood", "waitWood"]:
+		elif p.state in ["wander", "goBuild", "build", "seekWood", "chopWood", "waitWood", "popWork"]:
 			var home = sim._get_owned_house(p)
 			if home != null:
 				# 有房的居民晚上收工回家；未完成的工地/蓝图保留，第二天继续。
@@ -1158,10 +1274,14 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 
 	# --- 饥饿打断闲逛 / 建造 / 回家 -------------------------------
 	p.food_cooldown = maxf(0.0, p.food_cooldown - dt)
-	if p.hunger >= Cfg.HUNGER_SEEK and sim.total_berries > 0 and p.food_cooldown <= 0.0 and p.state != "seekFood" and p.state != "eat" and p.state != "hungry" and p.state != "sleepOutside":
-		p.food_cooldown = 0.55
-		if _try_start_seek_food(sim, p):
+	if p.hunger >= Cfg.HUNGER_SEEK and p.food_cooldown <= 0.0 and p.state != "seekFood" and p.state != "eat" and p.state != "hungry" and p.state != "sleepOutside" and p.state != "popEat":
+		# P1-Pop：有餐食/聚落动物食物时先去取用；不足再回退 v1 浆果直食。
+		if sim.population_enabled and sim.population_try_start_meal(p):
 			return
+		if sim.total_berries > 0:
+			p.food_cooldown = 0.55
+			if _try_start_seek_food(sim, p):
+				return
 
 	# --- 状态机 ---------------------------------------------------
 	match p.state:
@@ -1289,7 +1409,7 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 				ore_ok = ot.terrain == "mountain" and ot.ore > 0 and ot.ore_kind == p.ore_kind
 			if not ore_ok:
 				reset_to_idle(sim, p, 0.05)
-			elif Economy.ore_stock(sim, p.ore_kind) + Economy._ore_held(sim, p, p.ore_kind) >= Economy.ore_target_for(sim, p.ore_kind):
+			elif _ore_stock_for(sim, p, p.ore_kind) + Economy._ore_held(sim, p, p.ore_kind) >= Economy.ore_target_for(sim, p.ore_kind):
 				reset_to_idle(sim, p, 0.03)
 			else:
 				var ro = Paths.advance_path(sim, p, dt)
@@ -1310,7 +1430,7 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 				ore_good = ot2.terrain == "mountain" and ot2.ore > 0 and ot2.ore_kind == p.ore_kind
 			if not ore_good:
 				reset_to_idle(sim, p, 0.04)
-			elif Economy.ore_stock(sim, p.ore_kind) + Economy._ore_held(sim, p, p.ore_kind) >= Economy.ore_target_for(sim, p.ore_kind):
+			elif _ore_stock_for(sim, p, p.ore_kind) + Economy._ore_held(sim, p, p.ore_kind) >= Economy.ore_target_for(sim, p.ore_kind):
 				reset_to_idle(sim, p, 0.02)
 			else:
 				p.mine_timer -= dt
@@ -1319,14 +1439,14 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 					var target_kind = p.ore_kind
 					var cap = Cfg.ORE_CARRY_CAP
 					var target_n = Economy.ore_target_for(sim, target_kind)
-					if target_t.ore > 0 and Economy.ore_stock(sim, target_kind) + Economy._ore_held(sim, p, target_kind) < target_n:
+					if target_t.ore > 0 and _ore_stock_for(sim, p, target_kind) + Economy._ore_held(sim, p, target_kind) < target_n:
 						target_t.ore -= 1
 						if target_kind == "iron":
 							p.held_iron = mini(cap, p.held_iron + 1)
 						else:
 							p.held_stone = mini(cap, p.held_stone + 1)
 					var carried = Economy._ore_held(sim, p, target_kind)
-					if target_t.ore <= 0 or carried >= cap or Economy.ore_stock(sim, target_kind) + carried >= target_n:
+					if target_t.ore <= 0 or carried >= cap or _ore_stock_for(sim, p, target_kind) + carried >= target_n:
 						reset_to_idle(sim, p, 0.04)
 					else:
 						p.mine_timer = Cfg.ORE_MINE_TIME
@@ -1347,7 +1467,7 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 
 		"goHome":
 			var house: House = sim.house_by_id.get(p.target_house_id) if p.target_house_id != -1 else null
-			if house == null or house.owner_id != p.id:
+			if house == null or not _can_use_house(sim, p, house):
 				p.target_house_id = -1
 				reset_to_idle(sim, p, 0.03)
 			else:
@@ -1366,7 +1486,7 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 
 		"claimHouse":
 			var house2: House = sim.house_by_id.get(p.target_house_id) if p.target_house_id != -1 else null
-			if house2 == null or (house2.owner_id != -1 and house2.owner_id != p.id):
+			if house2 == null or (house2.owner_id != -1 and not _can_use_house(sim, p, house2)):
 				p.target_house_id = -1
 				reset_to_idle(sim, p, 0.03)
 			else:
@@ -1377,6 +1497,8 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 					if house2.owner_id == -1:
 						house2.owner_id = p.id
 						p.home_id = house2.id
+						if sim.population_enabled:
+							sim.population_on_house_claimed(p, house2)
 						p.target_house_id = -1
 						p.path.clear()
 						p.idle_timer = 0.02
@@ -1396,11 +1518,20 @@ static func _update_person(sim, p: Person, dt: float) -> void:
 						p.target_house_id = -1
 						reset_to_idle(sim, p, 0.03)
 
+		"popWork":
+			sim.population_update_work(p, dt)
+
+		"popEat":
+			sim.population_update_meal(p, dt)
+
 		_:
 			reset_to_idle(sim, p, 0.05)
 
 
 static func _try_natural_migration(sim) -> int:
+	# P1-Pop：人口由出生/死亡驱动；v1 自然迁入只保留在 Pop 关闭路径。
+	if sim.population_enabled:
+		return 0
 	var moved = 0
 	var limit = sim.migration_per_dawn()
 	for i in range(limit):
@@ -1442,6 +1573,10 @@ static func _try_natural_migration(sim) -> int:
 static func _kill_person(sim, p: Person, reason: String) -> void:
 	if not p.alive:
 		return
+	var pop_cause: String = ""
+	if sim.population_enabled and reason.begins_with("pop_"):
+		pop_cause = reason.trim_prefix("pop_")
+		sim.population_on_death_hook(p, pop_cause)
 	p.alive = false
 	if p.inside:
 		p.inside = false
@@ -1461,7 +1596,20 @@ static func _kill_person(sim, p: Person, reason: String) -> void:
 	sim.person_by_id.erase(p.id)
 	sim.persons.erase(p)
 
-	if reason == "starve":
+	if pop_cause != "":
+		var death_texts: Dictionary = {
+			"starvation": "没能等到食物，永远倒下了。",
+			"exhaustion": "耗尽了最后一点力气，倒下了。",
+			"cold": "没能熬过寒冷，倒下了。",
+			"heat": "中暑倒下，再也没能起来。",
+			"illness": "久病不愈，永远闭上了眼睛。",
+			"injury": "伤重不治，离开了大家。",
+			"old_age": "寿终正寝。",
+			"frailty": "油尽灯枯，安静地离开了。",
+			"drowning": "被水冲走了。",
+		}
+		Events.log(sim, p.name + " " + String(death_texts.get(pop_cause, "离开了大家。")), "danger")
+	elif reason == "starve":
 		Events.log(sim, p.name + " 没能等到食物，永远倒下了。", "danger")
 	else:
 		Events.log(sim, p.name + " 被水冲走了。", "danger")

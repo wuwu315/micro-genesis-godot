@@ -60,6 +60,29 @@ class Person:
 	var starve_timer: float = 0.0
 	var warned85: bool = false
 	var warned100: bool = false
+	# --- P1-Pop（仅 population_enabled 时初始化/入档；默认值保持 legacy 中性） ---
+	var sex: String = "female"             # "female" / "male"（P1 家庭配对用；与种族无关）
+	var age_days: float = 3.0              # 游戏内年龄（天）；成年=3 日（测试值，可调）
+	var life_stage: String = "adult"       # child / adult / elder
+	var health: float = 100.0              # 0..100（P1 D1）
+	var body_temp: float = 36.5            # 体温 °C，受季节/气候/庇护/取暖影响
+	var illness_days: float = 0.0          # 轻病剩余天数
+	var injury_days: float = 0.0           # 轻伤剩余天数
+	var health_cause: String = ""          # 最近主要健康损伤原因（用于死因）
+	var profession: String = ""            # D3 岗位（job id）
+	var skills: Dictionary = {}            # skill_id -> 等级（1.0 起，随工作成长）
+	var household_id: int = 0              # 户 id（0=无）
+	var spouse_id: int = -1
+	var parent_ids: Array[int] = []
+	var child_ids: Array[int] = []
+	var guardian_id: int = -1
+	var next_birth_at: float = 0.0         # 下次可妊娠的 sim_time（秒）；0=未排期
+	var pregnant_until: float = -1.0       # 妊娠到期 sim_time（秒）；-1=未孕
+	var work_phase: String = ""            # ""/commute/work/cut/haul/warm/blocked
+	var work_target: Vector2i = Vector2i(-1, -1)
+	var work_timer: float = 0.0
+	var work_blocked: String = ""          # 最近一次停工原因（可解释）
+	var eat_source: String = ""            # ""/meal/eco（popEat 正在取食的来源）
 
 
 class House:
