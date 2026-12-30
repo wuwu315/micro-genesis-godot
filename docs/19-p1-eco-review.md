@@ -1,6 +1,8 @@
 # P1-Eco 审核记录（R2-Eco，B2/C1–C4）v1.0
 
 > 日期：2026-12-30（初审 + E-R2-1 复审） ｜ 审核对象：`p1/eco`（实现 `1014765` + 报告 `f491fbd`；E-R2-1 修复 `789f2b5` + 文档 `b7e94ae`） ｜ **结论：Eco 层验收通过（E-R2-1 已关闭；R2-Eco 复审通过）；E-R2-2 跨工作流 Major 转入 R2 综合；`p1` 最终 tag 仍待 R3**
+>
+> **后续（2026-12-30，`p1/pop`）：** E-R2-2（清地归因）与 E-R2-6（死亡携带物）已由 P1-Pop 接线关闭（蓝图落位 + `_complete_site`、`held_*` 退回均经复核）；本文件 §7.4 的 open 状态为历史记录，详见 [docs/22-p1-pop-review.md](22-p1-pop-review.md) §2.4/§4。
 > 审核人：Lead（由审核会话执行） ｜ 依据：[P1 总任务](11-p1-brief.md)、[P1-Eco 工作文档](13-p1-eco-brief.md)、[接口补充 docs/17](17-p1-eco-interface-addendum.md)、[P1-Eco 报告 docs/18](18-p1-eco-report.md)、[审核会话文档](10-review-session-brief.md)
 
 ## 1. 范围与对象

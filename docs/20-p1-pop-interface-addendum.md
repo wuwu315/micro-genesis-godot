@@ -1,7 +1,7 @@
-# P1-Pop 接口 / 数据 / 存档补充契约（docs/20）v1.0
+# P1-Pop 接口 / 数据 / 存档补充契约（docs/20）v1.0-frozen（已冻结 2026-12-30）
 
 > 日期：2026-12-30 ｜ 分支：`p1/pop`（自已验收 `p1/eco` HEAD `2fcacec` 建；含 `p0-data` 基线，Eco 层已通过 R2-Eco）
-> 状态：**Pop 侧接口实现基线 v1.0（待 P1-Integration 合入评审；不是最终 P1 验收）**。本文件是 [docs/17](17-p1-eco-interface-addendum.md) 与 [docs/03](03-p0-core-interface-contract.md) 的**增量补充**，不修改 Eco/F1/E1 已冻结语义；`p1` 最终 tag 仍待 R3。
+> 状态：**已冻结（P1-Pop 补充契约 v1.0-frozen，2026-12-30）：R2-Pop 必要审核通过（[docs/22](22-p1-pop-review.md)）；待 P1-Integration（`p1-lead`）并入 P1 总契约/合并分支；不是最终 P1 验收（`p1` tag 待 R3）**。本文件是 [docs/17](17-p1-eco-interface-addendum.md) 与 [docs/03](03-p0-core-interface-contract.md) 的**增量补充**，不修改 Eco/F1/E1 已冻结语义。
 > 读者：P1-Integration / Lead / Observer（H3）/ P2。依据：[docs/14](14-p1-pop-brief.md)、[docs/11](11-p1-brief.md)、[docs/00](00-design-outline.md)、[docs/03 §14](03-p0-core-interface-contract.md)、[docs/17](17-p1-eco-interface-addendum.md)。
 
 ## 1. 范围、分支与写入边界

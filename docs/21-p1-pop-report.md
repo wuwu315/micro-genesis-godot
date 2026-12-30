@@ -2,7 +2,7 @@
 
 > 日期：2026-12-30 ｜ 分支：`p1/pop`（自 `p1/eco` HEAD `2fcacec` 建；含 `p0/data` `622cf92`、`p0-data` tag `b90f846`、Eco 层已通过 R2-Eco）
 > 代码提交：`acac4d6`（D1–D3/E2/多势力/存档/测试主体）+ `8f74108`（多聚落人口上限分区）+ **`78c247f`（多聚落人口分散/跨区聚落、冬季失温/睡眠/餐食可及性修复、采集者+浆果库食物储备）+ `132ac2f`（采集者每趟产量 2，第二年冬季浆果库/兽人稳定）**；本报告与 docs/20 随后提交
-> 状态：**实现/自测完成；R2 综合与 R3 尚未审核；`p1` tag 未创建、未合并 main/P0 分支**。本报告只陈述实现与证据，不自行宣布验收。
+> 状态：**P1-Pop 必要审核（R2-Pop）通过（2026-12-30，见 [docs/22](22-p1-pop-review.md)）——Pop 层 D1–D3/E2 验收通过；E-R2-2/E-R2-6 关闭；docs/20 冻结为 P1-Pop 补充契约 v1.0-frozen**。R2 综合（与 Observer 合并/H3/入口）与 R3 最终验收未开始；`p1` 最终 tag 未创建、未合并 main/P0 分支。
 > 契约：[docs/20-p1-pop-interface-addendum.md](20-p1-pop-interface-addendum.md)（Pop 侧实现基线；待 P1-Integration/Lead 会签）。依据：[docs/14](14-p1-pop-brief.md)、[docs/11](11-p1-brief.md)、[docs/00](00-design-outline.md)、[docs/03 §14](03-p0-core-interface-contract.md)、[docs/17](17-p1-eco-interface-addendum.md)。
 
 ## 1. 范围与结论
@@ -241,4 +241,5 @@ foreach ($t in @('test_sim','test_core','test_world','test_faction','test_data',
 
 ## 14. 审核状态
 
-- **未审核**：R2 综合/R3 未开始；本报告为 Pop 实现自测证据，不替代独立审核/验收，不创建 tag。R2/R3 审核项见 docs/10、docs/11 §7；建议重点检查 §11。`p1` 最终 tag 仍待 R3，合入 `main`/集成分支由 Lead/P1-Integration 决定。
+- **R2-Pop 必要审核（2026-12-30）**：**通过（PASS）**。审核会话独立复跑：P0 **760/0** + Eco **154/0** + Pop **129/0** = **1043/0**；`bench_population` 1 势力 mean **2.8237ms** / 3 势力 mean **2.8592ms**（均 PASS）；独立探针 **28/28**（含蓝图清地与 `_complete_site` 合成工地清地、E-R2-6 死亡携带物、v4 round-trip、坏档拒绝、只读门面、多势力 caps/领土）；2 年 5Hz 3 势力长跑 **96/0**、D201 496 人（min 492、max 500）、三族 167/167/162、Eco 账本全程 ok、mean 4.0128ms。审核结论、开放项 Lead 决定与 R3 条件见 [docs/22](22-p1-pop-review.md)。
+- **未做/后续**：R2 综合（`p1-lead` 合并 `p1/pop`+`p1/observer`、H2/H3/入口启用 Eco+Pop、I3、UI 60 FPS、合并回归）与 R3 最终验收未开始；本报告自测证据不替代审核；`p1` 最终 tag 仍待 R3；合入 `main`/集成分支由 Lead/P1-Integration 决定。
