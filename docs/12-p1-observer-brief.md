@@ -1,6 +1,6 @@
 # P1-Observer 工作文档（H1/H2/H3/A7/J1）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**H1/H2 已通过 R1（2026-12-30，见 [docs/16](16-p1-observer-review.md)）；H3（可接 F1）/A7/J1 待交付；`p1` 最终 tag 待 R3**
+> 日期：2026-12-30 ｜ 状态：**H1/H2 已通过 R1（2026-12-30，见 [docs/16](16-p1-observer-review.md)）并已合入集成分支 `p1/integration`（合并提交 `77ce3a9`）；下一步交回 `p1-observer`：大世界入口启用 Eco+Pop、H2 生态/种族/职业模式、H3 观察台/因果链/区域面板、A7/J1；`p1` 最终 tag 待 R3**。集成交接见 [docs/24](24-p1-lead-report.md)、只读接口与 `register_mode` 速查见 [docs/25](25-p1-interface-contract.md)
 > 任务 ID：**H1、H2、H3、A7、J1**（P1-Observer 工作流）  
 > 总任务：[P1 总任务文档](11-p1-brief.md) ｜ 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [P0-World 报告](06-p0-world-report.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [审核会话文档](10-review-session-brief.md)
 

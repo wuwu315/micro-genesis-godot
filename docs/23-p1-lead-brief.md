@@ -1,5 +1,7 @@
 # P1-Lead 集成/合并工作文档（P1-Integration）v0.1
 
+> **执行状态（2026-12-30）**：本任务书已由 `p1-lead` 执行完成 M0–M4——集成分支 `p1/integration`，合并提交 `77ce3a9`（父 `3ac330c` `p1/pop` + `01cbaf0` `p1/observer`）；契约整合 [docs/25](25-p1-interface-contract.md)；I3 迁移 API/策略与测试、合并回归/基准/长跑与交接见 [docs/24](24-p1-lead-report.md)。`p1` tag 未创建、未合并 `main`。本文件保留为任务书原文（原“可开始”状态见下表，均已完成）。
+>
 > 日期：2026-12-30 ｜ 状态：**可开始（2026-12-30）**：Eco 层已通过、Pop 层已通过、Observer H1/H2 已通过 R1；等待把三条 P1 工作流合成一个可交付的集成分支
 > 角色：**p1-lead（P1-Integration 集成会话）**——负责合并、共享 hook、接口契约整合、I3 迁移骨架、合并回归/基准与交接；**不是第二个实现会话，不重写 Eco/Pop/Observer 已验收行为，不做 R3 最终验收**
 > 依据：[P1 总任务](11-p1-brief.md) ｜ [P0 契约](03-p0-core-interface-contract.md) ｜ [Eco 接口 docs/17](17-p1-eco-interface-addendum.md) ｜ [Eco 审核 docs/19](19-p1-eco-review.md) ｜ [Pop 接口 docs/20](20-p1-pop-interface-addendum.md) ｜ [Pop 审核 docs/22](22-p1-pop-review.md) ｜ [Pop 报告 docs/21](21-p1-pop-report.md) ｜ [审核会话文档 docs/10](10-review-session-brief.md)

@@ -1,7 +1,7 @@
 # 文档索引
 
 > 这里保存 **v2 大世界规划**的设计与任务文档；**当前可玩的 v1** 说明见 [项目 README](../README.md)。  
-> 文档状态：v0.20（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 必要审核通过（docs/22；Pop 层通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；1043/0、2 年 5Hz 长跑 96/0、年末 496）**；**P1-Observer H1/H2 通过 R1**（`p1-observer-r1`；docs/15/16；811/0）；**`p1-lead` 已把 `p1/pop`（含 Eco）与 `p1/observer` 合入 `p1/integration`**（合并后回归 1094/0、基准与 I3 迁移见 docs/24；契约整合见 docs/25）；待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1；R2 综合/R3 待执行；`p1` tag 未创建）。
+> 文档状态：v0.20（2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 必要审核通过（docs/22；Pop 层通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；1043/0、2 年 5Hz 长跑 96/0、年末 496）**；**P1-Observer H1/H2 通过 R1**（`p1-observer-r1`；docs/15/16；811/0）；**`p1-lead` 已把 `p1/pop`（含 Eco）与 `p1/observer` 合入 `p1/integration`**（合并提交 `77ce3a9`；合并回归 1094/0；I3 提交 `d99a691`：`test_legacy_migration` 132/0 → 最终 1226/0；基准/长跑/交接见 docs/24、契约整合见 docs/25）；待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1；R2 综合/R3 待执行；`p1` tag 未创建）。
 
 ## 阅读顺序
 
@@ -28,6 +28,8 @@
 21. [P1-Pop 工作报告（D1/D2/D3/E2）](21-p1-pop-report.md) —— 实现/测试 129 项、500 人基准、25 日与 200 日 5Hz 长跑、存档/确定性、E-R2-2/E-R2-6 接线、范围/风险/交接；**R2-Pop 通过（Pop 层通过）**。
 22. [P1-Pop 审核记录（R2-Pop）](22-p1-pop-review.md) —— **通过（PASS）**：1043/0、探针 28/28、bench 1/3 势力 PASS、2 年 5Hz 3 势力长跑 96/0（年末 496）、E-R2-2/E-R2-6 关闭；开放项 Lead 决定与 R3 条件。
 23. [P1-Lead 集成/合并工作文档（P1-Integration）](23-p1-lead-brief.md) —— `p1/integration` 合并 `p1/pop`（含 Eco）与 `p1/observer`、契约整合（docs/25）、I3 迁移、合并回归/基准与交接给 `p1-observer`；不创建 `p1` tag。
+24. [P1-Lead 集成报告（P1-Integration）](24-p1-lead-report.md) —— 分支/合并提交 `77ce3a9`（父 `3ac330c`+`01cbaf0`）/冲突解决、共享 hook 核对、docs/25 契约整合、I3 迁移 API/测试（`test_legacy_migration` 132/0）、合并回归 1094/0→最终 1226/0、基准与 2 年长跑证据、遗留限制、交回 `p1-observer` 与 R2 综合清单；不创建 `p1` tag。
+25. [P1 接口契约整合总览（P1 Total Interface Contract / Handoff Index）](25-p1-interface-contract.md) —— docs/17（Eco 冻结）+ docs/20（Pop 冻结）+ docs/16（Observer R1）+ docs/03 §14 的整合/索引（不改冻结条款）；E-R2-5 定稿、I3 定稿、共享 hook/版本策略、docs/22 §4 决定、历史表述 errata、H2/H3 只读速查与交接索引；集成交付 v1.0（非冻结契约）。
 
 ## 一页速览
 
