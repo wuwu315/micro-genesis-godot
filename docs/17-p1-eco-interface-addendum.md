@@ -1,9 +1,9 @@
 # P1-Eco 接口 / 数据 / 存档补充契约（docs/17）v0.1
 
 > 日期：2026-12-30 ｜ 分支：`p1/eco`（自 `p0/data` `622cf92` 建；基线含 `p0-data` `b90f846`）
-> 状态：**Eco 单方提案；R2-Eco 审核（2026-12-30）：方向原则通过、暂不冻结（待 E-R2-1 修复复审）；见 [docs/19](19-p1-eco-review.md)**；不代表已冻结、已验收或已建 tag。
+> 状态：**Eco 单方提案；R2-Eco 审核（2026-12-30）：方向原则通过、暂不冻结；E-R2-1 已修复并补测试，待复审；E-R2-2 仍为跨工作流 Major；见 [docs/19](19-p1-eco-review.md)**；不代表已冻结、已验收或已建 tag。
 > 命名：`p1/observer` 已使用 `docs/15-p1-observer-report.md`、`docs/16-p1-observer-review.md`；Eco 使用本文件（docs/17）与 docs/18（Eco 报告/证据，文件名与是否含评审记录待 Lead/Integration 确认）。本分支没有 docs/15/16，也不存在已冻结的 P1 接口契约。
-> 读者：P1-Integration / Lead / Pop / Observer。依据见 §10；本次只写文档，未重跑测试/基准；证据、命令与数值见 docs/18。
+> 读者：P1-Integration / Lead / Pop / Observer。依据见 §10；测试/基准/长跑证据、命令与数值见 docs/18，R2-Eco 审核/复审状态见 docs/19。
 
 ## 1. 状态、范围与分支
 
@@ -203,11 +203,12 @@
 ### 6.3 工作/食物接口（Eco 不驱动个体）
 
 - `ecology_work_options(settlement_id=-1)` → 数组，每项 `{work_type, region_id, available, feasible, yield_per_unit, reason}`；`work_type ∈ hunt/fish/raise/slaughter`。`available`：hunt=野生羊数、fish=鱼数、raise=`max(0, sheep_capacity×domestic_max_share−sheep_domestic)`、slaughter=家畜数；`feasible`：hunt/fish/slaughter 的 available ≥ 对应 `min_harvest_stock(1.0)`，raise 的 available ≥ 1.0；否则 `reason` 为中文原因。默认聚落 id 为 `sim.default_settlement_id`（1）。
-- `ecology_work(settlement_id, work_type, region_idx=-1, effort=1.0)`：`effort` 是**目标头/尾数，不是秒数**；`heads = min(floor(effort), floor(available))`（raise 用家畜上限余量）。成功 → `{ok:true, reason:"", work_type, region_id, heads, yield, food_stock}`，`yield = heads×yield_food`（食物当量）。失败 → `{ok:false, reason, work_type, ...}` 且**不产生状态变化**（先校验/先算 heads）。`hunt`：野生羊−heads、聚落食物 + `heads×yield_food`（当前 5）、`flows.hunting`；`fish`：鱼−heads、食物 + `heads×yield_food`（当前 1）、`flows.fishing`；`slaughter`：家畜−heads、食物 + `heads×yield_food`、`flows.livestock`；`raise`：家畜+heads、`sources.births + heads×yield_food`，**不增加聚落食物**，返回的 `yield` 只是新增家畜的食物当量（`food_stock` 不变）。成功记 cause `work_<type>` 与 `stats` 计数。
+- `ecology_work(settlement_id, work_type, region_idx=-1, effort=1.0)`：`effort` 是**目标头/尾数，不是秒数**；`heads = min(floor(effort), floor(available))`（raise 用家畜上限余量）。成功 → `{ok:true, reason:"", work_type, region_id, heads, yield, food_stock}`，`yield = heads×yield_food`（食物当量）。失败 → `{ok:false, reason, work_type, ...}` 且**不产生任何状态变化**（含不创建 food 账户；先校验/先算 heads，再写状态）。`hunt`：野生羊−heads、聚落食物 + `heads×yield_food`（当前 5）、`flows.hunting`；`fish`：鱼−heads、食物 + `heads×yield_food`（当前 1）、`flows.fishing`；`slaughter`：家畜−heads、食物 + `heads×yield_food`、`flows.livestock`；`raise`：家畜+heads、`sources.births + heads×yield_food`，**不增加聚落食物**，返回的 `yield` 只是新增家畜的食物当量（`food_stock` 不变）。成功记 cause `work_<type>` 与 `stats` 计数；**成功路径才确保该聚落 food 账户存在（raise 建 0.0；hunt/fish/slaughter 建并入账）**。
 - **区域解析**：`region_idx>=0` 须为合法索引且该区存在该聚落成员，否则失败。`region_idx<0` 且 `settlement.region_id>=0` → 仅当该区有该聚落成员时固定用该区（不保证有资源，调用方应先看 options）；`settlement.region_id==-1`（多区聚落）→ 在“该工作可用量≥1 且有成员的区域”中选**成员最多**者，否则回退到成员最多区域；无成员则失败。绑定单区但该区无成员的聚落 `work_options=[]` 且 `work` 失败；绑定单区的聚落可能因该区无鱼/羊而让 `work` 失败，属预期。
-- 食物：`ecology_food_stock(sid=-1)` → 该聚落动物食物库存（float；`-1` 用默认聚落；会给不存在的账户惰性建 0.0 项，无数量影响）；`ecology_food_available(sid=-1)` → `{settlement_id, food_stock, berries_on_tiles, note}`（`berries_on_tiles` 为全图 `total_berries`，仅提示；浆果仍由 Pop 从地块直食）。`ecology_consume_food(sid=-1, amount=1.0)` → `{ok, consumed, remaining, reason?}`：`consumed=min(stock, amount)`，`amount` 必须>0；库存不足时尽量消耗并 `ok:true`（stock=0 时 `ok:false`）；记 `sinks.consumption` 与 cause `food_consumed`。聚落初始食物 `initial_per_settlement=8.0`（仅 attach 时已存在的聚落；**之后新建的聚落账户初始为 0，需先通过工作获得食物**）。每 tick 按 `spoilage_per_day×season.spoilage_mult×dt_days` 腐败，记 `sinks.spoilage`。
+- 食物账户生命周期（E-R2-1 修复后）：**只读 API 不写状态**；账户不存在时 `ecology_food_stock(sid=-1)` 返回 `0.0`、`ecology_food_available(sid=-1)` 返回 `food_stock=0.0`，且**不会创建 `food.by_settlement[sid]` 键**。`ecology_food_stock(sid=-1)` → 该聚落动物食物库存（float；`-1` 用默认聚落）；`ecology_food_available(sid=-1)` → `{settlement_id, food_stock, berries_on_tiles, note}`（`berries_on_tiles` 为全图 `total_berries`，仅提示；浆果仍由 Pop 从地块直食）。`ecology_consume_food(sid=-1, amount=1.0)` → `{ok, consumed, remaining, reason?}`：`consumed=min(stock, amount)`，`amount` 必须>0；库存不足时尽量消耗并 `ok:true`（stock=0 时 `ok:false`）；失败（负/零 amount、无库存）**不创建/不修改账户**；成功才扣减并记 `sinks.consumption` 与 cause `food_consumed`。
+- 账户创建规则：`attach` 时已存在的聚落账户初始 `initial_per_settlement=8.0`；**经 `Sim.create_settlement` 成功新建的聚落由 Eco wrapper 显式建 `0.0` 账户**（不改账本/食物总量）；绕过 wrapper 直接 `FactionModule.create_settlement` 或旧 v4 档中缺失账户的聚落，只读返回 0 且保持缺键，直到**第一次成功写入**（成功 `ecology_work`（含 raise 建 0.0）或新建路径）才创建。每 tick 按 `spoilage_per_day×season.spoilage_mult×dt_days` 对已有库存腐败，记 `sinks.spoilage`（不创建新账户）。
 - 取暖（可选，Pop/D3 用）：`ecology_heating_demand(region_idx=-1, settlement_id=-1)` 返回**每游戏日**需求 = 人数×`heating_wood_per_person_per_day(0.020)`×`season.heating`（人数按区域或聚落实际成员统计）；`ecology_consume_heating(sid=-1)` 从聚落木库存扣 `ceil(demand)` 整数木材，记 `food.pending_heating` 与 `stats.heating_wood_total`，下一次 reconcile 把对应木材减少拆成 `sinks.heating`（不足则余下记 consumption）。**Eco 不节流调用频率**：同一游戏日重复调用会重复扣木材，建议 Pop 每游戏日至多调用一次（待确认）；不调用则全部木材减少归 consumption。
-- 边界：fish 稀少/区域耗尽/无动物时 options 为空或 `feasible=false`，`work` 失败且不改库存；`effort` 很大时受现存量/上限约束，结果非负（测试覆盖）。
+- 边界：fish 稀少/区域耗尽/无动物时 options 为空或 `feasible=false`，`work` 失败且不改库存/不建账户；`effort` 很大时受现存量/上限约束，结果非负（测试覆盖）。
 
 ### 6.4 D3/Pop 集成建议（待 Pop 确认）
 
@@ -241,8 +242,8 @@
 | `ecology_carrying_capacity(region_idx=-1)` | float；`-1` 为 6 区总和；未启用→0.0 |
 | `ecology_pressure(region_idx=-1)` | float；`-1` 为总人口/总承载；未启用→0.0 |
 | `ecology_map_data(kind)` | 行主序数组，长度 `cols×rows`；`kind ∈ moisture/soil/fertility/degradation/vegetation/carrying/stage/fish/sheep`；非法 kind 或未启用→`[]` |
-| `ecology_food_stock(settlement_id=-1)` | float；未启用→0.0 |
-| `ecology_food_available(settlement_id=-1)` | §6.3；未启用→`{}` |
+| `ecology_food_stock(settlement_id=-1)` | float；**只读**，账户不存在返回 0.0 且不创建键；未启用→0.0 |
+| `ecology_food_available(settlement_id=-1)` | §6.3；**只读**，不创建账户；未启用→`{}` |
 | `ecology_heating_demand(region_idx=-1, settlement_id=-1)` | 每日需求 float；未启用→0.0 |
 | `ecology_work_options(settlement_id=-1)` | §6.3；未启用/聚落不存在→`[]` |
 
@@ -315,6 +316,7 @@
 | O10 | 已知差异/清理 | `animals` 流预留未用（当前物种为确定性公式）；`configure_big_world` 注释已说明生态启用时 `ecology_hz` 夹到 ≥0.05Hz（0 不是 30Hz 连续） | Eco/Lead |
 | O13 | 建筑清地归因（HIGH） | `Population._complete_site` 清 3×3 立木/浆果，当前被 Eco 对账记为 `harvest` 流量 + `consumption` 汇，抬高采集压力/过采归因；Eco 已提供 `ecology_note_building_clearing` 与占用格阶段同步，但 Pop 尚未调用。需 Pop/Integration 在清地时统计并调用（或由 Lead 决定接受当前归因） | Pop/Integration/Lead |
 | O14 | 携带物随死亡（MEDIUM） | `Population._kill_person` 未清点人物 `held_wood/held_stone/held_iron`；死亡后总池减少被 Eco 对账记为 `consumption`（守恒成立、归因不精确；stone/iron 无消费路径时也记 consumption）。需 Pop 在死亡时退回聚落/记账，或接受为损耗 | Pop/Integration |
+| O15 | E-R2-1 修复复审 | 只读/失败路径不再写 food 账户；`Sim.create_settlement` 成功新建时显式建 0.0 账户；无账户只读返回 0 且保持缺键；`work` 仅成功后建/改账户，`consume_food` 失败不建键；新增 `test_ecology` 新聚落/无账户/失败/成功/raise 测试 | Lead/审核 |
 | O11 | 证据 | 测试/基准/长跑数值与命令、R2/R3 证据全部放 docs/18；本文不写性能/通过数，不宣称验收/tag | Eco |
 | O12 | 本文件冻结 | 评审后由 Lead/Integration 将本文件定为 P1 Eco 补充契约（或并入其接口契约）；在那之前 Pop/Observer 可按此实现，接口变更回到本文件评审 | Lead/Integration |
 

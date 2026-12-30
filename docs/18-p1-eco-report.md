@@ -1,7 +1,7 @@
 # P1-Eco 工作报告（B2 / C1–C4）v1.0
 
 > 日期：2026-12-30 ｜ 分支：`p1/eco`（自 `p0/data` `622cf92` 建；基线含 `p0-data` tag `b90f846`）
-> 状态：**Eco 实现与自测完成；R2-Eco 审核：暂缓（HOLD）**——open Major E-R2-1（新聚落 food 账户在只读/失败路径被惰性创建，改变 v4 签名）与跨工作流 E-R2-2（建筑清地归因）；详见 [docs/19](19-p1-eco-review.md)。`p1` tag 未创建。
+> 状态：**Eco 实现与自测完成；R2-Eco 审核：暂缓（HOLD）**——E-R2-1 已修复并补测试（提交 `789f2b5`，`test_ecology` 154/0），**待审核复审**；跨工作流 Major E-R2-2（建筑清地归因）仍 open，待 Pop/Integration；详见 [docs/19](19-p1-eco-review.md)。`p1` tag 未创建。
 > 接口/数据/存档补充提案：[docs/17-p1-eco-interface-addendum.md](17-p1-eco-interface-addendum.md)（待 Lead/Integration 评审冻结）
 > 任务：B2、C1、C2、C3、C4（P1-Eco 工作流）；依据：[docs/13](13-p1-eco-brief.md)、[docs/11](11-p1-brief.md)、[docs/00](00-design-outline.md)、[docs/03](03-p0-core-interface-contract.md) §13–§14。
 
@@ -9,7 +9,7 @@
 
 - 在大世界（6 区 / 144×60）上实现并接入 **P1-Eco**：季节/气候/水文（B2）、资源账户与守恒（C1）、土壤/水/肥力/承载力（C2）、演替/扰动/恢复（C3）、最小鱼/羊/牲畜与捕猎/捕捞/养殖/屠宰/食物（C4）。
 - **显式 opt-in**：`configure_big_world({"ecology": true, ...})` 或 `sim.enable_ecology()`；默认 legacy 48×30 与默认大世界（12 系统、v2 存档）保持 P0 行为，避免回归旧断言。
-- 新文件：`scripts/sim/ecology.gd`（约 2,850 行）、`data/ecology.json`、`tests/test_ecology.gd`（143 项）、`tests/bench_ecology.gd`、`tests/longrun_ecology.gd`、`docs/17`、`docs/18`。
+- 新文件：`scripts/sim/ecology.gd`（约 2,850 行）、`data/ecology.json`、`tests/test_ecology.gd`（154 项）、`tests/bench_ecology.gd`、`tests/longrun_ecology.gd`、`docs/17`、`docs/18`。
 - 共享最小 hook：`scripts/sim.gd`、`save.gd`、`time.gd`、`content_registry.gd`；未改 UI/`main.gd`、F1/E1 语义、`population/economy/world/worldgen`、旧测试与素材。
 - **边界说明**：本分支没有 P1-Integration/Pop/Observer 会话或已冻结 P1 接口契约；Eco 侧 C4 工作/食物接口与 Observer 只读 API 已交付并经 API 测试，Pop D1/D3 与 Observer H2/H3 的实际调用接线待集成；docs/17 为单方补充提案，需 Lead/Integration 评审。
 
@@ -49,6 +49,7 @@
 - **账本/库存**：`ecology_accounts()`、`ecology_resource_account(id)`、`ecology_ledger_check()`、`ecology_stock_summary()`、`ecology_species_summary()`。
 - **解释/统计**：`ecology_causes(limit)`、`ecology_stats()`、`ecology_carrying_capacity(idx=-1)`、`ecology_pressure(idx=-1)`。
 - **C4/食物**：`ecology_food_stock(sid)`、`ecology_food_available(sid)`、`ecology_work_options(sid)`、`ecology_work(sid, type, region=-1, effort=1.0)`、`ecology_consume_food(sid, amount)`。
+- **食物账户原子性（E-R2-1 修复）**：`ecology_food_stock`/`ecology_food_available`/`ecology_stock_summary`/`ecology_work_options` 严格只读，账户不存在时返回 0/空且不创建 `food.by_settlement[sid]`；`ecology_work` 先完成全部校验/heads 计算，仅成功后才建/改账户（`raise` 成功建 0.0；hunt/fish/slaughter 建并入账）；`ecology_consume_food` 失败/零库存不建键；`Sim.create_settlement` 成功新建聚落时显式建 0.0 账户（不改账本/食物总量）。直接走 `FactionModule.create_settlement` 或旧 v4 缺账户的聚落保持缺键直到第一次成功写入。
 - **B2/C3 动作**：`ecology_heating_demand(region=-1, settlement=-1)`、`ecology_consume_heating(sid)`、`ecology_disturb(kind, region=0, severity=0.5, settlement=-1)`、`ecology_restore(region=0, effort=1.0)`。
 - 规则：**Eco 不驱动个体**；`work` 不接收 person_id，也不做预留；Pop/D3 负责谁在何时何地工作/进食/取暖；`work_options` 是快照，`work` 重新校验且失败无副作用。`raise` 不增加聚落食物，只增家畜（`births` 源）；`hunt/fish/slaughter` 才把食物转入聚落账户。
 - 未启用时只读 API 安全返回空/0（`ecology_accounts` 返回 `enabled=false/check_ok=true`）；动作 API 返回 `ok=false`。Observer 只读；Pop/D3 调用动作门面。
@@ -106,8 +107,8 @@ $g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'; $p='D:\creative\micro-g
 
 ### 6.3 Eco 自测 `tests/test_ecology.gd`
 
-- 结果：`ECO_SELFTEST passed=143 failed=0`；耗时约 70–155s（headless；seed 20261229；随并行负载波动；最终复跑 154.1s）。
-- 覆盖：内容加载/校验负例；日历/季节与 legacy 72s 日；Eco 开关、系统替换、legacy/默认大世界隔离、reset/切模式；初始状态与只读/map_data；期初账本；神之手放浆果/改矿、第二聚落初始库存、外部单列；2 天后采集/消费/再生存量/账本；鱼/羊 work（含大 effort 边界）、`raise` 上限、`consume_food`、直接库存变化兜底；取暖冬/夏；季节对比（浆果再生、鱼羊出生、温度/降水）；火/旱/涝/砍伐损失与恢复、休耕/造林、森林退化次生演替；同种子确定性、v4 内存/文件 round-trip 与读档续跑、坏档拒绝且不污染、v1/v2/v3 旧档读入关闭生态；未启用/非法参数边界。
+- 结果：**`ECO_SELFTEST passed=154 failed=0`**；耗时约 68s（headless；seed 20261229；随并行负载波动）。较 R2-Eco 时新增 11 项 E-R2-1 食物账户原子性测试（`[food account atomicity E-R2-1]`），全套复跑通过。
+- 覆盖：原 143 项（内容加载/校验负例；日历/季节与 legacy 72s 日；Eco 开关、系统替换、legacy/默认大世界隔离、reset/切模式；初始状态与只读/map_data；期初账本；神之手放浆果/改矿、第二聚落初始库存、外部单列；2 天后采集/消费/再生存量/账本；鱼/羊 work、`raise` 上限、`consume_food`、直接库存变化兜底；取暖冬/夏；季节对比；火/旱/涝/砍伐/休耕/造林/森林退化；同种子确定性、v4 内存/文件 round-trip 与续跑、坏档拒绝且不污染、v1/v2/v3 旧档读入关闭生态；未启用/非法参数边界）＋ E-R2-1 新增：新建聚落显式 0.0 账户、已有 0 账户只读不改签名、无账户只读返回 0 且保持缺键、失败 work（0 头）不建键/不改签名、失败 consume（无库存）不建键/不改签名、成功 work 建账户并入账、成功账户上失败 consume 不改状态、成功 consume 扣减、成功 `raise` 建 0.0 账户且不增加食物、账本守恒。
 - 注：自测使用过内部夹具（如直接设置某格退化/演替进度验证森林退化分支，设置 `day` 做季节对比/取暖），属于单元测试夹具，不替代真实长跑；森林退化的自然时间尺度由长跑与后续平衡验证。
 
 ### 6.4 500 人/6 区性能基准 `tests/bench_ecology.gd`
@@ -146,8 +147,8 @@ $g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'; $p='D:\creative\micro-g
 - 分支 `p1/eco`，基线 `p0/data` `622cf92`；未合并 `main`/P0 tag；未创建 tag；未改 `docs/00`–`docs/16`、`main.gd`、场景/素材、F1/E1/Pop/Economy/World/WorldGen。
 - 新增：`data/ecology.json`、`scripts/sim/ecology.gd`、`tests/test_ecology.gd`、`tests/bench_ecology.gd`、`tests/longrun_ecology.gd`、`docs/17`、`docs/18`。
 - 修改：`scripts/sim.gd`（+约 180 行）、`scripts/sim/save.gd`（+约 46 行）、`scripts/sim/time.gd`（+44 行）、`scripts/sim/content_registry.gd`（+374 行）；均为生态所需最小新增，共享 hook 待 Integration 评审。
-- 临时探针已清理；`git diff --check` 通过（提交前复核）；`git status` 仅上述交付文件。
-- 提交记录：实现/测试/数据提交 `1014765`（`[Eco] P1-Eco: ecology accounts, climate/hydrology, succession, fauna, v4 saves and tests`，父提交 `622cf92`）；docs/17–18 报告/契约随文档提交入库。
+- 临时探针已清理；4 个新脚本的 `.uid`（`scripts/sim/ecology.gd.uid`、`tests/bench_ecology.gd.uid`、`tests/longrun_ecology.gd.uid`、`tests/test_ecology.gd.uid`）随 E-R2-1 修复合入跟踪（E-R2-3）；`git diff --check` 通过；工作树提交后干净。
+- 提交记录：实现/测试/数据提交 `1014765`（`[Eco] P1-Eco: ecology accounts, climate/hydrology, succession, fauna, v4 saves and tests`，父提交 `622cf92`）；R2-Eco 审核记录 `91600f9`；**E-R2-1 修复提交 `789f2b5`**（`[Eco] E-R2-1: make food-account access read-safe and failure-atomic; add tests and uids`，含 4 个 `.uid`）；docs/17–18 报告/契约随文档提交入库。
 
 ## 9. 接口补充请求 / 交接
 
@@ -179,7 +180,7 @@ $g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'; $p='D:\creative\micro-g
 
 ## 11. 自检结论 / 待审核项
 
-- Eco 自检：P0 **760/0**；`test_ecology` **143/0**；`bench_ecology` mean **2.37ms** PASS、500 人存活、账本守恒；2 年长跑见 §6.5；`git diff --check` 通过（提交前复核）。
+- Eco 自检：P0 **760/0**；`test_ecology` **154/0**（E-R2-1 修复后）；`bench_ecology` mean **2.37ms** PASS、500 人存活、账本守恒；2 年长跑见 §6.5；`git diff --check` 通过（提交前复核）。
 - **未做/待审核**：独立审核（R2/R3）、与 Pop/Observer/Integration 合并、P1 `p1` tag、设计纲要 §10 全项证据；本报告只交 Eco 实现与自测证据，不替代审核结论。
 - 建议审核重点：账本边界/分类（尤其外部与直接池变化）、v4 版本/旧档/I3 策略、共享 hook 范围、河流解释、C4/Pop 契约、500 人长跑生态/人口结果、1Hz 性能尖峰。
 
@@ -189,3 +190,4 @@ $g='D:\liu\godot\Godot_v4.7.2-stable_win64_console.exe'; $p='D:\creative\micro-g
 - **阻塞（Major）E-R2-1**：生态启用后新建、尚无 food 账户的聚落，只读 `ecology_food_stock`/`ecology_food_available` 及失败 `ecology_work`/`ecology_consume_food` 会写入 `food.by_settlement[sid]=0.0`，改变 v4 签名；违反 docs/17 §6.3/§7.1 与 docs/18 §4.2 的“只读/失败无副作用”承诺。需移除只读/失败路径的 `_ensure_food_account`、仅在成功写入时建账户（或由 `create_settlement` wrapper 显式建账户），补新聚落测试后复审。
 - **跨工作流 Major E-R2-2**：`Population._complete_site` 清地未接线 `ecology_note_building_clearing`，清地损失被记为 harvest+consumption（抬高过采压力/退化归因）；由 Pop/Integration 修复后再合并/复审。O13/O14、5Hz 2 年长跑、C4-Pop 联动、I3 迁移列为 R2 综合/R3 条件。
 - **接口 docs/17**：方向原则通过，**暂不冻结**；待 E-R2-1 修复复审后冻结并入契约。未创建标签、未合并分支。
+- **E-R2-1 修复记录（2026-12-30，待复审）**：提交 `789f2b5`。移除 `food_stock`/`work` 入口/`consume_food` 的 `_ensure_food_account` 调用；`work` 在全部校验/heads 计算后仅成功路径调用 `ensure_settlement_account`；`consume_food` 失败路径不建键；`Sim.create_settlement` 成功新建时显式建 0.0 账户；无账户只读返回 0 且不改 `by_settlement`。新增 11 项测试覆盖新建/无账户/只读/失败 work/失败 consume/成功 work/成功 consume/成功 raise 与签名、账本不变量；`test_ecology` **154/0**（68s）。修复后复跑：P0 **760/0**（`r2fix_test_*.log`）、`bench_ecology` mean **2.3638ms**/p95 7.3550ms/max 95.334ms/PASS、500 人存活、账本 ok（`bench_eco_r2fix.log`）；完整 2 年长跑未重跑（修复未涉及长跑/账本写入路径，审核最小复审范围未要求）。`E-R2-2`（建筑清地归因）、`E-R2-4`（5Hz 2 年/Pop 联动）、`E-R2-5`（I3/版本策略）仍待 Pop/Integration/Lead；docs/19 由审核会话更新复审结论，本报告不自行改状态为通过。
