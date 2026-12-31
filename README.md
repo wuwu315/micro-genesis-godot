@@ -1,6 +1,6 @@
 # 微缩神明 · Pixel Genesis（Godot 4.7.2 复刻版）
 
-> **当前发布（2026-12-31）：P1 阶段已通过 R3 最终验收并推进 `main`。** 最终验收代码基线 `4100092`，`p1` tag = `adc620a`，证据见 [docs/29](docs/29-p1-r2-final-review.md)/[docs/30](docs/30-p1-r3-final-review.md)。启动默认仍为 legacy 48×30；点击顶栏「大世界」（或 `F2` / `-- --big`）进入 6 区/144×60/500 人/三族的 Eco+Pop 大世界，`H` 打开观察台、`F9` 打开调试。P1 已放行，P2 尚未启动。
+> **当前发布（2026-12-31）：P1 阶段已通过 R3 最终验收并推进 `main`。** 最终验收代码基线 `4100092`，`p1` tag = `adc620a`，证据见 [docs/29](docs/29-p1-r2-final-review.md)/[docs/30](docs/30-p1-r3-final-review.md)。启动默认仍为 legacy 48×30；点击顶栏「大世界」（或 `F2` / `-- --big`）进入 6 区/144×60/500 人/三族的 Eco+Pop 大世界，`H` 打开观察台、`F9` 打开调试。P1 已放行；**P2 策划书/系统设计、总任务书与四份工作流 brief 已就绪（[docs/32](docs/32-p2-design.md)–[docs/37](docs/37-p2-content-balance-brief.md)），P2 尚未启动。**
 
 把网页版《微缩神明》小样品用 **Godot 4.7.2** 重新实现，并在原玩法上加入了 **木材/个人携带/仓库、四座建筑蓝图（房屋、仓库、知识塔、矿场）、山地与矿石、加权寻路、矿场与采矿、科技树与三个时代、自然迁入、知识自动产出** 等系统：地形、居民、AI、神之手、观察台、世界日志、科技树、昼夜循环和夜间灯光全部由 GDScript 与 Godot 的 Canvas 绘制完成；**不是 WebView 套壳，也不加载任何网页资源**。
 
@@ -17,10 +17,10 @@
 
 ## 设计文档（v2 规划）
 
-> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1-Eco（B2/C1–C4）通过 R2-Eco（Eco 层通过；docs/17 冻结）**；**P1-Pop（D1–D3/E2）通过 R2-Pop 必要审核（Pop 层通过；`p1/pop`，`acac4d6` + `8f74108` + `78c247f` + `132ac2f`；P0 760 + Eco 154 + Pop 129 = 1043/0；探针 28/28；2 年 5Hz 3 势力长跑 96/0、年末 496；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](docs/22-p1-pop-review.md)）**；**P1-Observer H1/H2 大世界 UI 已通过 R1 审核**（2026-12-30；入口/镜头/缩放/小地图/区域切换/基础地图模式，见 [R1 审核记录](docs/16-p1-observer-review.md) 与下文「P1-Observer H1/H2 大世界 UI」）；**`p1-lead` 已将 `p1/pop`（含 Eco）与 `p1/observer` 合入集成分支 `p1/integration`，完成契约整合（docs/25）、I3 迁移与合并回归/基准（docs/24），并通过集成交付审核（PASS，[docs/26](docs/26-p1-lead-review.md)：独立复跑 1226/0、探针 43/43、全部基准通过；按用户要求本轮未复跑 2 年长跑）**；**P1-Observer 第二轮 R2 综合通过（docs/29），并完成 P1 阶段 R3 最终验收（PASS，[docs/30](docs/30-p1-r3-final-review.md)，代码基线 `4100092`：1288/0、2 年长跑 96/0、探针 30/30、全部基准通过；四项 Minor 已由 `7c3b0ff` 关闭；`p1` tag 已创建、P2 可启动）**（交付：入口启用 Eco+Pop、H2 生态/种族/职业/家庭模式、H3 观察台/因果链/区域面板、A7 调试工具、J1 最小资产；报告 [docs/27](docs/27-p1-observer-report-v2.md)）；三族/生态/个体/职业/家庭已可在默认入口大世界中观察，P2 势力 AI/外交/战争/科技/事件/编年史仍未实现；默认仍为 legacy 48×30 v1。P1 阶段最终验收通过；已按所有者指示推进 `main`，GitHub 默认展示 P1（发布记录 [docs/31](docs/31-p1-release.md)）；P2 可启动、尚未开始。
+> 以下文档是下一阶段“**一张大地图分区域 + 500 全图个体 + 三种族 + 生态/个体/势力循环**”的设计与开发任务规划，**不代表 P1/P2 全部已实现**；当前可玩内容以本 README 与测试为准。**P0-Core、P0-World 与 P0-Data 均已通过验收**（`p0-core` / `p0-world` / `p0-data` tag）；P0-Data（F1 势力/聚落模型、E1 三族数据）经审核会话 R0 复审通过，全量 760/0，接口补充 I-D01～I-D07 已并入 [接口契约](docs/03-p0-core-interface-contract.md) §14（见 [交接报告](docs/08-p0-data-report.md)、[审核意见 §9](docs/09-p0-data-review.md) 与 [审核会话工作文档](docs/10-review-session-brief.md)）；**P1-Eco（B2/C1–C4）通过 R2-Eco（Eco 层通过；docs/17 冻结）**；**P1-Pop（D1–D3/E2）通过 R2-Pop 必要审核（Pop 层通过；`p1/pop`，`acac4d6` + `8f74108` + `78c247f` + `132ac2f`；P0 760 + Eco 154 + Pop 129 = 1043/0；探针 28/28；2 年 5Hz 3 势力长跑 96/0、年末 496；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](docs/22-p1-pop-review.md)）**；**P1-Observer H1/H2 大世界 UI 已通过 R1 审核**（2026-12-30；入口/镜头/缩放/小地图/区域切换/基础地图模式，见 [R1 审核记录](docs/16-p1-observer-review.md) 与下文「P1-Observer H1/H2 大世界 UI」）；**`p1-lead` 已将 `p1/pop`（含 Eco）与 `p1/observer` 合入集成分支 `p1/integration`，完成契约整合（docs/25）、I3 迁移与合并回归/基准（docs/24），并通过集成交付审核（PASS，[docs/26](docs/26-p1-lead-review.md)：独立复跑 1226/0、探针 43/43、全部基准通过；按用户要求本轮未复跑 2 年长跑）**；**P1-Observer 第二轮 R2 综合通过（docs/29），并完成 P1 阶段 R3 最终验收（PASS，[docs/30](docs/30-p1-r3-final-review.md)，代码基线 `4100092`：1288/0、2 年长跑 96/0、探针 30/30、全部基准通过；四项 Minor 已由 `7c3b0ff` 关闭；`p1` tag 已创建、P2 可启动）**（交付：入口启用 Eco+Pop、H2 生态/种族/职业/家庭模式、H3 观察台/因果链/区域面板、A7 调试工具、J1 最小资产；报告 [docs/27](docs/27-p1-observer-report-v2.md)）；三族/生态/个体/职业/家庭已可在默认入口大世界中观察，P2 势力 AI/外交/战争/科技/事件/编年史仍未实现；默认仍为 legacy 48×30 v1。P1 阶段最终验收通过；已按所有者指示推进 `main`，GitHub 默认展示 P1（发布记录 [docs/31](docs/31-p1-release.md)）；**P2 策划/任务书/工作流 brief 已就绪，P2 尚未开始**。
 
 - [大世界设计纲要 v0.2](docs/00-design-outline.md)：已确认方向、四层循环、三条种族差异、外交好感度模型、全图个体模拟边界、技术架构、P1（生态+个体循环）验收标准、决策记录与仍待确认问题。
-- [开发任务框架与当前任务清单 v0.2](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、出口标准、执行顺序、风险与 DoR/DoD。
+- [开发任务框架与当前任务清单 v0.3](docs/01-task-framework.md)：45 项开发任务（P0 13 / P1 15 / P2 17；含处理的问题、重要度、急迫度、依赖、阶段）、P2 工作流分组、出口标准、执行顺序、风险与 DoR/DoD。
 - [P0-Core 任务文档](docs/02-p0-core-brief.md)：第一个实现会话的工作须知、必要文件、工作范围/目标、验收清单与检查点（A0–A4 + I1）。
 - [P0-Core 接口契约](docs/03-p0-core-interface-contract.md)：模块/门面/数据/时钟/存档/扩展点契约；已通过 Lead 评审，P0-World 补充已并入 §13（I-01～I-10），P0-Data 补充已并入 §14（I-D01～I-D07）。
 - [P0-Core 交接报告](docs/04-p0-core-report.md)：基线、检查点、决策、测试耗时、性能对比、风险与下游接入说明。
@@ -29,7 +29,7 @@
 - [P0-Data 任务文档](docs/07-p0-data-brief.md)：第三个实现会话（F1 势力/聚落状态模型、E1 三族数据定义）：工作须知、必要文件、范围/目标、验收与检查点。
 - [P0-Data 交接报告 v1.2（已通过验收）](docs/08-p0-data-report.md)：势力/聚落/种族数据、全局状态兼容、存档 v3、F1-R1/F1-R2 修复、接口补充 I-D01～I-D07 与 P1/P2 交接。
 - [P0-Data Lead 审核意见 v1.2（含 R0 验收）](docs/09-p0-data-review.md)：§9 为 R0 复审/最终验收记录——通过（F1-R2 原子性、760/0、独立探针 29/29、基准 PASS）；I-D01～I-D07 已并入 `docs/03` §14。
-- [审核会话工作文档](docs/10-review-session-brief.md)：独立审核/验收会话：权限、工作须知、必要文件、严重度/判定、**R0/R1/R2-Eco/R2-Pop 已完成**（记录见 `docs/09` §9、`docs/16`、`docs/19` §7、`docs/22`）、后续审核队列（R2 综合、R3）、记录模板与开工清单。
+- [审核会话工作文档](docs/10-review-session-brief.md)：独立审核/验收会话：权限、工作须知、必要文件、严重度/判定；**R0、R1、R2-Eco、R2-Pop、集成交付、R2 综合、R3 均已完成**（记录见 `docs/09` §9、`docs/16`、`docs/19` §7、`docs/22`、`docs/26`、`docs/29`、`docs/30`）；**P2 审核队列 R4–R6 待 P2-M0 更新**；记录模板与开工清单。
 - [P1 总任务文档](docs/11-p1-brief.md)：生态+个体循环垂直切片：15 项任务、Observer/Eco/Pop 三条工作流、接口契约、里程碑、验收/性能/风险/交接。
 - [P1-Observer 工作文档](docs/12-p1-observer-brief.md)：H1/H2/H3/A7/J1——大世界可读性（镜头/缩放/小地图/区域切换）、地图模式、观察台/因果链、调试工具、最小资产。
 - [P1-Eco 工作文档](docs/13-p1-eco-brief.md)：B2/C1–C4——资源账户、土壤/水/肥力/承载、季节/气候/水文、演替/扰动、最小动物/鱼/牲畜。
@@ -51,6 +51,12 @@
 - [P1 R2 综合收尾审核记录](docs/29-p1-r2-final-review.md)：通过（PASS，最终基线 4100092，含 2 年长跑）——长跑 96/0、全量 1288/0、独立探针 30/30、全部基准通过；四个 Minor 关闭；R3 未开始、`p1` tag 未创建。
 - [P1 阶段 R3 最终验收记录](docs/30-p1-r3-final-review.md)：通过（PASS，代码基线 4100092）——15 项任务/10 项验收标准通过；复用 R2 的 1288/0、长跑 96/0 与全部基准；R3 短冒烟通过；已知限制全部处置；**`p1` tag 已创建、P2 可启动**；发布推进见 [docs/31](docs/31-p1-release.md)。
 - [P1 发布记录（推进 main / GitHub 默认展示）](docs/31-p1-release.md)：P1 最终验收版本 fast-forward 推进 `main`；`p1` tag 保持 `adc620a`；GitHub 默认分支 `main` 展示 P1；项目代码树与 R3 通过基线一致。
+- [P2 策划书 / 系统设计](docs/32-p2-design.md)：P2 目标/不可违反决策、势力 AI/生命周期、外交/战争/吞并、贸易/市场、内部政治、三族科技树/文化/势力科技/时代/扩散、事件/编年史、D4/D5、H4/H5、UI/存档/性能/验收/待定项；**草案，待 P2-M0 冻结；P2 尚未开始**。
+- [P2 总任务书](docs/33-p2-brief.md)：17 项/4 条工作流 + P2-Integration/Review；分支/接口契约（`docs/38`）、P2-M0–M4 里程碑、R4–R6 审核、验收/性能门槛、风险与开工清单；报告建议 `docs/39`–`docs/42`。
+- [P2-Faction 工作文档](docs/34-p2-faction-brief.md)：F2–F5——势力 AI/生命周期、外交/好感/战争/吞并、贸易/物流/市场、内部政治/分裂与原因面板。
+- [P2-Tech/Culture 工作文档](docs/35-p2-tech-culture-brief.md)：E3/E4/G1/G2——三族科技树/偏好、文化/身份、势力级科技/扩散、势力时代/危机。
+- [P2-History/Society 工作文档](docs/36-p2-history-society-brief.md)：G3/D4/D5/H4/H5——事件/编年史、社会关系/士气、疾病/事故/暴力、神之手记录/可选代价、引导/教程。
+- [P2-Content/Balance 工作文档](docs/37-p2-content-balance-brief.md)：J2/J3/K1/K2——文本/命名/本地化、音效/音乐、数值/长期平衡、玩法验证/试玩。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)
