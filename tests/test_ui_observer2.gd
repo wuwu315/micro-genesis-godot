@@ -262,6 +262,12 @@ func _run() -> void:
 	var exp_text := ""
 	if bool(last.get("ok", false)):
 		exp_text = FileAccess.get_file_as_string(String(last.get("path", "")))
+	var exp_file_bytes: int = -1
+	if bool(last.get("ok", false)):
+		exp_file_bytes = FileAccess.get_file_as_bytes(String(last.get("path", ""))).size()
+	check("A7 导出字节数 = 文件 UTF-8 实际字节数（不是 String.length() 字符数）",
+		bool(last.get("ok", false)) and exp_file_bytes == int(last.get("bytes", -1)) and exp_file_bytes == exp_text.to_utf8_buffer().size()
+		and exp_file_bytes >= exp_text.length(), "reported=%s file=%d chars=%d" % [str(last.get("bytes", -1)), exp_file_bytes, exp_text.length()])
 	check("导出快照含 ecology/population 且不含 UI 状态", exp_text.find("\"ecology\"") != -1 and exp_text.find("\"population\"") != -1
 		and exp_text.find("cam_pos") == -1 and exp_text.find("h3_tab") == -1 and exp_text.find("a7_open") == -1)
 	var files_after := _list_export_files()

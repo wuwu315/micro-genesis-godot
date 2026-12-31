@@ -966,5 +966,6 @@ func export_state(sim) -> Dictionary:
 	f.store_string(text)
 	f.close()
 	var abs_path: String = ProjectSettings.globalize_path(path)
-	last_export = {"ok": true, "path": abs_path, "bytes": text.length(), "version": int(doc.get("version", 0)), "mode": String(doc.get("mode", "legacy"))}
+	# 文件按 UTF-8 写入：字节数必须用 UTF-8 编码长度，不能用 String.length()（字符数）。
+	last_export = {"ok": true, "path": abs_path, "bytes": text.to_utf8_buffer().size(), "version": int(doc.get("version", 0)), "mode": String(doc.get("mode", "legacy"))}
 	return last_export

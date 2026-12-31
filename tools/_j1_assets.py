@@ -317,6 +317,12 @@ def main():
         meta = os.path.join(d, name + "_sheet.json")
         run([ASEPRITE, "-b", frame, "--save-as", ase])
         run([ASEPRITE, "-b", ase, "--sheet", sheet, "--data", meta, "--format", "json-array", "--sheet-type", "horizontal"])
+        # Aseprite 在 Windows 上导出的 JSON 使用 CRLF；统一为 LF，保证 git diff --check 干净。
+        with open(meta, "rb") as mf:
+            raw = mf.read()
+        if b"\r\n" in raw:
+            with open(meta, "wb") as mf:
+                mf.write(raw.replace(b"\r\n", b"\n"))
         chk = Image.open(sheet)
         assert chk.size == im.size, "%s sheet size %s != %s" % (name, chk.size, im.size)
         assert chk.mode == "RGBA", "%s mode %s" % (name, chk.mode)
