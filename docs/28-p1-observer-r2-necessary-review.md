@@ -3,6 +3,7 @@
 > 日期：2026-12-31 ｜ 审核对象：`p1/observer` **HEAD `399d8ad`**（代码提交 **`aedb40b`**；从 `p1/integration` 审核提交 `80e0b2a` 继续） ｜ 报告：[docs/27](27-p1-observer-report-v2.md)
 > **结论：通过（PASS）——P1-Observer 第二轮的功能、回归、性能与只读（观察/导出）必要审核通过；附四项 Minor（不阻塞功能验收）。**
 > **边界：本记录是按用户选择的“方案 2 必要审核”执行。没有运行 2 年长跑；因此完整 R2 综合（docs/25 §10.4 的必选长跑项）尚未关闭，R3 最终验收未开始；`p1` tag 未创建、未合并 `main`。**
+> **后续（2026-12-31）：四项 Minor 已在 `7c3b0ff`/`4100092` 关闭；最终基线长跑与 R2 综合收尾通过见 [docs/29](29-p1-r2-final-review.md)。本记录保留 `399d8ad` 时点。**
 > 审核人：Lead（由独立审核会话执行） ｜ 依据：[docs/12](12-p1-observer-brief.md)、[docs/24 §12](24-p1-lead-report.md)、[docs/25 §10.4](25-p1-interface-contract.md)、[docs/10](10-review-session-brief.md)
 
 ## 1. 结论与可推进范围

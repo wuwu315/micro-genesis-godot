@@ -2,7 +2,7 @@
 
 > 日期：2026-12-31 ｜ 分支：`p1/observer`（从 `p1/integration` 收尾提交 `80e0b2a` 快进，未 rebase、未丢弃合并历史；含 `77ce3a9` 合并与 `d99a691` I3）
 > 代码提交：`aedb40b`（`[H2/H3/A7/J1] enable Eco+Pop big-world entry; deep map modes; H3 observer panels; A7 debug tools; J1 minimal assets`）；修复提交 `7c3b0ff`（`[fix] R2-OBS-1/2/3: J1 JSON LF normalization; A7 export UTF-8 bytes; commit generated .uid`）；文档提交：本文件 + README/docs 索引更新
-> 状态：**实现/自测完成；P1-Observer 第二轮必要审核通过（PASS，2026-12-31，[docs/28](28-p1-observer-r2-necessary-review.md)：功能/回归/性能/只读观察与导出通过；长跑待补，完整 R2 综合未关闭，R3 未开始）**；四项 Minor 见 docs/28 §7（本报告不自行宣布最终验收、不建 `p1` tag、不合并 `main`）。
+> 状态：**实现/自测完成；P1-Observer 第二轮必要审核通过（PASS，docs/28）；最终基线 `4100092` 的 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)：四项 Minor 已关闭、全量 1288/0、探针 30/30、全部基准通过、2 年长跑 96/0）；R3 最终验收尚未开始，`p1` tag 未创建、`main` 未合并**（本报告不自行宣布最终验收、不建 `p1` tag、不合并 `main`）。
 > 依据：[docs/12](12-p1-observer-brief.md)、[docs/24 §12](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)（§2.7/§3.9/§5/§7）、[docs/17](17-p1-eco-interface-addendum.md)、[docs/20](20-p1-pop-interface-addendum.md)、[docs/21](21-p1-pop-report.md)、[docs/22](22-p1-pop-review.md)
 
 ## 1. 范围与结论
@@ -246,3 +246,9 @@ python D:\creative\micro-genesis-godot\tools\_j1_assets.py
 | **R2-OBS-4**（A7 只读措辞） | 本报告 §1/§6/§10 改为：“H2/H3 观察读取只读；A7 的系统状态/曲线/事件/状态导出只读；A7 的时间控制（暂停/倍速/单步）按设计推进或暂停 sim（`_debug_step` 调既有 `sim.step_once`，运行中由主循环 `sim.simulate`）；均不调用 Eco/Pop 数据动作门面、不写游戏存档。”README 的 A7 说明同步 | 文本核对（§1/§6/§10/README）；H2/H3 观察与 A7 导出/采样在暂停时 `to_save_dict()` 签名不变的断言保持通过 |
 
 修复后回归：`test_ui_observer2` **58/0**；其余套件未受代码改动影响（仅 `observer_panels.gd` 的导出字节数一行 + 测试断言 + J1 JSON LF + `.uid`；文档/索引更新）。修复后的总测试数 **1288/0**（206+131+97+137+63+154+129+132+126+55+58）。**不创建 `p1` tag、不合并 `main`；完整 R2 的 2 年长跑与 R3 仍需按 docs/28 §8 执行。**
+
+## 16. R2 综合收尾（2026-12-31）
+
+- 最终基线 **`4100092`**：四项 Minor 全部关闭；`git diff --check 80e0b2a..4100092` 通过；工作树干净（3 个 `.uid` 已随 `7c3b0ff` 提交）。
+- 审核会话在最终基线独立复跑：**1288/0**（含 `test_ui_observer2 58/0`）；`bench_world` 1.8086ms、`bench_population` 1/3 势力 mean 2.9581/2.9324ms、`bench_ecology` 2.8096ms，全部 PASS；`bench_ui` 最低 **81.2 FPS**；**2 年长跑 96/0**（D201 人口 496、min 492、max 500，三族 167/167/162，Eco 账本全程 ok，mean 3.6584ms、p95 11.308ms、max 676.799ms）。
+- **R2 综合通过（PASS）**：记录见 [docs/29](29-p1-r2-final-review.md)。**R3 最终验收未开始**；仍需按 docs/11 §3.3/docs/10 做最终验收后创建 `p1` tag、由 Lead/所有者推进 `main` 并放行 P2。`p1/integration` 分支引用仍为 `80e0b2a`（`4100092` 包含它），尚未合并该引用。

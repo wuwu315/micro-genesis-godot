@@ -143,10 +143,10 @@
 
 | 工作流 | 任务 | 分支/基线 | 执行包 |
 | --- | --- | --- | --- |
-| **P1-Observer** | H1、H2、H3、A7、J1 | `p1/observer`（从 `p0/data` 起，后续集成历史）；**H1/H2 已通过 R1（2026-12-30，tag `p1-observer-r1`；记录见 [docs/16](16-p1-observer-review.md)）**；**第二轮（入口 Eco+Pop、H2 深化、H3、A7、J1）必要审核通过（PASS，2026-12-31，[docs/28](28-p1-observer-r2-necessary-review.md)；长跑待补）**；完整 R2 综合/R3 待执行 | [Observer 工作文档](12-p1-observer-brief.md) ｜ [报告 v2](27-p1-observer-report-v2.md) |
+| **P1-Observer** | H1、H2、H3、A7、J1 | `p1/observer`（从 `p0/data` 起，后续集成历史）；**H1/H2 已通过 R1（2026-12-30，tag `p1-observer-r1`；记录见 [docs/16](16-p1-observer-review.md)）**；**第二轮（入口 Eco+Pop、H2 深化、H3、A7、J1）必要审核通过（docs/28）；最终基线 `4100092` 的 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)，含 2 年长跑 96/0、全量 1288/0、四项 Minor 关闭）**；R3 最终验收待执行 | [Observer 工作文档](12-p1-observer-brief.md) ｜ [报告 v2](27-p1-observer-report-v2.md) |
 | **P1-Eco** | B2、C1、C2、C3、C4 | `p1/eco`（从 `p0/data` HEAD）；实现 `1014765` + E-R2-1 修复 `789f2b5` + 报告 `b7e94ae`；**R2-Eco E-R2-1 复审通过，Eco 层通过；docs/17 已冻结；E-R2-2 转 R2 综合（见 [docs/19 §7](19-p1-eco-review.md)）**；已含在 `p1/pop` 并合入 `p1/integration` | [Eco 工作文档](13-p1-eco-brief.md) ｜ [报告](18-p1-eco-report.md) |
 | **P1-Pop** | D1、D2、D3、E2 | `p1/pop`（从 `p1/eco` `2fcacec` 建）；实现 `acac4d6` + `8f74108` + `78c247f` + `132ac2f` + 报告 `1c6a66b`；**R2-Pop 必要审核通过（Pop 层通过；docs/20 冻结 v1.0-frozen；E-R2-2/E-R2-6 关闭；见 [docs/22](22-p1-pop-review.md)）**；**已合入 `p1/integration`** | [Eco 工作文档](13-p1-eco-brief.md) ｜ [Pop 工作文档](14-p1-pop-brief.md) ｜ [报告](21-p1-pop-report.md) |
-| **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支 `p1/integration`（已合并 `p1/pop`+`p1/observer`）/审核会话；p1-lead 集成工作文档 [docs/23](23-p1-lead-brief.md)、报告 [docs/24](24-p1-lead-report.md)、契约 [docs/25](25-p1-interface-contract.md)；**集成交付审核通过（2026-12-30，docs/26）**；**P1-Observer 第二轮必要审核通过（2026-12-31，docs/28；长跑待补）**；完整 R2 综合/R3 待执行 | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) ｜ [P1-Lead 工作文档](23-p1-lead-brief.md) |
+| **P1-Integration/Review** | I3、接口契约、合并/基准/审核（R1–R3） | 集成分支 `p1/integration`（分支引用仍 `80e0b2a`；最终基线 `p1/observer` `4100092` 包含它及其历史）/审核会话；p1-lead 集成工作文档 [docs/23](23-p1-lead-brief.md)、报告 [docs/24](24-p1-lead-report.md)、契约 [docs/25](25-p1-interface-contract.md)；**集成交付审核通过（2026-12-30，docs/26）**；**R2 综合通过（2026-12-31，[docs/29](29-p1-r2-final-review.md)，含 2 年长跑）**；R3 最终验收待执行 | [P1 总任务](11-p1-brief.md) ｜ [审核会话文档](10-review-session-brief.md) ｜ [P1-Lead 工作文档](23-p1-lead-brief.md) |
 
 ### 5.3 后续（P2/P3：势力循环、外交、内容与打磨）— 17 项
 
