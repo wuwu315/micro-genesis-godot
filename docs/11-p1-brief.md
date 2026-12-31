@@ -1,6 +1,6 @@
 # P1 总任务文档（生态 + 个体循环垂直切片）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**P0-Data 已验收（`p0-data` tag）；P1-Eco Eco 层通过（docs/17 冻结）；P1-Pop R2-Pop 通过（docs/20 冻结）；P1-Observer H1/H2 通过 R1（docs/16）；`p1-lead` 已把 `p1/pop`（含 Eco）+`p1/observer` 合入 `p1/integration`，完成 P1 契约整合（docs/25）、I3 迁移（v1–v3→v4 显式迁移 API/读档选项 + 测试）与合并回归/基准（docs/24），**集成交付审核通过（PASS，docs/26；1226/0、探针 43/43、基准通过；本轮未复跑 2 年长跑）**；下一步交回 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1，再做 R2 综合/R3；`p1` tag 未创建**
+> 日期：2026-12-30 ｜ 状态：**P0-Data 已验收（`p0-data` tag）；P1-Eco Eco 层通过（docs/17 冻结）；P1-Pop R2-Pop 通过（docs/20 冻结）；P1-Observer H1/H2 通过 R1（docs/16）；`p1-lead` 已把 `p1/pop`（含 Eco）+`p1/observer` 合入 `p1/integration`，完成 P1 契约整合（docs/25）、I3 迁移（v1–v3→v4 显式迁移 API/读档选项 + 测试）与合并回归/基准（docs/24），**集成交付审核通过（PASS，docs/26；1226/0、探针 43/43、基准通过；本轮未复跑 2 年长跑）**；**P1-Observer 第二轮必要审核通过（PASS，docs/28；1287/0、独立探针 30/30、全部基准通过；长跑待补；完整 R2 综合未关闭，R3 未开始）**；下一步整理 4 项 Minor、补 2 年长跑、完成完整 R2 综合后再做 R3；`p1` tag 未创建**
 > 任务 ID：P1 共 **15 项**（B2、C1–C4、D1–D3、E2、H1–H3、A7、I3、J1）  
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [P0-Core 契约](03-p0-core-interface-contract.md) ｜ [P0-World 报告](06-p0-world-report.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见](09-p0-data-review.md) ｜ [审核会话工作文档](10-review-session-brief.md)
 

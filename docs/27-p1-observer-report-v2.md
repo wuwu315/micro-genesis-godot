@@ -2,7 +2,7 @@
 
 > 日期：2026-12-31 ｜ 分支：`p1/observer`（从 `p1/integration` 收尾提交 `80e0b2a` 快进，未 rebase、未丢弃合并历史；含 `77ce3a9` 合并与 `d99a691` I3）
 > 代码提交：`aedb40b`（`[H2/H3/A7/J1] enable Eco+Pop big-world entry; deep map modes; H3 observer panels; A7 debug tools; J1 minimal assets`）；文档提交：本文件 + README/docs 索引更新
-> 状态：**实现完成、自测通过，提交 R2 综合 / R3 审核**（本会话不宣布验收、不建 `p1` tag、不合并 `main`）。
+> 状态：**实现/自测完成；P1-Observer 第二轮必要审核通过（PASS，2026-12-31，[docs/28](28-p1-observer-r2-necessary-review.md)：功能/回归/性能/只读观察与导出通过；长跑待补，完整 R2 综合未关闭，R3 未开始）**；四项 Minor 见 docs/28 §7（本报告不自行宣布最终验收、不建 `p1` tag、不合并 `main`）。
 > 依据：[docs/12](12-p1-observer-brief.md)、[docs/24 §12](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)（§2.7/§3.9/§5/§7）、[docs/17](17-p1-eco-interface-addendum.md)、[docs/20](20-p1-pop-interface-addendum.md)、[docs/21](21-p1-pop-report.md)、[docs/22](22-p1-pop-review.md)
 
 ## 1. 范围与结论
@@ -226,3 +226,9 @@ python D:\creative\micro-genesis-godot\tools\_j1_assets.py
 
 - 未创建 `p1` tag；未合并 `main`；未移动/重写任何既有 tag；未改 `docs/17`/`docs/20` 冻结条款与 `docs/23`–`docs/26` 原文。
 - 本报告为 P1-Observer 第二轮实现交付与自测证据，不是 R2 综合/R3 最终验收结论；R2 综合由审核会话按 docs/10/docs/25 §10.4 执行。
+
+## 14. 审核状态（2026-12-31）
+
+- **必要审核通过（PASS，方案 2，不含 2 年长跑）**：记录见 [docs/28](28-p1-observer-r2-necessary-review.md)。审核会话独立复跑 **1287/0**（含 `test_ui_observer2 57/0`、`test_ui_big 55/0`）；独立 UI 探针 **30/30**；`bench_world`/`bench_population` 1/3 势力/`bench_ecology`/`bench_ui`（最低 99.7 FPS）全部通过；入口 Eco+Pop、H2 10 新模、H3 四页、A7、J1 与只读/不入档均经独立复核。
+- **完整 R2 综合未关闭**：docs/25 §10.4 的 2 年长跑项本轮按用户选择未运行；因此 R3 未开始、`p1` tag 未创建、`main` 未合并。
+- **四项 Minor（不阻塞功能通过，须在完整 R2/R3 前整理）**：docs/28 §7：J1 导出 JSON 的 CRLF 使 `git diff --check 80e0b2a HEAD` 未通过（报告第 180 行仅对工作树成立）；A7 导出提示字节数为字符数（实测 2,958,304 vs 实际 UTF-8 2,984,294）；3 个未提交的生成 `.uid`；第 22 行“A7 全只读”措辞不精确（单步按设计调用 `step_once`）。
