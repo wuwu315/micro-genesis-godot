@@ -1,6 +1,6 @@
 # 审核会话工作文档（Review Session Brief）v0.1
 
-> 日期：2026-12-30 ｜ 状态：**R0 完成并通过**；**R1（Observer H1/H2）在 `p1/observer` 通过（tag `p1-observer-r1`；记录 [docs/16](16-p1-observer-review.md)）**；**R2-Eco 通过（Eco 层通过；E-R2-1 关闭；docs/17 冻结；记录 [docs/19 §7](19-p1-eco-review.md)）**；**R2-Pop 必要审核通过（2026-12-30；Pop 层 D1–D3/E2 通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；记录 [docs/22](22-p1-pop-review.md)）**；**`p1-lead` 集成交付审核通过（PASS，2026-12-30；[docs/26](26-p1-lead-review.md)）**；**P1 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)，最终基线 `4100092`；2 年长跑 96/0、全量 1288/0、探针 30/30、全部基准通过、docs/28 四项 Minor 已关闭）**；**R3 最终验收通过（PASS，[docs/30](30-p1-r3-final-review.md)，代码基线 `4100092`）；`p1` tag 已创建；P2 可启动**。**当前审核队列：P1 阶段全部完成；R4+/P2 待所有者启动；`main` 仍为 v1、由 Lead/所有者按发布流程推进。**
+> 日期：2026-12-30 ｜ 状态：**R0 完成并通过**；**R1（Observer H1/H2）在 `p1/observer` 通过（tag `p1-observer-r1`；记录 [docs/16](16-p1-observer-review.md)）**；**R2-Eco 通过（Eco 层通过；E-R2-1 关闭；docs/17 冻结；记录 [docs/19 §7](19-p1-eco-review.md)）**；**R2-Pop 必要审核通过（2026-12-30；Pop 层 D1–D3/E2 通过；E-R2-2/E-R2-6 关闭；docs/20 冻结；记录 [docs/22](22-p1-pop-review.md)）**；**`p1-lead` 集成交付审核通过（PASS，2026-12-30；[docs/26](26-p1-lead-review.md)）**；**P1 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)，最终基线 `4100092`；2 年长跑 96/0、全量 1288/0、探针 30/30、全部基准通过、docs/28 四项 Minor 已关闭）**；**R3 最终验收通过（PASS，[docs/30](30-p1-r3-final-review.md)，代码基线 `4100092`）；`p1` tag 已创建；P2 可启动**。**当前审核队列：P1 阶段全部完成并已发布到 `main`（[docs/31](31-p1-release.md)；GitHub 默认分支 `main` 展示 P1）；P2 可启动，待所有者开始。**
 > 角色：**Lead 授权的独立审核/验收会话**（不写实现代码、不改实现测试/数据/资产）
 > 依据：[设计纲要](00-design-outline.md) ｜ [任务框架](01-task-framework.md) ｜ [接口契约](03-p0-core-interface-contract.md) ｜ [P0-Data 任务文档](07-p0-data-brief.md) ｜ [P0-Data 报告](08-p0-data-report.md) ｜ [P0-Data 审核意见 v1.1](09-p0-data-review.md)
 
@@ -157,7 +157,7 @@
 | **R3 P1 最终验收** | `p1/observer` 最终代码基线 `4100092`；docs/29 R2 证据 | 15 项任务/10 项验收标准、R3 条件、p1 tag/P2 放行；复用 1288/0、2 年长跑 96/0，轻量冒烟 63/0 + 58/0 | **通过（PASS，2026-12-31）**；记录 [docs/30](30-p1-r3-final-review.md)；`p1` tag 已创建；`main` 待 Lead/所有者推进 |
 | R4+ P2/P3 | 后续 | 势力/外交/科技/事件/内容；按后续任务包 | 未开始 |
 
-**审核会话不提前给 P1/P2 定验收标准**。当前状态：P0-Data 已验收；R1（Observer H1/H2）、R2-Eco、R2-Pop、R-Integration、R2 综合（docs/29）、**R3 最终验收（docs/30）**均已完成并通过。最终代码基线 **`p1/observer` `4100092`**；R2 独立证据：1288/0、探针 30/30、全部基准通过（UI 最低 81.2 FPS）、2 年 5Hz/500 人/6 区/3 势力长跑 96/0；docs/28 四项 Minor 已关闭。**P1 阶段最终验收通过、`p1` tag 已创建、P2 可启动。** `main` 仍为 v1 基线 `e9dde08`、`p1/integration` 分支引用仍 `80e0b2a`；由 Lead/所有者按发布流程推进/更新 GitHub 并启动 P2（本审核记录不启动 P2 实现）。
+**审核会话不提前给 P1/P2 定验收标准**。当前状态：P0-Data 已验收；R1（Observer H1/H2）、R2-Eco、R2-Pop、R-Integration、R2 综合（docs/29）、**R3 最终验收（docs/30）**均已完成并通过。最终代码基线 **`p1/observer` `4100092`**；R2 独立证据：1288/0、探针 30/30、全部基准通过（UI 最低 81.2 FPS）、2 年 5Hz/500 人/6 区/3 势力长跑 96/0；docs/28 四项 Minor 已关闭。**P1 阶段最终验收通过、`p1` tag 已创建、P2 可启动；P1 已 fast-forward 推进 `main`，GitHub 默认分支 `main` 展示 P1（[docs/31](31-p1-release.md)）。** `p1/integration` 分支引用保持 `80e0b2a`；P2 尚未开始，按后续任务文档新建分支/会话实施。
 
 ## 8. 审核记录模板（写入 docs/09 或新 review 文件）
 

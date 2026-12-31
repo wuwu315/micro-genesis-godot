@@ -3,6 +3,7 @@
 > 日期：2026-12-31 ｜ 审核对象：`p1/observer` 代码基线 **`4100092`**（R2 收尾文档提交 `a566585`；R3 仅新增文档/状态） ｜ R2 综合证据：[docs/29](29-p1-r2-final-review.md)
 > **结论：通过（PASS）——P1 阶段最终验收通过；`p1` tag 在包含本记录的 R3 提交上创建；P2 放行条件成立。**
 > 边界：`main` 仍为 `e9dde08`、`p1/integration` 分支引用仍为 `80e0b2a`（`p1` tag 指向的最终验收提交包含两者的完整历史）；由 Lead/所有者按发布流程推进 `main`/GitHub。本记录不启动 P2 实现。
+> **发布更新（2026-12-31）：R3 后按所有者指示将 P1 发布提交 fast-forward 推进 `main`，GitHub 默认分支 `main` 展示 P1；`p1` tag 保持 `adc620a`，详见 [docs/31](31-p1-release.md)。**
 > 审核人：Lead（独立审核会话） ｜ 依据：[docs/11 §3.3](11-p1-brief.md)、[docs/00 §10](00-design-outline.md)、[docs/10](10-review-session-brief.md)、[docs/22 §4/§6](22-p1-pop-review.md)、[docs/25 §10.4](25-p1-interface-contract.md)
 
 ## 1. 结论与放行
