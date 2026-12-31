@@ -1,7 +1,7 @@
 # P1-Observer 第二轮工作报告（入口 Eco+Pop / H2 深化 / H3 观察台 / A7 调试 / J1 最小资产）v1.0
 
 > 日期：2026-12-31 ｜ 分支：`p1/observer`（从 `p1/integration` 收尾提交 `80e0b2a` 快进，未 rebase、未丢弃合并历史；含 `77ce3a9` 合并与 `d99a691` I3）
-> 代码提交：`aedb40b`（`[H2/H3/A7/J1] enable Eco+Pop big-world entry; deep map modes; H3 observer panels; A7 debug tools; J1 minimal assets`）；文档提交：本文件 + README/docs 索引更新
+> 代码提交：`aedb40b`（`[H2/H3/A7/J1] enable Eco+Pop big-world entry; deep map modes; H3 observer panels; A7 debug tools; J1 minimal assets`）；修复提交 `7c3b0ff`（`[fix] R2-OBS-1/2/3: J1 JSON LF normalization; A7 export UTF-8 bytes; commit generated .uid`）；文档提交：本文件 + README/docs 索引更新
 > 状态：**实现/自测完成；P1-Observer 第二轮必要审核通过（PASS，2026-12-31，[docs/28](28-p1-observer-r2-necessary-review.md)：功能/回归/性能/只读观察与导出通过；长跑待补，完整 R2 综合未关闭，R3 未开始）**；四项 Minor 见 docs/28 §7（本报告不自行宣布最终验收、不建 `p1` tag、不合并 `main`）。
 > 依据：[docs/12](12-p1-observer-brief.md)、[docs/24 §12](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)（§2.7/§3.9/§5/§7）、[docs/17](17-p1-eco-interface-addendum.md)、[docs/20](20-p1-pop-interface-addendum.md)、[docs/21](21-p1-pop-report.md)、[docs/22](22-p1-pop-review.md)
 
@@ -16,12 +16,12 @@
 | H3 观察台 | 右侧抽屉 4 页：个体生命史/需求/健康/工作/家庭；区域生态/资源账本/聚落库存；人口/职业/种族/食物安全；因果提示 + Eco/Pop 事件流 | 完成 |
 | A7 调试 | `F9` 弹窗：暂停/1×/2×/4×/8×、单步 1/30s·1s·10s、12 系统状态、seed/sim_time、4 曲线、事件、只读状态导出 JSON | 完成 |
 | J1 最小资产 | 三族 12×16 小人、6 群系 20×20 贴花、鱼/羊图标、9 职业 12×12 徽记（Aseprite 管线）；门廊工作点徽记 + 地图种族着色 + 群系贴花 | 完成 |
-| 测试/证据/报告 | `test_ui_big` 更新（55/0）、新增 `test_ui_observer2`（57/0）、`bench_ui` 更新、截图、本报告 | 完成 |
+| 测试/证据/报告 | `test_ui_big` 更新（55/0）、新增 `test_ui_observer2`（修复后 58/0）、`bench_ui` 更新、截图、本报告 | 完成 |
 
 - **不改**：`scripts/sim/**`、`data/**`、`scenes/**`、`project.godot`、`assets/` 既有文件、根 `preview-*.png`、旧测试（`test_ui.gd` 等）零改动。默认 `Sim.new()` 仍是 legacy 48×30 / 3 人 / 6 系统 / v1 / 无 Eco/Pop。
-- **只读保证**：H2/H3/A7 只读 `sim` 冻结只读门面（`ecology_map_data/ecology_region_state/ecology_accounts/...`、`population_person/person_history/households/employment/stock/work_status/causes/overview/race_summary/food_security/...`），不调用动作门面、不写 `sim/save`；UI 状态（镜头/模式/H3 页签/A7 曲线/导出路径）只在 `main`/`ObserverUI`/`ObserverH2`/`ObserverPanels`，不入 `to_save_dict()`。UI 读取前后 `to_save_dict()` 签名逐字节不变（`test_ui_observer2` 断言）。
+- **只读/推进边界**：**H2/H3 的观察读取只读** `sim` 冻结只读门面（`ecology_map_data/ecology_region_state/ecology_accounts/...`、`population_person/person_history/households/employment/stock/work_status/causes/overview/race_summary/food_security/...`）；**A7 的系统状态/曲线采样/事件/状态导出只读**；**A7 的时间控制（暂停/倍速/单步）按设计推进或暂停模拟**——`_debug_step()` 调用既有 `sim.step_once(Sim.SIM_STEP)`（单步 1s/10s 为多次 `step_once`），运行中由主循环继续 `sim.simulate`，8× 只是提高主循环倍速；这些不是数据字段写入、不调用 Eco/Pop 数据动作门面、不写游戏存档文件。H2/H3 与 A7 的读路径均不写 `sim/save`；UI 状态（镜头/模式/H3 页签/A7 曲线/导出路径）只在 `main`/`ObserverUI`/`ObserverH2`/`ObserverPanels`，不入 `to_save_dict()`。在暂停且不触发时间推进时，H2 模式切换与 H3 四页刷新前后 `to_save_dict()` 签名逐字节不变（`test_ui_observer2` 断言）。
 - **无新增 sim/save 门面/字段**；未新增/修改任何 P1 契约条款；I3 未改。
-- **测试**：全量 **1287/0**（见 §8）。**bench_ui** 在 Eco+Pop 入口 + H3 默认打开下最低 106.6 FPS（§9）。
+- **测试**：全量 **1288/0**（见 §8；R2-OBS-2 修复新增 1 项导出字节数断言，`test_ui_observer2` 57→58）。**bench_ui** 在 Eco+Pop 入口 + H3 默认打开下最低 106.6 FPS（§9）。
 
 ## 2. 变更文件
 
@@ -32,7 +32,7 @@
 | `scripts/ui/observer_h2.gd`（新） | H2 深化 10 个模式：`register_mode` 注册、逐格颜色回调（只读本模块缓存）、生态数组 1s TTL、人员派生 1s TTL、图例（动态计数） |
 | `scripts/ui/observer_panels.gd`（新） | H3 四页 + A7：布局常量/按钮矩形、H3 只读数据刷新（当前页 500ms）、A7 状态采样（500ms）/曲线/系统/事件、状态导出 |
 | `tests/test_ui_big.gd` | 适配新入口（Eco+Pop/12 系统/v4/三族）与模式选择器；51 → **55** 项；截图更新 |
-| `tests/test_ui_observer2.gd`（新） | 入口 Eco+Pop、H2 深化、H3、A7、J1、只读/不入档真视口输入测试 **57** 项；截图 `captures/p1-*.png` |
+| `tests/test_ui_observer2.gd`（新） | 入口 Eco+Pop、H2 深化、H3、A7、J1、只读/不入档真视口输入测试 **58** 项（修复后；R2-OBS-2 新增导出字节数断言）；截图 `captures/p1-*.png` |
 | `tests/bench_ui.gd` | 入口为 Eco+Pop 后的场景 + 新生态/种族/职业模式；输出见 §9 |
 | `assets/j1/**`（新，60 文件） | races×3、biomes×6、animals×2、jobs×9；每个含 `.aseprite`/`_sheet.png`/`_sheet.json` + `assets/j1/README.md` |
 | `tools/_j1_assets.py`（新） | J1 资产生成脚本（Pillow 帧 → Aseprite CLI → `_sheet.png/json`），可重复运行/确定性 |
@@ -100,11 +100,11 @@ sim.configure_big_world({
 ## 6. A7 调试工具
 
 - **打开**：`F9`（legacy / 大世界均可）或大世界底栏 `调试 F9`；`F9`/`Esc` 关闭；打开时 `Space` 仍切换暂停；其余快捷键不穿透；鼠标只响应 A7 按钮/关闭/点面板外关闭。
-- **时间控制**：`暂停/继续`、`1×/2×/4×/8×`（8× 复用主循环 `_sim_accumulator`）、`单步 1/30s`（`sim.step_once(Sim.SIM_STEP)`×1）、`单步 1s`（×30，先暂停）、`单步 10s`（×300）；显示状态/`speed`/`t`/`day`/`clock`。
+- **时间控制（按设计推进模拟，非只读）**：`暂停/继续`、`1×/2×/4×/8×`（8× 复用主循环 `_sim_accumulator`）、`单步 1/30s`（`sim.step_once(Sim.SIM_STEP)`×1）、`单步 1s`（×30，先暂停）、`单步 10s`（×300）；显示状态/`speed`/`t`/`day`/`clock`。单步会改变 `sim_time` 与 `to_save_dict()` 签名（正常模拟推进，不是 UI 写入字段）；`step_once` 为已有公开门面，不调用 Eco/Pop 数据动作门面。
 - **系统状态**：`sim.get_systems()`（已有公开门面）显示 12 系统 `id/hz/order/ticks`；`seed`/`sim_time`；Eco/Pop 标记。
-- **曲线**：每 0.5s 采样（仅 A7 打开时）：人口、平均饥饿、浆果总量（`sim.total_berries`）、生态食物总库存（`ecology_stock_summary` 各聚落 food 之和）；120 点环形缓冲，画布折线 + 当前值/min/max；数据仅在 UI 内存。
-- **事件**：`population_causes` + `ecology_causes` 最近 14 条（去重 `work_blocked`）。
-- **只读状态导出**：按钮 `导出状态 JSON` → `sim.to_save_dict()`（只读副本）序列化写入 `user://observer_debug/state-<时间戳>.json`；显示绝对路径/字节/存档版本；**不写游戏存档、不改 sim、不改文件**；导出内容不含 UI 状态（测试断言）。
+- **曲线**：每 0.5s 采样（仅 A7 打开时，只读）：人口、平均饥饿、浆果总量（`sim.total_berries`）、生态食物总库存（`ecology_stock_summary` 各聚落 food 之和）；120 点环形缓冲，画布折线 + 当前值/min/max；数据仅在 UI 内存。
+- **事件**：`population_causes` + `ecology_causes` 最近 14 条（去重 `work_blocked`；只读）。
+- **状态导出（只读快照）**：按钮 `导出状态 JSON` → `sim.to_save_dict()`（只读副本）序列化写入 `user://observer_debug/state-<时间戳>.json`；显示绝对路径/UTF-8 字节数（`text.to_utf8_buffer().size()`，`test_ui_observer2` 断言等于文件实际字节数）/存档版本；**不写游戏存档、不调用时间推进/不改 sim、导出内容不含 UI 状态**（测试断言）。
 - **未做/说明**：未提供“系统开关/频率修改”（`register_system/unregister_system` 会改调度器结构、非只读；docs/24 §12 只要求系统状态/只读查询，未列新门面；如需开关/队列详情请走 docs/25 §1.3 追加冻结只读门面）；无内置控制台；事件/队列以系统 tick/acc + H3 停工列表 + 最近因果呈现。
 - 截图：`p1-a7-debug.png`。
 
@@ -135,8 +135,8 @@ sim.configure_big_world({
 | test_ecology / test_population / test_legacy_migration | 154 / 129 / 132（全 0 失败） | Eco/Pop/I3 回归保持 |
 | test_ui（legacy 真实输入） | 126/0 | 旧断言未改 |
 | test_ui_big（真实输入；更新） | **55/0** | 适配入口 Eco+Pop + 模式选择器；新增 Eco+Pop/12 系统/v4/三族/H3 默认打开断言 |
-| **test_ui_observer2（新）** | **57/0** | 入口、H2 深化 10 模式、H3 4 页、A7、J1、只读/不入档 |
-| **合计** | **1287/0** | 206+131+97+137+63+154+129+132+126+55+57 |
+| **test_ui_observer2（新）** | **58/0** | 入口、H2 深化 10 模式、H3 4 页、A7、J1、只读/不入档（含 R2-OBS-2 导出字节数断言） |
+| **合计** | **1288/0** | 206+131+97+137+63+154+129+132+126+55+58 |
 
 `test_ui_observer2` 覆盖（全部真实鼠标/键盘事件；脚本截图到 `captures/p1-*.png`）：
 1. `Sim.new()` legacy 6 系统/v1/无 EcoPop；点击入口 → big+Eco+Pop+12 系统/v4、500 人/6 区/三族混合、H3 默认打开、15 模式已注册、J1 资产加载（3/6/2/9）与缺失回退；`p1-entry-eco-pop.png`。
@@ -177,9 +177,10 @@ sim.configure_big_world({
 
 - `scripts/sim/**`、`data/**`、`scenes/**`、`project.godot`、既有 `assets` 文件、根 `preview-*.png`、`tests/test_ui.gd`、`test_sim.gd`、`test_core.gd`、`test_world.gd`、`test_faction.gd`、`test_data.gd`、`test_ecology.gd`、`test_population.gd`、`test_legacy_migration.gd` 零改动；`docs/17`、`docs/20` 冻结条款未改。
 - 仅改/新增：`scripts/main.gd`、`scripts/ui/observer_ui.gd`、`scripts/ui/observer_h2.gd`、`scripts/ui/observer_panels.gd`、`tests/test_ui_big.gd`、`tests/test_ui_observer2.gd`、`tests/bench_ui.gd`、`assets/j1/**`、`tools/_j1_assets.py`、`README.md`、`docs/README.md`、`docs/27-p1-observer-report-v2.md`。
-- `git diff --check` 通过；行尾：main.gd 保持 LF；未提交 `.godot`/captures；临时探针（`tests/_obs_probe.gd`、`tests/_smoke_ui.gd`）与临时构建目录已删除；未创建/移动 tag；未合并 `main`。
-- 新增 `.uid`：命令行 `--script` 运行不会生成；如编辑器打开项目生成，可随脚本一起提交（与 R1 补 `.uid` 一致处理）。
-- 未调用任何 sim 动作门面（`enable_*`/`ecology_work`/`consume_*`/`disturb`/`restore`/`population_assign_job`/`marry`/`migrate_*`）；`set_faction_region` 仅 `test_ui_big` 为验证势力图例做测试设置（既有测试行为，保持）。
+- **提交范围 `git diff --check 80e0b2a..7c3b0ff` 通过**（0 条告警；修复提交 `7c3b0ff` 之后复核；此前 R2-OBS-1 指出原 `aedb40b` 中 20 个 Aseprite 导出 `assets/j1/**/*_sheet.json` 因 Windows Aseprite 输出 CRLF 产生 800 条 trailing whitespace，原报告第 180 行“`git diff --check` 通过”只对工作树成立，对提交范围不成立——已更正）。修复：20 个 JSON 在 `7c3b0ff` 中规范为 LF；`tools/_j1_assets.py` 在 Aseprite 导出后自动将 `_sheet.json` 归一为 LF；重跑生成器确认仅 20 个 JSON 变化（`_sheet.png`/`.aseprite` 二进制不变）。
+- 行尾：main.gd/新增脚本/文档保持 LF，J1 JSON 为 LF；未提交 `.godot`/captures；临时探针（`tests/_obs_probe.gd`、`tests/_smoke_ui.gd`）与临时构建目录已删除；未创建/移动 tag；未合并 `main`。
+- 生成 `.uid`：R2-OBS-3 的 3 个文件（`scripts/ui/observer_h2.gd.uid`、`scripts/ui/observer_panels.gd.uid`、`tests/test_ui_observer2.gd.uid`）已在 `7c3b0ff` 提交；工作树干净。
+- 未调用任何 sim 数据动作门面（`enable_*`/`ecology_work`/`consume_*`/`disturb`/`restore`/`population_assign_job`/`marry`/`migrate_*`）；A7 时间控制按设计调用既有 `sim.step_once()` 推进模拟（见 §1/§6），属正常时间推进而非直接字段写入；`set_faction_region` 仅 `test_ui_big` 为验证势力图例做测试设置（既有测试行为，保持）。
 
 ## 11. 设计决策、风险与开放问题
 
@@ -231,4 +232,17 @@ python D:\creative\micro-genesis-godot\tools\_j1_assets.py
 
 - **必要审核通过（PASS，方案 2，不含 2 年长跑）**：记录见 [docs/28](28-p1-observer-r2-necessary-review.md)。审核会话独立复跑 **1287/0**（含 `test_ui_observer2 57/0`、`test_ui_big 55/0`）；独立 UI 探针 **30/30**；`bench_world`/`bench_population` 1/3 势力/`bench_ecology`/`bench_ui`（最低 99.7 FPS）全部通过；入口 Eco+Pop、H2 10 新模、H3 四页、A7、J1 与只读/不入档均经独立复核。
 - **完整 R2 综合未关闭**：docs/25 §10.4 的 2 年长跑项本轮按用户选择未运行；因此 R3 未开始、`p1` tag 未创建、`main` 未合并。
-- **四项 Minor（不阻塞功能通过，须在完整 R2/R3 前整理）**：docs/28 §7：J1 导出 JSON 的 CRLF 使 `git diff --check 80e0b2a HEAD` 未通过（报告第 180 行仅对工作树成立）；A7 导出提示字节数为字符数（实测 2,958,304 vs 实际 UTF-8 2,984,294）；3 个未提交的生成 `.uid`；第 22 行“A7 全只读”措辞不精确（单步按设计调用 `step_once`）。
+- **四项 Minor（docs/28 §7；已在修复提交 `7c3b0ff` + 本报告修订中全部处理）**：R2-OBS-1 J1 导出 JSON 的 CRLF/范围 `git diff --check`；R2-OBS-2 A7 导出提示字节数为字符数（实测 2,958,304 vs 实际 UTF-8 2,984,294）；R2-OBS-3 3 个未提交生成 `.uid`；R2-OBS-4 “A7 全只读”措辞不精确（单步按设计调用 `step_once`）。修复细节与复核证据见 §15；docs/28 保留修复前审核基线（`399d8ad`，1287/0，57+55 项）。
+
+## 15. 审核 Minor 修复记录（2026-12-31，Lead 审核结果）
+
+修复提交 **`7c3b0ff`**（基于 `f3f19e4`；不改 sim/save/数据/旧测试；仅本报告 + README/索引随文档提交更新）。对应 docs/28 §7：
+
+| ID | 修复内容 | 复核证据 |
+| --- | --- | --- |
+| **R2-OBS-1**（CRLF/范围 `git diff --check`） | 20 个 `assets/j1/**/*_sheet.json` 规范为 LF；`tools/_j1_assets.py` 在 Aseprite 导出后自动将 `_sheet.json` 换行为 LF（重跑生成器后仅 20 个 JSON 内容变更，`.aseprite`/`_sheet.png` 二进制不变） | `git diff --check 80e0b2a..7c3b0ff` 退出码 0、0 条输出；本报告 §10 已更正为“提交范围检查通过”并记录原问题 |
+| **R2-OBS-2**（A7 字节数） | `ObserverPanels.export_state()` 的 `bytes` 改为 `text.to_utf8_buffer().size()`（UTF-8 字节数，非 `String.length()` 字符数） | `test_ui_observer2` 新增断言：“A7 导出字节数 = 文件 UTF-8 实际字节数（不是 String.length() 字符数）”，实测通过；`test_ui_observer2` **58/0**（57+1），全量 **1288/0** |
+| **R2-OBS-3**（未提交 `.uid`） | 提交 `scripts/ui/observer_h2.gd.uid`、`scripts/ui/observer_panels.gd.uid`、`tests/test_ui_observer2.gd.uid`（与 R1 的 N1 处理一致） | 修复提交 `7c3b0ff` 含 3 个新增 `.uid`；提交后 `git status` 干净 |
+| **R2-OBS-4**（A7 只读措辞） | 本报告 §1/§6/§10 改为：“H2/H3 观察读取只读；A7 的系统状态/曲线/事件/状态导出只读；A7 的时间控制（暂停/倍速/单步）按设计推进或暂停 sim（`_debug_step` 调既有 `sim.step_once`，运行中由主循环 `sim.simulate`）；均不调用 Eco/Pop 数据动作门面、不写游戏存档。”README 的 A7 说明同步 | 文本核对（§1/§6/§10/README）；H2/H3 观察与 A7 导出/采样在暂停时 `to_save_dict()` 签名不变的断言保持通过 |
+
+修复后回归：`test_ui_observer2` **58/0**；其余套件未受代码改动影响（仅 `observer_panels.gd` 的导出字节数一行 + 测试断言 + J1 JSON LF + `.uid`；文档/索引更新）。修复后的总测试数 **1288/0**（206+131+97+137+63+154+129+132+126+55+58）。**不创建 `p1` tag、不合并 `main`；完整 R2 的 2 年长跑与 R3 仍需按 docs/28 §8 执行。**
