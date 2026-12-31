@@ -1,6 +1,6 @@
 # 微缩神明 · Pixel Genesis（Godot 4.7.2 复刻版）
 
-> **当前发布（2026-12-31）：P1 阶段已通过 R3 最终验收并推进 `main`。** 最终验收代码基线 `4100092`，`p1` tag = `adc620a`，证据见 [docs/29](docs/29-p1-r2-final-review.md)/[docs/30](docs/30-p1-r3-final-review.md)。启动默认仍为 legacy 48×30；点击顶栏「大世界」（或 `F2` / `-- --big`）进入 6 区/144×60/500 人/三族的 Eco+Pop 大世界，`H` 打开观察台、`F9` 打开调试。P1 已放行；**P2 策划书/系统设计、总任务书与四份工作流 brief 已就绪（[docs/32](docs/32-p2-design.md)–[docs/37](docs/37-p2-content-balance-brief.md)），P2 尚未启动。**
+> **当前发布（2026-12-31）：P1 阶段已通过 R3 最终验收并推进 `main`。** 最终验收代码基线 `4100092`，`p1` tag = `adc620a`，证据见 [docs/29](docs/29-p1-r2-final-review.md)/[docs/30](docs/30-p1-r3-final-review.md)。启动默认仍为 legacy 48×30；点击顶栏「大世界」（或 `F2` / `-- --big`）进入 6 区/144×60/500 人/三族的 Eco+Pop 大世界，`H` 打开观察台、`F9` 打开调试。P1 已放行；**P2 策划书/系统设计、总任务书与四份工作流 brief 已就绪（[docs/32](docs/32-p2-design.md)–[docs/37](docs/37-p2-content-balance-brief.md)），P2 尚未启动；另已准备三会话表现层/建筑扩充工作文件（[docs/43](docs/43-p2-ui-art-handoff.md)–[docs/46](docs/46-p2-building-expansion-brief.md)），该工作包亦未开始。**
 
 把网页版《微缩神明》小样品用 **Godot 4.7.2** 重新实现，并在原玩法上加入了 **木材/个人携带/仓库、四座建筑蓝图（房屋、仓库、知识塔、矿场）、山地与矿石、加权寻路、矿场与采矿、科技树与三个时代、自然迁入、知识自动产出** 等系统：地形、居民、AI、神之手、观察台、世界日志、科技树、昼夜循环和夜间灯光全部由 GDScript 与 Godot 的 Canvas 绘制完成；**不是 WebView 套壳，也不加载任何网页资源**。
 
@@ -57,6 +57,10 @@
 - [P2-Tech/Culture 工作文档](docs/35-p2-tech-culture-brief.md)：E3/E4/G1/G2——三族科技树/偏好、文化/身份、势力级科技/扩散、势力时代/危机。
 - [P2-History/Society 工作文档](docs/36-p2-history-society-brief.md)：G3/D4/D5/H4/H5——事件/编年史、社会关系/士气、疾病/事故/暴力、神之手记录/可选代价、引导/教程。
 - [P2-Content/Balance 工作文档](docs/37-p2-content-balance-brief.md)：J2/J3/K1/K2——文本/命名/本地化、音效/音乐、数值/长期平衡、玩法验证/试玩。
+- [表现层与建筑扩充：三会话共享对接总纲](docs/43-p2-ui-art-handoff.md)：A 素材设计 / B UI·素材集成 / C 建筑系统的职责、分支与写入边界、H0–H5 交接、用户 D1–D4 决策、测试/并发/合并规则；独立于 P2 17 项任务，不占 `docs/38–42`。
+- [A 素材设计会话工作书](docs/44-p2-art-material-design-brief.md)：H1 视觉方向、H2 素材包与 manifest（Aseprite、PNG/JSON、预览、回退）；只写 `art/p2/**`，不改代码/数据。
+- [B UI/素材工程集成会话工作书](docs/45-p2-ui-art-integration-brief.md)：UI 视觉落地、地面与建筑资产接入/回退、蓝图数据驱动、建筑 UI 与原因展示、只读、UI 测试/基准、H4。
+- [C 建筑系统会话工作书](docs/46-p2-building-expansion-brief.md)：H0 建筑槽位、数据/schema、放置/施工/岗位/生产/仓储/解锁、存档/确定性、性能与 H3。
 - [文档索引](docs/README.md)：一页速览与维护约定。
 
 ![白昼预览：三座房屋、一座仓库与三片山脊；观察台选中了居民](preview-day.png)

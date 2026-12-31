@@ -1,7 +1,8 @@
 # 文档索引
 
 > 这里保存 **v2 大世界规划**的设计与任务文档；**当前可玩的 v1** 说明见 [项目 README](../README.md)。  
-> 文档状态：v0.27（2026-12-31：**P1 已发布到 `main`**；**P2 策划书/系统设计 + P2 任务书 + 四份工作流 brief 就绪**；P2 尚未开始，按 P2-M0 契约/评审启动）。
+> 文档状态：v0.28（2026-12-31：**P1 已发布到 `main`**；**P2 策划书/系统设计 + P2 任务书 + 四份工作流 brief 就绪**；**新增 P1 后表现层与建筑扩充三会话工作文件（docs/43–46，独立于 P2 17 项任务）**；P2 与本工作包均未开始实现）。
+> 历史状态：v0.27（2026-12-31：**P1 已发布到 `main`**；**P2 策划书/系统设计 + P2 任务书 + 四份工作流 brief 就绪**；P2 尚未开始，按 P2-M0 契约/评审启动）。
 > 历史状态：v0.25（2026-12-31：**P1 阶段 R3 最终验收通过（PASS，[docs/30](30-p1-r3-final-review.md)，代码基线 `4100092`）**：15 项任务完成、10 项验收标准通过、1288/0、2 年长跑 96/0、已知限制已处置；**`p1` tag 已创建；P2 可启动**。`main` 仍为 v1 基线，推进/GitHub 更新由 Lead/所有者执行。）
 > 历史状态：v0.24（2026-12-31：**P1 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)，最终基线 `4100092`）**：长跑 **96/0**、全量 **1288/0**、独立探针 **30/30**、全部基准通过（UI 最低 81.2 FPS）、docs/28 四项 Minor 已关闭；**R3 最终验收未开始，`p1` tag 未创建、`main` 未推进**。下一次按 docs/11 §3.3 做 R3 最终验收。）
 > 历史状态：v0.23（2026-12-31：**P1-Observer 第二轮必要审核通过（PASS，[docs/28](28-p1-observer-r2-necessary-review.md)；方案 2，不含 2 年长跑）**：独立复跑 1287/0、独立探针 30/30、全部基准通过（UI 最低 99.7 FPS）；四项 Minor 已由 `7c3b0ff` 修复（见 docs/27 §15）；**完整 R2 综合未关闭、R3 未开始**，`p1` tag 未创建。上一阶段（2026-12-31）：P1-Observer 第二轮已交付：入口启用 Eco+Pop、H2 生态/种族/职业/家庭模式、H3 观察台/因果链/区域面板、A7 调试工具、J1 最小资产（报告 [docs/27](27-p1-observer-report-v2.md)）。**2026-12-30：P0-Core、P0-World、**P0-Data 均已通过验收**（`p0-data` tag = `b90f846`）；**P1-Eco R2-Eco 通过（docs/17 冻结）**；**P1-Pop R2-Pop 通过（docs/22；docs/20 冻结；E-R2-2/E-R2-6 关闭）**；**P1-Observer H1/H2 通过 R1**（`p1-observer-r1`；docs/15/16）；**P1-Lead 集成交付审核通过（PASS，docs/26）**：`p1/integration`（合并 `77ce3a9`、I3 `d99a691`）——独立复跑 **1226/0**、独立探针 **43/43**、`bench_population` 1/3 势力、`bench_ecology`、`bench_world`、`bench_ui`（最低 79.2 FPS）全部通过；**按用户要求本轮未复跑 2 年长跑**；I3 默认不迁移/不自动启 Eco+Pop、v4 不改写、坏档不污染经独立复核）；待 `p1-observer` 完成入口启用 Eco+Pop/H2 深化/H3/A7/J1，随后 R2 综合/R3；`p1` tag 未创建）。
@@ -45,6 +46,10 @@
 35. [P2-Tech/Culture 工作文档](35-p2-tech-culture-brief.md) —— E3/E4/G1/G2：三族科技树/偏好、文化/身份、势力级科技/扩散、势力时代/危机。
 36. [P2-History/Society 工作文档](36-p2-history-society-brief.md) —— G3/D4/D5/H4/H5：事件/编年史、社会关系/士气、疾病/事故/暴力、神之手记录/可选代价、引导/教程。
 37. [P2-Content/Balance 工作文档](37-p2-content-balance-brief.md) —— J2/J3/K1/K2：文本/命名/本地化、音效/音乐、数值/长期平衡、玩法验证/试玩。
+- [docs/43 表现层与建筑扩充工作包：三会话共享对接总纲](43-p2-ui-art-handoff.md) —— A 素材设计 / B UI·素材集成 / C 建筑系统的角色与写入边界、H0–H5 交接、用户决策门、测试/并发/合并规则；独立于 P2 17 项任务，`docs/38–42` 预留不变。
+- [docs/44 A 素材设计会话工作书](44-p2-art-material-design-brief.md) —— 与用户定视觉方向，交付 H1 风格规范与 H2 资产包（Aseprite、PNG/JSON、预览、manifest、回退）；只写 `art/p2/**` 与 handoff。
+- [docs/45 B UI/素材工程集成会话工作书](45-p2-ui-art-integration-brief.md) —— 接入已批准 UI/地面/建筑资产，蓝图栏数据驱动、施工/完成/原因展示、只读与回退、UI 测试/基准、H4 集成报告。
+- [docs/46 C 建筑系统会话工作书](46-p2-building-expansion-brief.md) —— 经用户确认的蓝图建筑数据/schema、放置/成本/施工/岗位/生产/仓储/解锁、H0 槽位契约与 H3 实现、存档/确定性/性能/交接。
 
 ## 一页速览
 
@@ -54,6 +59,7 @@
 - **第一优先**：生态循环 + 个体循环。
 - **当前阶段**：P0 地基（13）已完成并验收 → P1 垂直切片（15）已完成并发布 `main` → **P2（17 项势力/外交/科技/文化/历史/社会）文档就绪、尚未开始** → P3 内容/打磨。
 - **现在最该做的**：**P2-M0：读 docs/32–37；评审 P2 策划/任务书/工作流 brief；起草并冻结 P2 接口契约（建议 docs/38）；从 `main`/P1 发布建 P2 分支/会话**。P1 已发布、`p1` tag `adc620a`、代码基线 `4100092`；P2 尚未开始；不回改 P1 冻结契约（docs/17/20）。
+- **表现层/建筑扩充工作包（独立于 P2 17 项任务；工作文件就绪，尚未开始）**：若先做 UI/地面/蓝图建筑扩充，读 [共享对接总纲](43-p2-ui-art-handoff.md) 与三份工作书（[A](44-p2-art-material-design-brief.md) / [B](45-p2-ui-art-integration-brief.md) / [C](46-p2-building-expansion-brief.md)）；先做用户 D1–D4 决策与 H0/H1，再分 `p2/art-design`、`p2/ui-art`、`p2/buildings` 并行；不回改 P1 冻结契约/不改 `p1` tag，不占 P2 预留文档号。
 - **P0-Core 现状（2026-12-29）**：已通过 Lead 评审/验收（分支 `p0/core`、tag `p0-core`；`main.gd` 零改动；v1 206+126 保持；`test_core` 131 通过；黄金轨迹逐字节一致）；接口契约 v0.2 已冻结，P0-World 补充见 §13。
 - **P0-World 边界**：默认保留 legacy 48×30 v1；新增 6 区/144×60 大世界模式；500 个个体全部真实模拟（不聚合、非渲染区仍 tick）；优先降生态 tick/地图细节，不降个体存在性；不实现 P1/P2 玩法/UI/资产。
 - **P0-World 现状（2026-12-29）**：**已通过 Lead 验收**；`p0/world`，tag `p0-world`/`p0w-m1…m5`；`test_world` **97/0**，`test_sim` **206/0**、`test_core` **131/0**、`test_ui` **126/0**；500 人/6 区/144×60 基准：默认 5Hz 个体 60s 均值 **1.43ms**、p95 **5.44ms**，900s 长跑均值 **2.54ms**、p95 **6.08ms** 且 500 人全部存活；30Hz 个体 60s 均值 **4.20ms**、p95 **7.53ms**（最坏 storehouse 选址/长跑寻路峰值 68–282ms，P1 复测时优化）。§9 接口补充已并入 docs/03 §13（默认 5Hz、一人一房夹具、大世界局部选址均已批准）。
@@ -115,6 +121,10 @@
 | [P2 策划书 / 系统设计](32-p2-design.md) | v0.1 | **草案；待 P2-M0 评审冻结** | P2 目标/不可违反决策/终局体验；F2–F5、E3/E4、G1–G3、D4/D5、H4/H5 系统设计；UI/数据/存档 v5/性能/验收/待定项；**P2 尚未开始** |
 | [P2 总任务书](33-p2-brief.md) | v0.1 | **就绪；P2 尚未开始** | 17 项/4 条工作流 + P2-Integration/Review；P2-M0–M4；R4–R6；接口契约 `docs/38`；存档 v5；报告 `docs/39`–`docs/42` |
 | [P2 工作流 briefs](34-p2-faction-brief.md) | v0.1 | **就绪；P2-M0 冻结契约/默认参数后启动** | [Faction](34-p2-faction-brief.md)（F2–F5）｜[Tech/Culture](35-p2-tech-culture-brief.md)（E3/E4/G1/G2）｜[History/Society](36-p2-history-society-brief.md)（G3/D4/D5/H4/H5）｜[Content/Balance](37-p2-content-balance-brief.md)（J2/J3/K1/K2） |
+| [表现层/建筑扩充：共享对接总纲](43-p2-ui-art-handoff.md) | v0.1 | **工作文件就绪；未开始实现** | 三会话 A/B/C；H0–H5；用户 D1–D4；P1 证据复用与最终回归门；存档版本/并发/P2 边界 |
+| [A 素材设计工作书](44-p2-art-material-design-brief.md) | v0.1 | **就绪；等 D1/D2 与 H0** | H1 视觉方向、H2 资产包/manifest（`art/p2/**`）、Aseprite/PNG/JSON/LF、预览与回退；不改代码/数据 |
+| [B UI/素材集成工作书](45-p2-ui-art-integration-brief.md) | v0.1 | **就绪；等 H1/H2/H3** | UI 视觉落地、`assets/p2/**` 接入与回退、蓝图数据驱动、建筑 UI、只读、UI 测试/bench、H4 |
+| [C 建筑系统工作书](46-p2-building-expansion-brief.md) | v0.1 | **就绪；等 D1 建筑清单** | H0 槽位、数据/schema、真实建筑规则/岗位/生产/仓储/解锁、存档/确定性、H3；不改 UI/素材 |
 | P0-Data 实现 | — | **完成（已验收）** | 分支 `p0/data`，tag `p0-data`；实现 `2c68a7b`、加固 `c59146d`、F1-R1 `69cb1d0`、F1-R2 `7bffd06`、报告 `7484e2f` + 审核/验收提交 |
 | 当前 v1 实现 | — | 可玩 | 见 [README](../README.md)；206 模拟 + 131 Core + 126 UI + 97 World + 137 Faction + 63 Data = 760 项通过 |
 
@@ -125,7 +135,8 @@
 3. **P2-M0（下一步，尚未开始）**：读 [P2 策划书](32-p2-design.md) 与 [P2 总任务书](33-p2-brief.md)、四份工作流 brief（docs/34–37）；评审并冻结设计；起草 **P2 接口契约 `docs/38`**、默认参数/事件表、存档 v5/迁移、UI 范围；从 `main`/`p1` 发布建 `p2/faction`、`p2/tech-culture`、`p2/history-society`、`p2/content-balance` 分支并确定 owner/写入范围；更新审核会话的 R4–R6。
 4. **P2 里程碑（建议）**：M0 契约/计划 → M1 F2/F3 基础 + D4 + G1/E4 基础（R4）→ M2 F4/F5 + E3/G2 + D5/G3 + 面板（R5）→ M3 H4/H5 + J2/J3 + 20 势力/2 年平衡/长跑 → M4 集成/最终验收（R6）→ `p2` tag → P3。
 5. **P2 验收核心**：1–3 起步→20 以下势力；500 全图个体不聚合；可解释的外交/战争/吞并/贸易/内部政治；三族科技树/文化/势力级科技/时代/扩散；事件/编年史；D4/D5；H4/H5；20 势力/500 人/2 年长跑/60 FPS；P1 1288/0 回归保持。工作流报告建议 `docs/39`–`docs/42`，由 Lead 确认；不新增任务编号（仍为 45 项）。
-6. 每次阶段结束更新本文档的“当前状态”，新增决策写入设计纲要或在 `docs/` 下新增决策记录。
+6. **可选并行工作包（不属于 P2 17 项任务）**：若启动 P1 后的 UI/地面/蓝图建筑扩充，按 [docs/43–46](43-p2-ui-art-handoff.md) 先完成用户 D1–D4 与 H0/H1，再从 `main` 建 `p2/art-design`/`p2/ui-art`/`p2/buildings`；三会话按 H0–H5 交接，H5 通过前不推进 `main`，不占 `docs/38–42`，不改 `p1` tag。
+7. 每次阶段结束更新本文档的“当前状态”，新增决策写入设计纲要或在 `docs/` 下新增决策记录。
 
 ## 文档维护约定
 
