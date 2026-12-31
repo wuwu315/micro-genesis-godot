@@ -2,7 +2,8 @@
 
 > 日期：2026-12-31 ｜ 审核对象：`p1/observer` **HEAD `4100092`**（修复提交 `7c3b0ff`；文档提交 `4100092`；从 `p1/integration` 审核提交 `80e0b2a` 继续） ｜ 前次审核：[docs/28](28-p1-observer-r2-necessary-review.md)（`399d8ad/f3f19e4`，1287/0，不含长跑）
 > **结论：通过（PASS）——P1 R2 综合（Eco+Pop+Observer，最终基线 `4100092`）通过，含 R2 条件项的 2 年 5Hz/500 人/6 区/3 势力长跑 `96/0`；docs/28 的四项 Minor 已关闭。**
-> **边界：R3 最终验收尚未开始；`p1` tag 未创建、`main` 未合并/推进；`p1/integration` 分支引用仍为 `80e0b2a`（`4100092` 已包含该提交及其历史），合并引用由 Lead/所有者决定。**
+> **边界（R2 时点）：当时 R3 尚未开始、`p1` tag 未创建；后续 R3 已通过（[docs/30](30-p1-r3-final-review.md)）、`p1` tag 已创建。`main` 仍未合并/推进，`p1/integration` 分支引用仍为 `80e0b2a`（`4100092` 已包含该提交及其历史），合并引用由 Lead/所有者决定。**
+> **后续（2026-12-31）：R3 最终验收已通过（PASS，[docs/30](30-p1-r3-final-review.md)）；`p1` tag 已创建、P2 可启动。本记录保留 R2 时点证据。**
 > 审核人：Lead（由独立审核会话执行） ｜ 依据：[docs/10](10-review-session-brief.md)、[docs/11 §3.3](11-p1-brief.md)、[docs/22](22-p1-pop-review.md)、[docs/25 §10.4](25-p1-interface-contract.md)、[docs/27](27-p1-observer-report-v2.md)
 
 ## 1. 审核结论与范围

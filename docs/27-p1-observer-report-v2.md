@@ -2,7 +2,7 @@
 
 > 日期：2026-12-31 ｜ 分支：`p1/observer`（从 `p1/integration` 收尾提交 `80e0b2a` 快进，未 rebase、未丢弃合并历史；含 `77ce3a9` 合并与 `d99a691` I3）
 > 代码提交：`aedb40b`（`[H2/H3/A7/J1] enable Eco+Pop big-world entry; deep map modes; H3 observer panels; A7 debug tools; J1 minimal assets`）；修复提交 `7c3b0ff`（`[fix] R2-OBS-1/2/3: J1 JSON LF normalization; A7 export UTF-8 bytes; commit generated .uid`）；文档提交：本文件 + README/docs 索引更新
-> 状态：**实现/自测完成；P1-Observer 第二轮必要审核通过（PASS，docs/28）；最终基线 `4100092` 的 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)：四项 Minor 已关闭、全量 1288/0、探针 30/30、全部基准通过、2 年长跑 96/0）；R3 最终验收尚未开始，`p1` tag 未创建、`main` 未合并**（本报告不自行宣布最终验收、不建 `p1` tag、不合并 `main`）。
+> 状态：**实现/自测完成；P1-Observer 第二轮必要审核通过（PASS，docs/28）；最终基线 `4100092` 的 R2 综合通过（PASS，[docs/29](29-p1-r2-final-review.md)）；R3 最终验收通过（PASS，[docs/30](30-p1-r3-final-review.md)，代码基线 `4100092`）；`p1` tag 已创建、P2 可启动；`main` 仍为 v1 基线，由 Lead/所有者推进发布。**（原报告保留交付/证据；最终验收见 docs/30。）
 > 依据：[docs/12](12-p1-observer-brief.md)、[docs/24 §12](24-p1-lead-report.md)、[docs/25](25-p1-interface-contract.md)（§2.7/§3.9/§5/§7）、[docs/17](17-p1-eco-interface-addendum.md)、[docs/20](20-p1-pop-interface-addendum.md)、[docs/21](21-p1-pop-report.md)、[docs/22](22-p1-pop-review.md)
 
 ## 1. 范围与结论
